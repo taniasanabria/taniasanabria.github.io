@@ -235,7 +235,7 @@ button { font: inherit; }
 .red-instagram:hover, .red-instagram:focus-visible { background: #c13584; border-color: #c13584; color: #fff; }
 .red-facebook:hover, .red-facebook:focus-visible { background: #1877f2; border-color: #1877f2; color: #fff; }
 .red-tiktok:hover, .red-tiktok:focus-visible { background: #111; border-color: #111; color: #fff; }
-.redes-cabecera { margin: 0; gap: .35rem; }
+.redes-cabecera { margin: 0; gap: .35rem; flex-wrap: nowrap; flex-shrink: 0; }
 .redes-cabecera .red { width: 40px; height: 40px; background: transparent; }
 .redes-pie { margin: 1rem 0 0; }
 .redes-pie .red { background: transparent; color: var(--oro-brillo); border-color: rgba(201, 162, 74, .55); }
@@ -638,7 +638,9 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 .enlace-aula { white-space: nowrap; }
 @media (max-width: 420px) { .marca-sub { display: none; } .enlace-aula { padding-inline: .7rem; font-size: .8rem; } }
 @media (max-width: 560px) {
-  .redes-cabecera .red { width: 36px; height: 36px; }
+  .cabecera-fila { flex-wrap: wrap; }
+  .redes-cabecera { order: 3; width: 100%; justify-content: center; margin: .1rem 0 .45rem; }
+  .redes-cabecera .red { width: 40px; height: 40px; }
   .cabecera-acciones { gap: .3rem; }
 }
 .banner-aula { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem;
