@@ -128,7 +128,8 @@ const reemplazos = {
   HORARIO: R.esc(n.horarioTexto),
   ATENCION: R.esc(n.atencionNota),
   MAPA: R.esc(n.mapa),
-  FB: R.esc(n.redes.facebook), IG: R.esc(n.redes.instagram), TT: R.esc(n.redes.tiktok),
+  FB: R.esc((n.redes && n.redes.facebook) || ''), IG: R.esc((n.redes && n.redes.instagram) || ''), TT: R.esc((n.redes && n.redes.tiktok) || ''),
+  REDES: '',  // se completa abajo, cuando I() ya está definido en reemplazos
   WA: n.whatsapp, TEL: R.esc(n.telefonoVisible),
   ANIO: String(new Date().getFullYear()),
   DATOS: jsonSeguro(catalogo),
@@ -139,6 +140,15 @@ const reemplazos = {
   ICONO_LUPA: I('magnifying-glass-plus'), MENU_CATS: menuCats, ICONO_T_INICIO: I('house-chimney'), ICONO_T_SERV: I('wand-magic-sparkles'), ICONO_T_GAL: I('images'), ICONO_T_MAS: I('bars'), ICONO_T_ACA: I('graduation-cap'), ICONO_T_EST: I('scissors'), ICONO_T_EVE: I('bolt'), ICONO_T_SOBRE: I('crown'), DESTACADOS: destacados,
   ICONO_X: I('xmark'), ICONO_IZQ: I('chevron-left'), ICONO_DER: I('chevron-right'), ICONO_CHECK: I('check'),
 };
+
+const redesLista = [
+  { id: 'instagram', label: 'Instagram de Tania Sanabria', url: n.redes && n.redes.instagram, icono: 'instagram' },
+  { id: 'facebook', label: 'Facebook de Tania Sanabria', url: n.redes && n.redes.facebook, icono: 'facebook-f' },
+  { id: 'tiktok', label: 'TikTok de Tania Sanabria', url: n.redes && n.redes.tiktok, icono: 'tiktok' },
+].filter((r) => r.url && /^https:\/\//i.test(String(r.url).trim()));
+reemplazos.REDES = redesLista.map((r) =>
+  `<a class="red red-${r.id}" href="${R.esc(r.url)}" target="_blank" rel="noopener" aria-label="${r.label}">${I(r.icono)}</a>`
+).join('');
 
 let html = leer('src/plantilla.html');
 for (const [clave, valor] of Object.entries(reemplazos)) {

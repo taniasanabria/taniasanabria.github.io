@@ -227,9 +227,19 @@ button { font: inherit; }
 .bio-foto { position: relative; background: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)), url('../img/marmol-800.webp') center / cover; border-radius: 24px; border: 1px solid rgba(201, 162, 74, .5); display: flex; justify-content: center; padding-top: 2rem; overflow: hidden; }
 .bio-retrato { width: min(360px, 70vw); }
 .bio-texto p { font-size: 1.05rem; color: var(--texto); max-width: 60ch; }
-.redes { display: flex; gap: .6rem; margin-top: 1.5rem; }
-.red { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--oro-claro); color: var(--oro); background: #fff; cursor: pointer; transition: background-color .2s, color .2s; }
-.red:hover { background: var(--tinta); color: #f6e7bd; border-color: var(--tinta); }
+.redes { display: flex; gap: .6rem; margin-top: 1.5rem; flex-wrap: wrap; align-items: center; }
+.redes:empty { display: none; }
+.red { width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--oro-claro); color: var(--oro); background: #fff; cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, transform .2s; text-decoration: none; }
+.red:hover, .red:focus-visible { background: var(--tinta); color: #f6e7bd; border-color: var(--tinta); transform: translateY(-1px); }
+.red .ic { width: 1.15rem; height: 1.15rem; }
+.red-instagram:hover, .red-instagram:focus-visible { background: #c13584; border-color: #c13584; color: #fff; }
+.red-facebook:hover, .red-facebook:focus-visible { background: #1877f2; border-color: #1877f2; color: #fff; }
+.red-tiktok:hover, .red-tiktok:focus-visible { background: #111; border-color: #111; color: #fff; }
+.redes-cabecera { margin: 0; gap: .35rem; }
+.redes-cabecera .red { width: 40px; height: 40px; background: transparent; }
+.redes-pie { margin: 1rem 0 0; }
+.redes-pie .red { background: transparent; color: var(--oro-brillo); border-color: rgba(201, 162, 74, .55); }
+.redes-pie .red:hover, .redes-pie .red:focus-visible { color: #fff; }
 
 /* ---------- Cómo reservar ---------- */
 .pasos { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; counter-reset: paso; }
@@ -257,9 +267,9 @@ button { font: inherit; }
 
 /* ---------- Acciones flotantes ---------- */
 .barra-movil { display: none; }
-.chat-flotante { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: inline-flex; align-items: center; gap: .5rem; min-height: 48px; padding: .55rem 1.1rem .55rem .9rem; border: 1.5px solid var(--oro-claro); border-radius: 999px; background: var(--tinta); color: #f6e7bd; font: 600 .88rem var(--cuerpo); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 24px rgba(0, 0, 0, .22); transition: transform .2s; }
+.chat-flotante { position: fixed; right: 20px; bottom: 20px; z-index: 36; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 56px; padding: .55rem 1.15rem .55rem .95rem; border: 1.5px solid var(--oro-claro); border-radius: 999px; background: var(--tinta); color: #f6e7bd; font: 600 .88rem var(--cuerpo); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); transition: transform .2s; }
 .chat-flotante:hover { transform: translateY(-2px); }
-.chat-flotante .ic { width: 22px; height: 22px; }
+.chat-flotante .ic { width: 22px; height: 22px; flex: none; }
 .btn-chat { background: #fff; color: var(--tinta); border-color: var(--oro-claro); padding: 0 1rem; gap: .45rem; white-space: nowrap; }
 .btn-chat .ic { width: 1.5em; height: 1.5em; }
 .chat-abierto .chat-flotante { visibility: hidden; }
@@ -364,7 +374,9 @@ dialog::backdrop { background: rgba(20, 16, 10, .62); backdrop-filter: blur(4px)
   .bio-grilla { grid-template-columns: 1fr; }
   .pasos { grid-template-columns: 1fr; }
   .pie-grilla { grid-template-columns: 1fr; }
-  .chat-flotante { display: none; }
+  .chat-flotante { right: max(12px, env(safe-area-inset-right)); bottom: calc(78px + env(safe-area-inset-bottom)); width: 58px; height: 58px; min-height: 58px; padding: 0; border-radius: 50%; }
+  .chat-flotante span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .chat-flotante .ic { width: 26px; height: 26px; }
   .menu-cats { display: none; }
   .tabbar {
     display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
@@ -625,6 +637,10 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 .cabecera-acciones { display: flex; align-items: center; gap: .5rem; }
 .enlace-aula { white-space: nowrap; }
 @media (max-width: 420px) { .marca-sub { display: none; } .enlace-aula { padding-inline: .7rem; font-size: .8rem; } }
+@media (max-width: 560px) {
+  .redes-cabecera .red { width: 36px; height: 36px; }
+  .cabecera-acciones { gap: .3rem; }
+}
 .banner-aula { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem;
   margin: 0 0 1.6rem; padding: clamp(1.1rem, 3vw, 1.8rem); border: 1px solid var(--oro-claro); border-radius: 20px;
   background: linear-gradient(135deg, #fffaf0, rgba(233, 209, 140, .28)); }

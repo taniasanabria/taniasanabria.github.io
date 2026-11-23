@@ -33,6 +33,15 @@ button { font: inherit; }
 .nav-escritorio a:hover { background: rgba(255, 255, 255, .08); }
 .nav-escritorio a[aria-current="page"] { background: var(--foil); color: var(--tinta); }
 .avatar { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--oro-claro); background: #2a231a; color: var(--oro-brillo); font-weight: 700; cursor: pointer; flex: none; }
+.redes-aula { display: flex; gap: .35rem; margin-left: .4rem; }
+.redes-aula .red { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(201, 162, 74, .55); color: var(--oro-brillo); background: transparent; text-decoration: none; }
+.redes-aula .red:hover, .redes-aula .red:focus-visible { color: #fff; background: rgba(255,255,255,.1); }
+.redes-aula .ic { width: 16px; height: 16px; }
+.redes-aula .red-instagram:hover { background: #c13584; border-color: #c13584; }
+.redes-aula .red-facebook:hover { background: #1877f2; border-color: #1877f2; }
+.redes-aula .red-tiktok:hover { background: #111; border-color: #111; }
+@media (max-width: 420px) { .redes-aula .red { width: 32px; height: 32px; } }
+
 .ic { width: 1.25em; height: 1.25em; flex: none; }
 
 /* Navegación inferior (celular) */

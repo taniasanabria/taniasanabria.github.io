@@ -259,14 +259,16 @@ function comando(tipo, id, accion, catalogo, estado) {
   return responder(`${frase} ${s.nombre}`.trim(), catalogo, { ...estado, forzarServicio: s.id });
 }
 const CHIPS_INICIO = [
-  chip('💄 Precios', 'preguntar', 'precios'), chip('📅 Reservar turno', 'preguntar', 'quiero reservar'),
+  chip('💄 Precios', 'preguntar', 'precios'),
+  chip('📅 Reservar turno', 'preguntar', 'quiero reservar'),
+  chip('🎓 Inscribirme a un curso', 'preguntar', 'quiero inscribirme a un curso'),
   chip('🕒 Horarios', 'preguntar', 'horarios'), chip('📍 ¿Dónde quedan?', 'preguntar', 'dónde quedan'),
   chip('🎓 Cursos', 'preguntar', 'cursos'), chip('💳 Seña y pagos', 'preguntar', 'seña y pagos'),
 ];
 
 export function bienvenida(catalogo) {
   return {
-    texto: `¡Hola! 💄 Soy la asistente virtual de ${catalogo.negocio.nombre}. Te ayudo con precios, horarios, cursos y reservas.\n¿Qué querés saber?`,
+    texto: `¡Hola! 💄 Soy la asistente virtual de ${catalogo.negocio.nombre}. Te ayudo con precios, horarios y cursos. También podés reservar un turno o inscribirte a un curso desde acá.\n¿Qué querés saber?`,
     chips: [...CHIPS_INICIO, pedirTania()],
   };
 }

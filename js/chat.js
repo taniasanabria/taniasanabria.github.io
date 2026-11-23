@@ -62,6 +62,10 @@ function construir() {
     </div>
     <div class="chat-mensajes" tabindex="0" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación"></div>
     <div class="chat-chips" role="group" aria-label="Respuestas rápidas"></div>
+    <div class="chat-acciones">
+      <button type="button" class="chat-accion" data-chat-accion="reservar">📅 Reservar turno</button>
+      <button type="button" class="chat-accion" data-chat-accion="inscribir">🎓 Inscribirme a un curso</button>
+    </div>
     <form class="chat-form" autocomplete="off">
       <label for="chat-texto" class="solo-lector">Escribí tu pregunta</label>
       <input id="chat-texto" name="texto" type="text" maxlength="300" placeholder="Escribí tu pregunta…" enterkeyhint="send">
@@ -79,6 +83,12 @@ function construir() {
     preguntar(t, t);
   });
   raiz.querySelector('.chat-chips').addEventListener('click', alTocarChip);
+  raiz.querySelector('.chat-acciones').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-chat-accion]');
+    if (!b) return;
+    if (b.dataset.chatAccion === 'reservar') preguntar('Quiero reservar un turno', 'quiero reservar');
+    if (b.dataset.chatAccion === 'inscribir') preguntar('Quiero inscribirme a un curso', 'quiero inscribirme a un curso');
+  });
 }
 
 function burbuja(de, texto, animar = true) {
