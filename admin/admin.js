@@ -208,7 +208,7 @@ function tarjetaCita(r, { nueva = false } = {}) {
   if (r.sena_ref || r.pago === 'total') etiquetas.push(`<span class="etiqueta">${r.pago === 'total' ? 'Paga el total' + (r.precio_ref ? ': ' + esc(r.precio_ref) : '') : 'Seña ' + esc(r.sena_ref || '')}</span>`);
   if (r.personas) etiquetas.push(`<span class="etiqueta">${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}</span>`);
   if (!r.bloquea && r.inicio) etiquetas.push('<span class="etiqueta">No ocupa agenda</span>');
-  etiquetas.push(`<span class="etiqueta">${r.origen === 'web' ? 'Desde la web' : r.origen === 'app' ? '📱 Desde la app' : 'Cargada a mano'}</span>`);
+  etiquetas.push(`<span class="etiqueta">${r.origen === 'web' ? 'Desde la web' : r.origen === 'app' ? (r.app_fuente === 'calendario' ? '📅 Desde el calendario (app)' : '📱 Desde la app') : 'Cargada a mano'}</span>`);
   let acciones = '';
   if (r.estado === 'pendiente') {
     acciones = `<button type="button" class="btn btn-aprobar" data-accion="aprobar" data-id="${r.id}">✓ Aprobar</button>
