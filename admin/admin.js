@@ -22,7 +22,7 @@ const estado = {
   pendientesVistos: null, vista: 'dia', fechaAgenda: null, canal: null, sondeo: null, email: '',
   filtroIns: 'pendiente', cursoSel: null, lecciones: [], cursosInstalado: true,
 };
-const URL_AULA = new URL('../alumnas/', location.href).href;
+const URL_AULA = new URL('../aula/', location.href).href;   // 2026-11-29: el aula completa (estado, semanas, cuotas); entra con email + código
 const METODOS = { transferencia: 'Transferencia', qr: 'QR', tarjeta: 'Tarjeta', efectivo: 'Efectivo', otro: 'Otro' };
 
 // ------------------------------------------------------------------ utilidades
@@ -104,6 +104,10 @@ function mensajeAprobacionInscripcion(i) {
 function errorLegible(error) {
   if (!error) return '';
   if (error.code === '23P01') return 'Ese horario se superpone con otra cita.';
+  const ALUMNA = { FALTA_EMAIL: 'Esta alumna no tiene email. Tocá “📧 Cargar email y dar acceso” (o cargalo en la agenda) y volvé a intentar.',
+    EMAIL_INVALIDO: 'Ese email no es válido.', TELEFONO_INVALIDO: 'Ese teléfono no es válido.', NOMBRE_INVALIDO: 'Escribí el nombre completo.', INSCRIPCION_NO_EXISTE: 'La inscripción ya no existe.' };
+  for (const k in ALUMNA) if ((error.message || '').includes(k)) return ALUMNA[k];
+  if (/null value in column "email"/.test(error.message || '')) return ALUMNA.FALTA_EMAIL;
   if (error.code === '42501' || /row-level security|permission/i.test(error.message || '')) return 'No tenés permiso para hacer esto. Volvé a ingresar.';
   if (/fetch|network|Failed/i.test(error.message || '')) return 'Sin conexión. Revisá internet e intentá de nuevo.';
   return error.message || 'Ocurrió un error.';
@@ -1452,7 +1456,7 @@ function tarjetaInscripcion(i, codigos) {
   if (i.estado === 'pendiente') acc = `${efecInicio ? `<button type="button" class="btn btn-aprobar" data-ins="efectivo" data-id="${i.id}">💵 Marcar cobrado en efectivo</button>` : conMat ? `<button type="button" class="btn btn-aprobar" data-ins="pago" data-id="${i.id}">💰 Matrícula pagada</button>` : `<button type="button" class="btn btn-aprobar" data-ins="confirmar" data-id="${i.id}">✓ Confirmar inscripción</button>`}
       <button type="button" class="btn btn-wa" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>
       <button type="button" class="btn btn-borde" data-ins="cancelar" data-id="${i.id}">Cancelar</button>`;
-  else if (i.estado === 'pagada' && !i.cliente_email) acc = `<span class="suave">Sin email: cargalo en la app para darle acceso al aula.</span>`
+  else if (i.estado === 'pagada' && !i.cliente_email) acc = `<button type="button" class="btn btn-aprobar" data-ins="email-acceso" data-id="${i.id}">📧 Cargar email y dar acceso</button>`
     + `<button type="button" class="btn btn-borde" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>`;
   else if (i.estado === 'pagada') acc = (i.acceso
       ? `<button type="button" class="btn btn-wa" data-ins="reenviar" data-id="${i.id}">📲 Enviar acceso</button>
@@ -1463,7 +1467,9 @@ function tarjetaInscripcion(i, codigos) {
   if (i.estado === 'pagada') acc += i.suspendida_desde
     ? `<button type="button" class="btn btn-aprobar" data-ins="reanudar" data-id="${i.id}">▶ Reanudar</button>`
     : `<button type="button" class="btn btn-borde" data-ins="suspender" data-id="${i.id}">⏸ Suspender</button>`;
-  if (i.estado !== 'cancelada') acc += `<button type="button" class="btn btn-borde" data-ins="horario" data-id="${i.id}">🕒 ${i.horario ? 'Cambiar horario' : 'Asignar horario'}</button>`;
+  if (i.estado !== 'cancelada') acc += `<button type="button" class="btn btn-borde" data-ins="horario" data-id="${i.id}">🕒 ${i.horario ? 'Cambiar horario' : 'Asignar horario'}</button>`
+    + `<button type="button" class="btn btn-borde" data-ins="datos" data-id="${i.id}">✏️ Datos de contacto</button>`;
+  if (i.acceso && i.cliente_email && codigos[i.cliente_email]) acc += `<button type="button" class="btn btn-borde" data-ins="copiar-acceso" data-id="${i.id}">📋 Copiar mensaje de acceso</button>`;
   const cod = codigos[i.cliente_email];
   return `<article class="cita inscripcion estado-${i.estado === 'pendiente' ? 'pendiente' : i.estado}" data-inscripcion="${i.id}">
     <div class="cita-cuando">${esc(fmtFecha(new Date(i.creado), { day: 'numeric', month: 'numeric', year: 'numeric' }))} · Ref. <code>${esc(i.referencia)}</code></div>
@@ -1502,7 +1508,7 @@ async function cargarInscripciones() {
   const err = r.error || al.error;
   estado.cursosInstalado = !faltaInstalar(err);
   if (err) { $('#lista-inscripciones').innerHTML = `<p class="vacio">${esc(faltaInstalar(err) ? MSG_INSTALAR : errorLegible(err))}</p>`; return; }
-  const codigos = Object.fromEntries((al.data || []).map((a) => [a.email, a]));
+  const codigos = Object.fromEntries((al.data || []).map((a) => [a.email, a])); estado.codigosAula = codigos;
   r.data.forEach((i) => cacheIns.set(i.id, i));
   const n = np.count || 0;
   $('#n-ins-pendientes').textContent = n; $('#n-ins-pendientes').classList.toggle('hay', n > 0);
@@ -1552,6 +1558,14 @@ async function accionInscripcion(accion, id, boton) {
   if (accion === 'pago') { abrirPago(i); return; }
   if (accion === 'efectivo') { abrirPago(i, 'efectivo'); return; }
   if (accion === 'horario') { abrirCambioHora('i', i); return; }
+  if (accion === 'datos' || accion === 'email-acceso') { abrirDatosAlumna(i, accion === 'email-acceso'); return; }
+  if (accion === 'copiar-acceso') {
+    const cod = (estado.codigosAula || {})[i.cliente_email];
+    const texto = rellenarAcceso(estado.privados?.mensaje_acceso, i, cod && cod.codigo);
+    try { await navigator.clipboard.writeText(texto); toast('Mensaje de acceso copiado: pegalo en WhatsApp o donde quieras 📋'); }
+    catch { prompt('Copiá este mensaje y envíaselo:', texto); }
+    return;
+  }
   if (accion === 'confirmar') {
     // Curso sin matrícula: se confirma la inscripción y se da acceso (no hay pago que registrar).
     if (!confirm(`¿Confirmar la inscripción de ${i.cliente_nombre} a ${i.curso_nombre}? Se le da acceso a las clases y se abre WhatsApp con su código.`)) return;
@@ -1601,6 +1615,40 @@ async function accionInscripcion(accion, id, boton) {
     if (error) { toast(errorLegible(error), true); return; }
     toast('Inscripción borrada');
   }
+  await Promise.all([cargarInscripciones(), cargarPendientes()]);
+}
+
+// Datos de contacto de una inscripción (se copian a la agenda del celular y al aula; supabase/migracion-alumnas-sync-2026-11-29.sql)
+let insDatos = null;
+function abrirDatosAlumna(i, darAcceso) {
+  insDatos = i;
+  const f = $('#form-datos'); f.reset(); $('#datos-error').textContent = '';
+  f.nombre.value = i.cliente_nombre || ''; f.telefono.value = i.cliente_telefono === 'sin teléfono' ? '' : (i.cliente_telefono || ''); f.email.value = i.cliente_email || '';
+  $('#datos-resumen').textContent = `${i.curso_nombre}${i.fecha_inicio ? ' · inicio ' + fmtFecha(new Date(i.fecha_inicio + 'T12:00:00'), { day: 'numeric', month: 'short', year: 'numeric' }) : ''} · Ref. ${i.referencia || '—'}`;
+  const puede = i.estado === 'pagada' && !i.acceso; $('#d-acceso-fila').hidden = !puede; f.acceso.checked = puede && !!darAcceso;
+  $('#dlg-datos-titulo').textContent = darAcceso ? 'Email para el aula' : 'Datos de la alumna';
+  $('#dlg-datos').showModal(); (darAcceso ? f.email : f.nombre).focus();
+}
+async function guardarDatosAlumna(e) {
+  e.preventDefault();
+  const f = e.target; const i = insDatos; if (!i) return;
+  const email = f.email.value.trim().toLowerCase(), tel = f.telefono.value.trim(), nombre = f.nombre.value.trim();
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#datos-error').textContent = 'Ese email no es válido.'; return; }
+  const dar = !$('#d-acceso-fila').hidden && f.acceso.checked;
+  if (dar && !email) { $('#datos-error').textContent = 'Para darle acceso al aula hace falta su email.'; return; }
+  if (i.cliente_email && email && email !== i.cliente_email && i.acceso
+      && !confirm(`¿Cambiar el email de ${i.cliente_nombre}?\n\nDe ${i.cliente_email}\na ${email}\n\nVa a entrar al aula con el email nuevo (y un código nuevo).`)) return;
+  const ventana = dar ? window.open('', '_blank') : null;
+  const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
+  const { data, error } = await sb.rpc('admin_editar_alumna', { p_id: i.id, p_nombre: nombre || null, p_telefono: tel || null, p_email: email || null });
+  if (error) { btn.disabled = false; if (ventana) ventana.close(); $('#datos-error').textContent = errorLegible(error); return; }
+  if (dar) {
+    const r = await sb.rpc('admin_dar_acceso', { p_id: i.id, p_acceso: true });
+    if (r.error || !r.data?.codigo) { if (ventana) ventana.close(); btn.disabled = false; $('#datos-error').textContent = errorLegible(r.error) || 'No se pudo dar acceso.'; return; }
+    await enviarAcceso({ ...i, cliente_email: data.email, cliente_telefono: data.telefono, cliente_nombre: data.nombre }, r.data.codigo, ventana);
+  }
+  btn.disabled = false; $('#dlg-datos').close();
+  toast(dar ? 'Email guardado y acceso habilitado ✓ (se sincroniza con la agenda)' : 'Datos guardados ✓ (se sincroniza con la agenda)');
   await Promise.all([cargarInscripciones(), cargarPendientes()]);
 }
 
@@ -2162,7 +2210,8 @@ function prepararEventos() {
   $('[data-ir-cursos]').addEventListener('click', (e) => { e.preventDefault(); elegirTab('cursos'); });
   $('#btn-nueva-alumna').addEventListener('click', abrirNuevaAlumna);
   $('#form-alumna').addEventListener('submit', guardarAlumna);
-  for (const d of ['#dlg-pago', '#dlg-alumna']) $(d).addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]') || e.target === e.currentTarget) $(d).close(); });
+  $('#form-datos').addEventListener('submit', guardarDatosAlumna);
+  for (const d of ['#dlg-pago', '#dlg-alumna', '#dlg-datos']) $(d).addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]') || e.target === e.currentTarget) $(d).close(); });
   $('#c-curso').addEventListener('change', (e) => { estado.cursoSel = e.target.value; limpiarLeccion(); cargarLecciones(); });
   $('#form-leccion').addEventListener('change', (e) => { if (e.target.name === 'tipo') pintarTipoLeccion(); });
   $('#form-leccion').addEventListener('submit', guardarLeccion);

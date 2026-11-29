@@ -60,6 +60,7 @@ function errorTxt(e) {
     SIN_ACCESO_AL_CURSO: 'Todavía no tenés acceso a este curso.', FOTO_INVALIDA: 'La foto no es válida. Volvé a sacarla.', DEMASIADAS_ENTREGAS: 'Llegaste al máximo de entregas por hoy.',
     FALTA_AUTOEVALUACION: 'Respondé la autoevaluación (son preguntas rápidas) antes de enviar.',
     CURSADA_EN_PAUSA: 'Tu cursada está en pausa. Cuando Tania la reanude, vas a poder seguir donde quedaste.',
+    FALTA_EMAIL: 'Esta alumna no tiene email: tocá “📧 Cargar email” y después activá el acceso.', EMAIL_INVALIDO: 'Ese email no es válido.',
     NO_AUTORIZADO: 'No tenés permiso para esto.', MES_BLOQUEADO: 'Ese mes todavía no está habilitado. Primero la profe tiene que confirmar tu pago.',
     PAGO_YA_ENVIADO: 'Ya enviaste un comprobante. Esperá que la profe lo confirme.', COMPROBANTE_INVALIDO: 'No se pudo registrar el comprobante. Volvé a subirlo.',
     FALTAN_CLASES_APROBADAS: 'Primero tienen que estar aprobadas todas las clases del mes.', FALTA_CUESTIONARIO: 'Primero respondé el cuestionario de la clase.',
@@ -164,7 +165,7 @@ function vistaIngreso(modo = 'entrar') {
           <label for="a-tel">Celular (WhatsApp)</label><input id="a-tel" name="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="09xx xxx xxx" required maxlength="30">` : ''}
           <label for="a-email">Email</label><input id="a-email" name="email" type="email" inputmode="email" autocomplete="username" required maxlength="160">
           <label for="a-clave">Contraseña</label><div class="ver-clave"><input id="a-clave" name="clave" type="password" autocomplete="${modo === 'registro' ? 'new-password' : 'current-password'}" required minlength="6"><button type="button" id="ver-clave">Ver</button></div>
-          ${modo === 'registro' ? '<p class="ayuda">Mínimo 6 caracteres.</p>' : '<p class="ayuda">¿Te inscribiste antes y tenés un código de Tania? Usalo como contraseña.</p>'}
+          ${modo === 'registro' ? '<p class="ayuda">Mínimo 6 caracteres.</p>' : '<p class="ayuda">¿Tania te pasó un código (ej. ABCD-1234)? Escribí tu email y usalo como contraseña: la primera vez se crea tu cuenta sola.</p>'}
           <p class="error" id="a-error" role="alert"></p>
           <button class="btn btn-oro btn-ancho" id="a-btn">${modo === 'registro' ? 'Crear mi cuenta' : 'Entrar a mi aula'}</button>
         </form>
@@ -174,6 +175,7 @@ function vistaIngreso(modo = 'entrar') {
       <p class="chico suave" style="text-align:center"><a href="../">← Volver al sitio de Tania</a></p>
     </div></section>`);
   for (const b of $$('[data-modo]')) b.onclick = () => vistaIngreso(b.dataset.modo);
+  { const pe = new URLSearchParams(location.search).get('email'); if (pe && !$('#a-email').value) $('#a-email').value = pe.trim().toLowerCase(); }   // enlace del mensaje de acceso
   $('#ver-clave').onclick = (e) => { const i = $('#a-clave'); i.type = i.type === 'password' ? 'text' : 'password'; e.target.textContent = i.type === 'password' ? 'Ver' : 'Ocultar'; };
   $('#olvide')?.addEventListener('click', async (e) => {
     e.preventDefault(); const email = $('#a-email').value.trim().toLowerCase();
@@ -197,7 +199,19 @@ function vistaIngreso(modo = 'entrar') {
         if (error) throw error;
         if (!data.session) { pintar(`<div class="tarjeta" style="max-width:520px;margin:3rem auto;text-align:center"><span style="font-size:2.5rem">📩</span><h1>Revisá tu correo</h1><p>Te enviamos un enlace a <strong>${esc(email)}</strong> para confirmar tu cuenta. Después volvé y entrá con tu email y contraseña.</p><a class="btn btn-principal" href="#/">Ir a entrar</a></div>`); return; }
       } else {
-        const { error } = await sb.auth.signInWithPassword({ email, password: clave }); if (error) throw error;
+        let { error } = await sb.auth.signInWithPassword({ email, password: clave });
+        // 2026-11-29 · Primer ingreso con el código que le pasó Tania (alumna que ya cursaba, todavía sin cuenta):
+        // si el código es válido se crea su cuenta con ese código como contraseña (no se envía ningún correo).
+        if (error && /^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/.test(clave.trim())) {
+          const cod = clave.trim().toUpperCase();
+          const { data: pi } = await sb.rpc('aula_primer_ingreso', { p_email: email, p_codigo: cod });
+          if (pi && pi.ok) {
+            localStorage.setItem('aula-perfil-pendiente', JSON.stringify({ email, nombre: pi.nombre || '', telefono: pi.telefono || '' }));
+            const r = await sb.auth.signUp({ email, password: cod, options: { data: { nombre: pi.nombre || '', telefono: pi.telefono || '' } } });
+            error = r.error || (r.data && r.data.session ? null : (await sb.auth.signInWithPassword({ email, password: cod })).error);
+          } else if (cod !== clave) error = (await sb.auth.signInWithPassword({ email, password: cod })).error || null;
+        }
+        if (error) throw error;
       }
       await iniciarSesion();
     } catch (x) { err.textContent = errorTxt(x); btn.disabled = false; btn.textContent = modo === 'registro' ? 'Crear mi cuenta' : 'Entrar a mi aula'; }
@@ -824,12 +838,18 @@ async function vistaAdminAlumnas() {
   pintar(`<h1>Alumnas</h1><p class="suave">Activá el acceso cuando la alumna pagó la matrícula: el curso aparece en su sala al instante.</p>
     <div class="estadisticas"><div class="dato"><strong>${(data || []).filter((a) => a.acceso).length}</strong><span>Con acceso</span></div><div class="dato"><strong>${pend.length}</strong><span>Por habilitar</span></div><div class="dato"><strong>${(data || []).filter((a) => a.tiene_cuenta).length}</strong><span>Con cuenta</span></div></div>
     <input type="search" id="buscar" placeholder="Buscar por nombre, email o curso…" style="margin-bottom:.8rem">
-    <div id="lista-al">${(data || []).map((a) => `<div class="alumna" data-q="${esc((a.nombre + ' ' + a.email + ' ' + a.curso).toLowerCase())}"><div class="fila entre"><div><strong>${esc(a.nombre)}</strong> <span class="chico suave">· ${esc(a.email)}</span><br><span class="chico">${esc(a.curso)} · Ref. ${esc(a.referencia)} · ${fecha(a.creado)}</span></div>
+    <div id="lista-al">${(data || []).map((a) => `<div class="alumna" data-q="${esc((a.nombre + ' ' + a.email + ' ' + a.curso).toLowerCase())}"><div class="fila entre"><div><strong>${esc(a.nombre)}</strong> <span class="chico suave">· ${a.email ? esc(a.email) : '<b style="color:#b3261e">sin email</b>'}</span> <button class="btn btn-borde btn-chico" data-email-al="${a.inscripcion_id}" data-email-act="${esc(a.email || '')}" data-nombre="${esc(a.nombre)}">${a.email ? '✏️ Email' : '📧 Cargar email'}</button><br><span class="chico">${esc(a.curso)} · Ref. ${esc(a.referencia)} · ${fecha(a.creado)}</span></div>
       <label class="interruptor"><input type="checkbox" data-acceso="${a.inscripcion_id}" ${a.acceso ? 'checked' : ''}>Acceso</label></div>
       <div class="fila chico">${a.tiene_cuenta ? '<span class="etiqueta verde">Tiene cuenta</span>' : '<span class="etiqueta gris">Sin cuenta aún</span>'}${a.estado === 'pagada' ? '<span class="etiqueta">Matrícula paga</span>' : '<span class="etiqueta ambar">Pago pendiente</span>'}
       <span>${a.entregas} trabajos${a.pendientes ? ` · <b>${a.pendientes} sin corregir</b>` : ''}</span>${a.promedio ? `<span class="etiqueta">Promedio ${a.promedio}</span>` : ''}
       ${a.telefono ? `<a href="https://wa.me/${esc(a.telefono.replace(/\D/g, '').replace(/^0/, '595'))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="vacio">Todavía no hay inscripciones.</div>'}</div>`);
   $('#buscar').oninput = (e) => { const q = e.target.value.toLowerCase().trim(); for (const d of $$('.alumna')) d.hidden = q && !d.dataset.q.includes(q); };
+  for (const b of $$('[data-email-al]')) b.onclick = async () => {   // 2026-11-29: cargar/corregir el email (se copia a la agenda del celular)
+    const v = prompt(`Email de ${b.dataset.nombre} (con este entra al aula):`, b.dataset.emailAct || ''); if (v === null) return;
+    const email = v.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Ese email no es válido.', true);
+    const { error } = await sb.rpc('admin_editar_alumna', { p_id: b.dataset.emailAl, p_email: email }); if (error) return toast(errorTxt(error), true);
+    toast('Email guardado ✓ (también en la agenda)'); vistaAdminAlumnas();
+  };
   for (const c of $$('[data-acceso]')) c.onchange = async () => {
     const { error } = await sb.rpc('admin_dar_acceso', { p_id: c.dataset.acceso, p_acceso: c.checked });
     if (error) { c.checked = !c.checked; return toast(errorTxt(error), true); } toast(c.checked ? 'Acceso habilitado ✓' : 'Acceso quitado');

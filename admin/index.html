@@ -16,9 +16,9 @@
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261113b"></script>
-  <script type="module" src="admin.js?v=20261128a"></script>
+  <script type="module" src="admin.js?v=20261129a"></script>
   <script type="module" src="extras.js?v=20261102"></script>
-  <script type="module" src="aula-admin.js?v=20261128a"></script>
+  <script type="module" src="aula-admin.js?v=20261129a"></script>
 </head>
 <body>
   <div class="cargando" id="vista-cargando"><img src="../img/logo-completo-320.webp" width="120" height="105" alt=""><p>Cargando…</p></div>
@@ -428,6 +428,27 @@
       <div class="acciones">
         <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
         <button type="submit" class="btn btn-principal">💰 Confirmar matrícula</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Datos de contacto de una alumna (2026-11-29) ===== -->
+  <dialog id="dlg-datos" aria-labelledby="dlg-datos-titulo">
+    <form id="form-datos" method="dialog" novalidate>
+      <h2 id="dlg-datos-titulo">Datos de la alumna</h2>
+      <p id="datos-resumen" class="suave"></p>
+      <label for="d-nombre">Nombre y apellido</label>
+      <input id="d-nombre" name="nombre" autocomplete="off" maxlength="120">
+      <label for="d-telefono">Teléfono / WhatsApp</label>
+      <input id="d-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="off" maxlength="30">
+      <label for="d-email">Email (con este entra al aula)</label>
+      <input id="d-email" name="email" type="email" inputmode="email" autocomplete="off" maxlength="160">
+      <p class="suave chico">Se guarda también en la agenda del celular (ficha de la alumna) y en el aula.</p>
+      <label class="check" id="d-acceso-fila"><input type="checkbox" name="acceso"> Darle acceso al aula ahora (se abre WhatsApp con su enlace y código, para que lo envíes vos)</label>
+      <p class="error" id="datos-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal">Guardar</button>
       </div>
     </form>
   </dialog>
