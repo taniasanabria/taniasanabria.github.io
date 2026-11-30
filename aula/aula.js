@@ -17,7 +17,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let sb;
 const E = { user: null, perfil: null, admin: false, servicios: [], misCursos: [], inscripciones: [], entregas: [], urls: new Map(),
-  v2: false, v3: false, config: [], avance: [], cuotas: [], examenes: [], pagos: [], whatsapp: '595976122979' };
+  v2: false, v3: false, config: [], avance: [], cuotas: [], examenes: [], pagos: [], modalidad: [], examPres: [], whatsapp: '595976122979' };
 // v2 = la base ya tiene supabase/migracion-aula-2026-11-02.sql (meses por pago, niveles, pagos, exámenes). Sin ella el aula funciona como antes.
 
 // ---------- Íconos (trazo fino, estilo del sitio) ----------
@@ -61,7 +61,7 @@ function errorTxt(e) {
     FALTA_AUTOEVALUACION: 'Respondé la autoevaluación (son preguntas rápidas) antes de enviar.',
     CURSADA_EN_PAUSA: 'Tu cursada está en pausa. Cuando Tania la reanude, vas a poder seguir donde quedaste.',
     FALTA_EMAIL: 'Esta alumna no tiene email: tocá “📧 Cargar email” y después activá el acceso.', EMAIL_INVALIDO: 'Ese email no es válido.',
-    NO_AUTORIZADO: 'No tenés permiso para esto.', MES_BLOQUEADO: 'Ese mes todavía no está habilitado. Primero la profe tiene que confirmar tu pago.',
+    NO_AUTORIZADO: 'No tenés permiso para esto.', MODALIDAD_INVALIDA: 'Modalidad inválida.', NOTA_INVALIDA: 'La nota va de 1 a 10.', MES_INVALIDO: 'Mes inválido.', MES_BLOQUEADO: 'Ese mes todavía no está habilitado. Primero la profe tiene que confirmar tu pago.',
     PAGO_YA_ENVIADO: 'Ya enviaste un comprobante. Esperá que la profe lo confirme.', COMPROBANTE_INVALIDO: 'No se pudo registrar el comprobante. Volvé a subirlo.',
     FALTAN_CLASES_APROBADAS: 'Primero tienen que estar aprobadas todas las clases del mes.', FALTA_CUESTIONARIO: 'Primero respondé el cuestionario de la clase.',
     SIN_INTENTOS: 'Ya usaste todos los intentos de examen de este mes. Hablá con la profe.', EXAMEN_YA_APROBADO: 'Ya aprobaste el examen de este mes.',
@@ -90,6 +90,8 @@ const servicio = (id) => E.servicios.find((s) => s.id === id);
 async function cargarAlumna() {
   const [c, i, e, av, cu] = await Promise.all([sb.rpc('mis_cursos'), sb.rpc('aula_mis_inscripciones'), sb.from('entregas').select('*').order('creado', { ascending: false }), sb.rpc('aula_mi_avance'), sb.rpc('aula_mis_cuotas')]);
   E.cuotas = cu.error || !Array.isArray(cu.data) ? [] : cu.data;
+  { const [mo, xp] = await Promise.all([sb.rpc('aula_mi_modalidad'), sb.from('aula_examenes_presenciales').select('*').order('mes')]);   // 2026-11-29
+    E.modalidad = mo.error || !Array.isArray(mo.data) ? [] : mo.data; E.examPres = xp.error ? [] : xp.data || []; }
   E.misCursos = c.data || []; E.inscripciones = i.data || []; E.entregas = e.data || [];
   E.v2 = !av.error; E.avance = av.data || []; if (E.v2) await cargarConfig();
   if (E.v2) {
@@ -110,6 +112,7 @@ function escucharCambios() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'aula_pagos' }, refrescar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'aula_examenes' }, refrescar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'entregas' }, refrescar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'aula_examenes_presenciales' }, refrescar)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inscripciones' }, refrescar).subscribe();
 }
 async function urlFirmada(bucket, ruta) {
@@ -242,7 +245,8 @@ async function iniciarSesion() {
   navegacion();
   if (!E.admin && !E.perfil) location.hash = '#/perfil';
   else if (E.admin && !location.hash.startsWith('#/admin') && location.hash !== '#/perfil') location.hash = '#/admin';
-  router();
+  await router();
+  if (!E.admin && E.perfil) recordatoriosAlEntrar();
 }
 async function contarPendientes() {
   const [r, p] = await Promise.all([sb.rpc('admin_entregas', { p_curso: null, p_estado: 'enviada' }), sb.rpc('admin_pagos_aula', { p_estado: 'pendiente' })]);
@@ -265,12 +269,9 @@ function vistaCuotas() {
     const av = E.avance.find((a) => a.inscripcion_id === c.inscripcion_id);
     const enRevision = E.pagos.some((p) => p.inscripcion_id === c.inscripcion_id && p.estado === 'pendiente');
     const puedePagar = !c.pausada && E.v2 && av && debe.length && !enRevision;
-    const fila = (q) => { const [cl, tx] = CUOTA_CHIP[q.estado] || ['gris', q.estado];
-      return `<li class="cuota-fila"><div><strong>Cuota ${q.n}</strong>${q.mes ? `<small>${esc(MES_TXT(q.mes))}</small>` : ''}</div>
-        <div class="cuota-datos"><b>${q.monto ? gs(q.monto) : '—'}</b><small>${q.pagado ? (q.fecha_pago ? 'Pagada el ' + esc(fechaCorta(q.fecha_pago)) : 'Pagada') : q.venc ? 'Vence ' + esc(fechaCorta(q.venc)) : ''}</small></div>
-        <span class="etiqueta ${cl}">${tx}</span></li>`; };
+    const fila = filaCuota;
     return `<section class="tarjeta cuotas-tarjeta">
-      <div class="fila entre"><h2 style="margin:0">${esc(c.curso)}</h2>${c.pausada ? '<span class="etiqueta gris">⏸ En pausa</span>' : ''}</div>
+      <div class="fila entre"><h2 style="margin:0">${esc(c.curso)}</h2>${c.pausada ? '<span class="etiqueta gris">⏸ En pausa</span>' : chipModalidad(c.modalidad)}</div>
       <p class="chico suave" style="margin:.2rem 0 .6rem">Ref. ${esc(c.referencia)}</p>
       ${bannerPausa(c.servicio_id)}
       ${c.matricula ? `<ul class="cuotas-lista"><li class="cuota-fila"><div><strong>Matrícula</strong></div><div class="cuota-datos"><b>${gs(c.matricula.monto)}</b>${c.matricula.fecha ? `<small>Pagada el ${esc(fechaCorta(c.matricula.fecha))}</small>` : ''}</div><span class="etiqueta ${c.matricula.pagada || c.matricula.efectivo_inicio ? 'verde' : 'ambar'}">${c.matricula.pagada ? 'Pagada' : c.matricula.efectivo_inicio ? '💵 Efectivo al inicio' : 'Pendiente'}</span></li></ul>` : ''}
@@ -282,8 +283,10 @@ function vistaCuotas() {
     </section>`;
   };
   pintar(`<h1>Mis cuotas</h1><p class="suave">Tus pagos del curso, con el estado y la fecha de cada uno. Los pagos los confirma Tania.</p>
+    ${bannerCuotas()}${resumenCuotas()}${estadoRecordatoriosHtml()}
     <p class="chico nota-efectivo">💵 Si pagás en efectivo, entregáselo a Tania y ella lo marca como pagado.</p>
     ${lista.length ? lista.map(tarjeta).join('') : '<div class="vacio"><span class="grande">🧾</span>Cuando tengas un curso habilitado, acá vas a ver tus cuotas.</div>'}`);
+  enlazarRecordatorios();
 }
 
 // ---------- Alumna: Mi sala ----------
@@ -291,7 +294,7 @@ function tarjetaMiCurso(c) {
   const s = servicio(c.servicio_id) || {}; const ent = E.entregas.filter((e) => e.servicio_id === c.servicio_id);
   const notas = ent.filter((e) => e.calificacion); const prom = notas.length ? (notas.reduce((a, e) => a + e.calificacion, 0) / notas.length).toFixed(1) : null;
   return `<a class="curso" href="#/curso/${esc(c.servicio_id)}"><div class="curso-foto" style="background-image:url('${portada(c.servicio_id)}')"><span class="etiqueta">${enPausa(c.servicio_id) ? '⏸ En pausa' : c.clases + ' clases'}</span></div>
-    <div class="curso-cuerpo"><h3>${esc(s.nombre || c.nombre)}</h3><p class="suave chico" style="margin:0">${esc(s.extra?.subtitulo || '')}</p>
+    <div class="curso-cuerpo"><h3>${esc(s.nombre || c.nombre)}</h3><p class="suave chico" style="margin:0">${chipModalidad(modDe(c.servicio_id)?.modalidad)} ${esc(s.extra?.subtitulo || '')}</p>
     <div class="fila entre chico"><span>${ent.length} trabajo${ent.length === 1 ? '' : 's'} entregado${ent.length === 1 ? '' : 's'}</span>${prom ? `<span class="etiqueta">Promedio ${prom}</span>` : ''}</div>
     <div class="acciones"><span class="btn btn-principal btn-chico">Entrar al curso →</span></div></div></a>`;
 }
@@ -302,7 +305,7 @@ function vistaSala() {
   const prom = notas.length ? (notas.reduce((a, e) => a + e.calificacion, 0) / notas.length).toFixed(1) : '–';
   pintar(`<section class="portada"><div><span class="eyebrow">Academia Tania Sanabria</span><h1>¡Hola, ${esc(nombreCorto())}!</h1><p>Bienvenida a tu sala de clases. Acá tenés tus cursos, materiales y las devoluciones de la profe.</p></div>
       <img src="../img/retrato-280.webp" width="280" height="398" alt=""></section>
-    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}
+    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}${bannerCuotas()}
     <div class="estadisticas"><div class="dato"><strong>${E.misCursos.length}</strong><span>Cursos</span></div><div class="dato"><strong>${E.entregas.length}</strong><span>Trabajos</span></div><div class="dato"><strong>${prom}</strong><span>Promedio</span></div></div>
     ${pend.length ? `<div class="tarjeta" style="border-color:#f0d896;background:#fffaf0">${pend.map((i) => `<p style="margin:.2rem 0"><span class="etiqueta ambar">En revisión</span> ${i.pago_metodo === 'efectivo' ? '<span class="etiqueta verde">💵 Efectivo al inicio</span> ' : ''}<strong>${esc(i.curso_nombre)}</strong> · Ref. ${esc(i.referencia)}</p>`).join('')}
       <p class="chico suave" style="margin:.5rem 0 0">${pend.some((i) => i.pago_metodo === 'efectivo') ? 'Pagás la matrícula en efectivo el día que empieza tu curso: Tania la marca como pagada y te habilita el acceso.' : 'Tania habilita tu acceso cuando confirma tu inscripción (matrícula). Te va a aparecer acá abajo automáticamente.'}</p></div>` : ''}
@@ -314,7 +317,7 @@ function vistaSala() {
       <div class="seccion"><h2>Últimas devoluciones</h2><a href="#/notas">Ver notas →</a></div>
       ${corregidas.length ? corregidas.slice(0, 3).map((e) => tarjetaEntrega(e, true)).join('') : '<div class="vacio chico">Cuando la profe corrija tus trabajos, vas a ver acá tu nota y sus comentarios.</div>'}
     </div></div>`);
-  hidratarFotos();
+  enlazarRecordatorios(); hidratarFotos();
 }
 
 // ---------- Alumna: catálogo ----------
@@ -432,7 +435,8 @@ async function vistaPagar(inscId) {
   if (enPausa(av.servicio_id)) { pintar(`${volver}${bannerPausa(av.servicio_id)}`); return; }
   if (pend) { pintar(`${volver}<div class="vacio"><span class="grande">⏳</span>Ya enviaste el comprobante del mes ${pend.mes}. La profe lo está revisando; apenas lo confirme, el mes se abre solo.</div>`); return; }
   pintar(`${volver}<h1>Pagar el mes ${mes}</h1><div class="tarjeta" style="max-width:620px">
-    <p>El acceso a cada mes se habilita <strong>solo con pago por transferencia</strong>, cuando la profe confirma que recibió el pago${E.v3 ? ' <strong>y</strong> aprobaste las clases y el examen del mes anterior' : ''}.</p>
+    ${esPresencial(av.servicio_id) ? `<p>Cursás en forma <strong>presencial</strong>: cada cuota pagada abre su mes en el aula. Pagá la <strong>cuota ${mes}</strong> por transferencia y subí el comprobante; cuando la profe lo confirme, el mes ${mes} se abre solo. (Si pagás en efectivo en la academia, Tania la marca y también se abre.)</p>`
+      : `<p>El acceso a cada mes se habilita <strong>solo con pago por transferencia</strong>, cuando la profe confirma que recibió el pago${E.v3 ? ' <strong>y</strong> aprobaste las clases y el examen del mes anterior' : ''}.</p>`}
     ${av.cuota_gs ? `<p>Cuota del curso: <strong>${gs(av.cuota_gs)}</strong></p>` : ''}
     <div id="pago-paso1"><button class="btn btn-oro btn-ancho" id="pago-quiero">Sí, quiero pagar el mes ${mes} — ver datos para transferir</button></div>
     <div id="pago-paso2" hidden></div></div>`);
@@ -838,7 +842,9 @@ async function vistaAdminAlumnas() {
   pintar(`<h1>Alumnas</h1><p class="suave">Activá el acceso cuando la alumna pagó la matrícula: el curso aparece en su sala al instante.</p>
     <div class="estadisticas"><div class="dato"><strong>${(data || []).filter((a) => a.acceso).length}</strong><span>Con acceso</span></div><div class="dato"><strong>${pend.length}</strong><span>Por habilitar</span></div><div class="dato"><strong>${(data || []).filter((a) => a.tiene_cuenta).length}</strong><span>Con cuenta</span></div></div>
     <input type="search" id="buscar" placeholder="Buscar por nombre, email o curso…" style="margin-bottom:.8rem">
-    <div id="lista-al">${(data || []).map((a) => `<div class="alumna" data-q="${esc((a.nombre + ' ' + a.email + ' ' + a.curso).toLowerCase())}"><div class="fila entre"><div><strong>${esc(a.nombre)}</strong> <span class="chico suave">· ${a.email ? esc(a.email) : '<b style="color:#b3261e">sin email</b>'}</span> <button class="btn btn-borde btn-chico" data-email-al="${a.inscripcion_id}" data-email-act="${esc(a.email || '')}" data-nombre="${esc(a.nombre)}">${a.email ? '✏️ Email' : '📧 Cargar email'}</button><br><span class="chico">${esc(a.curso)} · Ref. ${esc(a.referencia)} · ${fecha(a.creado)}</span></div>
+    <div id="lista-al">${(data || []).map((a) => `<div class="alumna" data-q="${esc((a.nombre + ' ' + a.email + ' ' + a.curso).toLowerCase())}"><div class="fila entre"><div><strong>${esc(a.nombre)}</strong> <span class="chico suave">· ${a.email ? esc(a.email) : '<b style="color:#b3261e">sin email</b>'}</span> <button class="btn btn-borde btn-chico" data-email-al="${a.inscripcion_id}" data-email-act="${esc(a.email || '')}" data-nombre="${esc(a.nombre)}">${a.email ? '✏️ Email' : '📧 Cargar email'}</button><br><span class="chico">${esc(a.curso)} · Ref. ${esc(a.referencia)} · ${fecha(a.creado)}</span>
+        <div class="fila chico" style="margin-top:.35rem">${chipModalidad(a.modalidad)}<label class="chico" style="margin:0;display:inline-flex;gap:.3rem;align-items:center">Modalidad <select data-modalidad="${a.inscripcion_id}" style="min-height:36px;padding:.2rem .5rem;width:auto"><option value="presencial" ${a.modalidad === 'presencial' ? 'selected' : ''}>Presencial</option><option value="virtual" ${a.modalidad === 'virtual' ? 'selected' : ''}>Aula virtual</option></select></label>
+        ${a.modalidad === 'presencial' ? `<span>${a.cuotas_total ? `${a.cuotas_pagadas || 0}/${a.cuotas_total} cuotas pagadas · ` : ''}ve ${a.meses_habilitados} ${a.meses_habilitados === 1 ? 'mes' : 'meses'}</span><button class="btn btn-borde btn-chico" data-exp="${a.inscripcion_id}" data-nombre="${esc(a.nombre)}" data-meses="${a.meses_habilitados}">📝 Examen presencial</button>` : `<span>Mes ${a.meses_habilitados} (mérito)</span>`}</div></div>
       <label class="interruptor"><input type="checkbox" data-acceso="${a.inscripcion_id}" ${a.acceso ? 'checked' : ''}>Acceso</label></div>
       <div class="fila chico">${a.tiene_cuenta ? '<span class="etiqueta verde">Tiene cuenta</span>' : '<span class="etiqueta gris">Sin cuenta aún</span>'}${a.estado === 'pagada' ? '<span class="etiqueta">Matrícula paga</span>' : '<span class="etiqueta ambar">Pago pendiente</span>'}
       <span>${a.entregas} trabajos${a.pendientes ? ` · <b>${a.pendientes} sin corregir</b>` : ''}</span>${a.promedio ? `<span class="etiqueta">Promedio ${a.promedio}</span>` : ''}
@@ -850,16 +856,53 @@ async function vistaAdminAlumnas() {
     const { error } = await sb.rpc('admin_editar_alumna', { p_id: b.dataset.emailAl, p_email: email }); if (error) return toast(errorTxt(error), true);
     toast('Email guardado ✓ (también en la agenda)'); vistaAdminAlumnas();
   };
+  for (const c of $$('[data-modalidad]')) c.onchange = async () => {   // 2026-11-29: presencial ⇄ virtual (se copia a la agenda del celular)
+    const txt = c.value === 'presencial' ? 'PRESENCIAL: en el aula verá los meses que ya pagó y el examen será presencial.' : 'AULA VIRTUAL: avanza por mérito (clases aprobadas + examen por videollamada) y por semanas.';
+    if (!confirm('¿Cambiar a ' + txt)) { c.value = c.value === 'presencial' ? 'virtual' : 'presencial'; return; }
+    const { data, error } = await sb.rpc('admin_modalidad', { p_id: c.dataset.modalidad, p_modalidad: c.value }); if (error) return toast(errorTxt(error), true);
+    toast(`Modalidad guardada ✓ (también en la agenda) · ve ${data.meses_habilitados} ${data.meses_habilitados === 1 ? 'mes' : 'meses'}`); vistaAdminAlumnas();
+  };
+  for (const b of $$('[data-exp]')) b.onclick = () => dialogoExamenPresencial(b.dataset.exp, b.dataset.nombre, +b.dataset.meses || 1);
   for (const c of $$('[data-acceso]')) c.onchange = async () => {
     const { error } = await sb.rpc('admin_dar_acceso', { p_id: c.dataset.acceso, p_acceso: c.checked });
     if (error) { c.checked = !c.checked; return toast(errorTxt(error), true); } toast(c.checked ? 'Acceso habilitado ✓' : 'Acceso quitado');
   };
 }
 
+// Examen presencial: la profe carga el resultado (2026-11-29)
+async function dialogoExamenPresencial(insc, nombre, meses) {
+  const { data } = await sb.from('aula_examenes_presenciales').select('*').eq('inscripcion_id', insc).order('mes');
+  const hechos = data || []; const d = $('#ventana-admin');
+  const sugerido = Math.max(1, Math.min(meses || 1, 36)); const prev = hechos.find((x) => x.mes === sugerido);
+  d.innerHTML = `<form class="ventana-cuerpo" id="f-exp" method="dialog" novalidate><h2>📝 Examen presencial</h2><p class="chico suave">${esc(nombre)} · se rinde en clase; acá cargás el resultado y ella lo ve en su aula.</p>
+    ${hechos.length ? `<ul class="modulos chico">${hechos.map((x) => `<li>Mes ${x.mes}: <b>${esc((EXP_TXT[x.estado] || ['', x.estado])[1])}</b>${x.nota != null ? ' · nota ' + Number(x.nota) : ''}${x.fecha ? ' · ' + esc(fechaCorta(x.fecha)) : ''}</li>`).join('')}</ul>` : ''}
+    <div class="fila"><div style="flex:1"><label for="xp-mes">Mes</label><input id="xp-mes" type="number" min="1" max="36" value="${sugerido}"></div>
+      <div style="flex:2"><label for="xp-estado">Resultado</label><select id="xp-estado"><option value="aprobado">Aprobado</option><option value="desaprobado">No aprobado</option><option value="agendado">Agendado (todavía no rindió)</option></select></div></div>
+    <div class="fila"><div style="flex:1"><label for="xp-nota">Nota (1 a 10, opcional)</label><input id="xp-nota" type="number" min="1" max="10" step="0.5" inputmode="decimal"></div>
+      <div style="flex:1"><label for="xp-fecha">Fecha</label><input id="xp-fecha" type="date" value="${hoyAula()}"></div></div>
+    <label for="xp-com">Comentario para la alumna (opcional)</label><textarea id="xp-com" rows="3" maxlength="1000"></textarea>
+    <p class="error" id="xp-err"></p>
+    <div class="acciones"><button type="submit" class="btn btn-oro" id="xp-ok">Guardar resultado</button><button type="button" class="btn btn-borde" id="xp-no">Cancelar</button></div></form>`;
+  const cargar = (x) => { if (!x) return; $('#xp-estado').value = x.estado; $('#xp-nota').value = x.nota ?? ''; $('#xp-fecha').value = x.fecha || ''; $('#xp-com').value = x.comentario || ''; };
+  cargar(prev); $('#xp-mes').onchange = () => cargar(hechos.find((x) => x.mes === +$('#xp-mes').value));
+  $('#xp-no').onclick = () => d.close();
+  $('#f-exp').onsubmit = async (e) => {
+    e.preventDefault(); const err = $('#xp-err'); err.textContent = '';
+    const mes = +$('#xp-mes').value, nota = $('#xp-nota').value === '' ? null : +$('#xp-nota').value;
+    if (!(mes >= 1 && mes <= 36)) return (err.textContent = 'Elegí el mes (1 a 36).');
+    if (nota != null && !(nota >= 1 && nota <= 10)) return (err.textContent = 'La nota va de 1 a 10.');
+    const btn = $('#xp-ok'); btn.disabled = true;
+    const { error } = await sb.rpc('admin_examen_presencial', { p_inscripcion: insc, p_mes: mes, p_estado: $('#xp-estado').value, p_fecha: $('#xp-fecha').value || null, p_nota: nota, p_comentario: $('#xp-com').value.trim() || null });
+    if (error) { btn.disabled = false; return (err.textContent = errorTxt(error)); }
+    d.close(); toast('Resultado guardado ✓ La alumna ya lo ve en su aula.');
+  };
+  d.showModal();
+}
+
 // ---------- Admin: pagos mensuales y exámenes ----------
 async function vistaAdminPagos() {
   const [p, x, ins] = await Promise.all([sb.rpc('admin_pagos_aula', { p_estado: null }), sb.rpc('admin_examenes_aula'),
-    sb.from('inscripciones').select('id,cliente_nombre,curso_nombre,variante_id,meses_habilitados,acceso').eq('acceso', true).neq('estado', 'cancelada').order('cliente_nombre')]);
+    sb.from('inscripciones').select('id,cliente_nombre,curso_nombre,variante_id,meses_habilitados,acceso,modalidad,cuotas_pagadas,cuotas_total').eq('acceso', true).neq('estado', 'cancelada').order('cliente_nombre')]);
   if (p.error) return pintar(`<div class="vacio">${esc(errorTxt(p.error))}</div>`);
   const pagos = p.data || []; const pend = pagos.filter((r) => r.estado === 'pendiente');
   const fila = (r) => `<div class="alumna" data-pago="${r.id}"><div class="fila entre"><div><strong>${esc(r.nombre)}</strong> <span class="chico suave">· ${esc(r.curso)}</span><br>
@@ -877,9 +920,10 @@ async function vistaAdminPagos() {
         <div class="fila chico"><input type="datetime-local" data-fecha style="max-width:14rem"><button class="btn btn-borde btn-chico" data-ex-agendar>Agendar</button>
         <button class="btn btn-oro btn-chico" data-ex-estado="aprobado">Aprobado</button><button class="btn btn-borde btn-chico" data-ex-estado="desaprobado">No aprobado</button>
         ${e.telefono ? `<a href="https://wa.me/${esc(e.telefono.replace(/\D/g, '').replace(/^0/, '595'))}?text=${encodeURIComponent(`Hola ${e.nombre?.split(' ')[0] || ''}, soy Tania. Te escribo por tu examen por videollamada de ${e.curso || 'tu curso'}.`)}" target="_blank" rel="noopener">${ic('video')} WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="vacio">No hay exámenes pedidos.</div>'}
-      <h2>Meses habilitados por alumna</h2><p class="chico suave">Para pagos en efectivo o correcciones podés cambiar el número a mano.</p>
+      <h2>Meses habilitados por alumna</h2><p class="chico suave">Virtuales: para pagos en efectivo o correcciones podés cambiar el número a mano. Presenciales: se abre solo un mes por cada cuota pagada (agenda o comprobante confirmado).</p>
       ${(ins.data || []).map((i) => `<div class="fila entre alumna"><span><strong>${esc(i.cliente_nombre)}</strong><br><span class="chico suave">${esc(i.curso_nombre)}</span></span>
-        <label class="chico">Hasta el mes <input type="number" min="1" max="36" value="${i.meses_habilitados || 1}" data-meses="${i.id}" style="width:4.5rem"></label></div>`).join('')}</div></div>`);
+        ${i.modalidad === 'presencial' ? `<span class="chico" style="text-align:right">🏫 Presencial · por pago<br><b>${i.meses_habilitados} ${i.meses_habilitados === 1 ? 'mes' : 'meses'}</b>${i.cuotas_total ? ` (${i.cuotas_pagadas || 0}/${i.cuotas_total} cuotas)` : ''}</span>`
+          : `<label class="chico">Hasta el mes <input type="number" min="1" max="36" value="${i.meses_habilitados || 1}" data-meses="${i.id}" style="width:4.5rem"></label>`}</div>`).join('')}</div></div>`);
   for (const b of $$('[data-comp]')) b.onclick = async () => {
     const u = await urlFirmada('pagos-aula', b.dataset.comp); if (!u) return toast('No se pudo abrir.', true);
     if (/\.pdf$/i.test(b.dataset.comp)) return verPdf(u, 'Comprobante'); visor(`<img src="${u}" alt="Comprobante">`);
@@ -1212,6 +1256,177 @@ async function vistaAdminConfig() {
     const d = f.d.value; const fila = { pregunta: f.p.value.trim(), opciones: ops, correcta: cor, tema: f.t.value.trim(), servicio_id: d === 'todos' ? null : cur, leccion_id: d === 'curso' || d === 'todos' ? null : d };
     const { error: er } = await sb.from('aula_preguntas').insert(fila); if (er) return ($('#p-err').textContent = errorTxt(er)); toast('Pregunta agregada ✓'); vistaAdminConfig(); };
 }
+// =====================================================================
+// MODALIDAD PRESENCIAL y RECORDATORIO DE CUOTAS (2026-11-29 · supabase/migracion-modalidad-2026-11-29.sql)
+//  · presencial: ve los meses YA PAGADOS (completos, sin semanas ni mérito); el examen es presencial (la profe carga el resultado).
+//  · virtual: igual que antes (vistaCursoMerito).
+//  · Recordatorio: aviso + ventana al entrar, notificación local y push diario (Edge Function recordar-cuotas).
+// =====================================================================
+const modDe = (id) => E.modalidad.find((m) => m.servicio_id === id);
+const esPresencial = (id) => modDe(id)?.modalidad === 'presencial';
+const EXP_TXT = { agendado: ['ambar', 'Agendado'], aprobado: ['verde', 'Aprobado ✓'], desaprobado: ['rojo', 'No aprobado'] };
+const chipModalidad = (m) => m === 'presencial' ? '<span class="etiqueta modalidad">🏫 Presencial</span>' : m === 'virtual' ? '<span class="etiqueta modalidad virtual">💻 Aula virtual</span>' : '';
+
+async function vistaCursoPresencial(id, pestana = 'clases') {
+  const s = servicio(id) || {}; const md = modDe(id) || {}; const hab = md.meses_habilitados ?? 0;
+  const [{ data: lecciones }, prog] = await Promise.all([
+    sb.from('lecciones').select('*').eq('servicio_id', id).eq('activo', true).order('mes').order('orden').order('creado'),
+    sb.rpc('aula_programa', { p_curso: id })]);
+  const meses = new Map((prog.data || []).map((m) => [m.mes, m]));
+  const total = Math.max(md.meses_curso || 1, hab, ...meses.keys());
+  const cu = E.cuotas.find((c) => c.inscripcion_id === md.inscripcion_id);
+  const pendPago = E.pagos.find((p) => p.inscripcion_id === md.inscripcion_id && p.estado === 'pendiente');
+  const clase = (l) => {
+    const img = l.tipo === 'archivo' && /\.(jpg|png|webp)$/.test(l.archivo);
+    const icono = img ? `<img data-bucket="cursos" data-ruta="${esc(l.archivo)}" alt="">` : ic(l.tipo === 'archivo' ? 'pdf' : TIPO_IC[l.tipo]);
+    const tipo = l.tipo === 'archivo' ? (img ? 'Foto' : 'PDF') : l.tipo === 'video' ? 'Video' : 'Enlace';
+    return `<button class="clase" data-leccion="${l.id}"><span class="clase-ic">${icono}</span><span><strong>${esc(l.titulo)}</strong><small>${tipo}${l.modulo ? ' · ' + esc(l.modulo) : ''}</small></span><span class="flecha">›</span></button>`;
+  };
+  const bloques = [];
+  for (let m = 1; m <= total; m++) {
+    const q = cu?.cuotas?.[m - 1]; const info = meses.get(m) || { clases: 0 };
+    if (m <= hab) {
+      const ls = (lecciones || []).filter((l) => (l.mes || 1) === m);
+      bloques.push(`<section class="modulo"><h3><span class="modulo-num">${m}</span>Mes ${m} <span class="etiqueta verde">Pagado</span></h3>${ls.map(clase).join('') || '<p class="chico suave">La profe todavía no subió materiales a este mes.</p>'}</section>`);
+    } else {
+      const sig = m === hab + 1;
+      bloques.push(`<section class="modulo bloqueado"><h3><span class="modulo-num">🔒</span>Mes ${m} <span class="chico suave">· ${info.clases || 0} clase${info.clases === 1 ? '' : 's'}</span></h3>
+        <p class="chico" style="margin:.3rem 0">${sig ? (pendPago ? '<span class="etiqueta ambar">Comprobante en revisión</span> Apenas la profe lo confirme, este mes se abre solo.'
+          : `Se abre cuando pagás la cuota ${m}${q ? ` (${gs(q.monto)}${q.venc ? ' · vence el ' + esc(fechaCorta(q.venc)) : ''})` : ''}. Si la pagás en la academia, Tania la marca y el mes se abre solo.`) : 'Se abre cuando pagás la cuota de ese mes.'}</p>
+        ${sig && !pendPago && md.inscripcion_id && !enPausa(id) && E.avance.some((a) => a.inscripcion_id === md.inscripcion_id) ? `<a class="btn btn-oro btn-chico" href="#/pagar/${esc(md.inscripcion_id)}">Pagar la cuota ${m} por transferencia</a>` : ''}</section>`);
+    }
+  }
+  const exs = E.examPres.filter((x) => x.inscripcion_id === md.inscripcion_id);
+  const mesesEx = [...new Set([...Array.from({ length: Math.max(hab, 1) }, (_, k) => k + 1), ...exs.map((x) => x.mes)])].sort((a, b) => a - b);
+  const tabExamen = `<div class="tarjeta"><h2 style="margin-top:0">📝 Examen presencial</h2>
+    <p>Como cursás <strong>en la academia</strong>, tus exámenes se rinden <strong>en forma presencial, en clase</strong>, con la profe Tania. No se rinden por el aula.</p>
+    <p class="chico suave">Cuando la profe carga el resultado, lo ves acá al instante.</p>
+    ${mesesEx.map((m) => { const x = exs.find((e) => e.mes === m); const [c, t] = x ? EXP_TXT[x.estado] || ['gris', x.estado] : ['gris', 'Todavía sin rendir'];
+      return `<div class="paso-examen ${x?.estado === 'aprobado' ? 'hecho' : ''}"><strong>Examen presencial · mes ${m}</strong> <span class="etiqueta ${c}">${esc(t)}</span>${x?.fecha ? ` · ${esc(fechaCorta(x.fecha))}` : ''}${x?.nota != null ? ` · Nota <b>${Number(x.nota)}</b>/10` : ''}
+        ${x?.comentario ? `<div class="comentario"><b>Comentario de la profe</b>${esc(x.comentario)}</div>` : ''}</div>`; }).join('')}</div>`;
+  const tabs = [['clases', 'libro', 'Clases'], ['examen', 'check', 'Examen presencial'], ['cuotas', 'lista', 'Mis cuotas']];
+  const pag = cu ? cu.cuotas.filter((q) => q.pagado).length : 0;
+  pintar(`<a class="volver" href="#/">‹ Mi sala</a>
+    <div class="cabeza-curso" style="background-image:url('${portada(id, 1440)}')"><span class="etiqueta" style="align-self:flex-start">🏫 Presencial · ${hab} de ${total} ${total === 1 ? 'mes' : 'meses'} habilitado${hab === 1 ? '' : 's'}</span><h1>${esc(s.extra?.tituloDetalle || s.nombre || '')}</h1><p style="margin:0;opacity:.9">${esc(md.curso_nombre || cu?.curso || '')}</p></div>
+    ${bannerPausa(id)}${bannerCuotas()}
+    <p class="chico suave">Cursás en forma <strong>presencial</strong>: acá tenés los materiales de los meses que ya pagaste. Cada cuota pagada abre su mes.</p>
+    <div class="subpestanas" role="tablist">${tabs.map(([t, i, n]) => `<button role="tab" data-tab="${t}" aria-selected="${pestana === t}">${ic(i)} ${n}</button>`).join('')}</div>
+    <div id="tab-clases" data-panel ${pestana === 'clases' ? '' : 'hidden'}>${bloques.join('') || '<div class="vacio"><span class="grande">📚</span>La profe todavía no subió materiales.</div>'}</div>
+    <div id="tab-examen" data-panel ${pestana === 'examen' ? '' : 'hidden'}>${tabExamen}</div>
+    <div id="tab-cuotas" data-panel ${pestana === 'cuotas' ? '' : 'hidden'}><div class="tarjeta"><h2 style="margin-top:0">Mis cuotas</h2>
+      ${cu && cu.cuotas.length ? `<p>${pag} de ${cu.cuotas.length} cuotas pagadas.</p><ul class="cuotas-lista">${cu.cuotas.map(filaCuota).join('')}</ul>` : '<p class="chico suave">Tania todavía no cargó tu plan de cuotas.</p>'}
+      <div class="acciones" style="margin-top:.7rem"><a class="btn btn-borde btn-chico" href="#/cuotas">Ver todo en “Mis cuotas”</a></div></div></div>`);
+  for (const b of $$('[data-tab]')) b.onclick = () => { for (const x of $$('[data-tab]')) x.setAttribute('aria-selected', x === b); for (const p of $$('[data-panel]')) p.hidden = p.id !== 'tab-' + b.dataset.tab; };
+  for (const b of $$('[data-leccion]')) b.onclick = () => abrirLeccion((lecciones || []).find((l) => l.id === b.dataset.leccion));
+  enlazarRecordatorios(); hidratarFotos();
+}
+function filaCuota(q) { const [cl, tx] = CUOTA_CHIP[q.estado] || ['gris', q.estado];
+  return `<li class="cuota-fila"><div><strong>Cuota ${q.n}</strong>${q.mes ? `<small>${esc(MES_TXT(q.mes))}</small>` : ''}</div>
+    <div class="cuota-datos"><b>${q.monto ? gs(q.monto) : '—'}</b><small>${q.pagado ? (q.fecha_pago ? 'Pagada el ' + esc(fechaCorta(q.fecha_pago)) : 'Pagada') : q.venc ? (q.estado === 'vencida' ? 'Venció el ' : 'Vence el ') + esc(fechaCorta(q.venc)) : ''}</small></div>
+    <span class="etiqueta ${cl}">${tx}</span></li>`; }
+
+// ---------- Recordatorio de cuotas ----------
+function resumenCuotas() {
+  const todas = E.cuotas.filter((c) => !c.pausada).flatMap((c) => c.cuotas || []); if (!todas.length) return '';
+  const pag = todas.filter((q) => q.pagado).length, venc = todas.filter((q) => q.estado === 'vencida'), pend = todas.filter((q) => q.estado === 'pendiente');
+  const { prox } = estadoCuotas(); const debe = venc.reduce((t, q) => t + (q.monto || 0), 0);
+  return `<div class="estadisticas resumen-cuotas"><div class="dato"><strong>${pag}</strong><span>Pagadas</span></div><div class="dato"><strong>${pend.length}</strong><span>Pendientes</span></div>
+    <div class="dato ${venc.length ? 'mal' : ''}"><strong>${venc.length}</strong><span>Vencidas${debe ? ' · ' + gs(debe) : ''}</span></div>
+    <div class="dato"><strong>${prox ? esc(fechaCorta(prox.venc)) : '—'}</strong><span>${prox ? 'Próxima · ' + gs(prox.monto) : 'Sin próximas'}</span></div></div>`;
+}
+const hoyAula = () => E.cuotas[0]?.hoy || new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+function estadoCuotas() {
+  const venc = [], pend = [];
+  for (const c of E.cuotas) { if (c.pausada) continue;
+    for (const q of c.cuotas || []) { if (q.estado === 'vencida') venc.push({ ...q, curso: c.curso }); else if (q.estado === 'pendiente' && q.venc) pend.push({ ...q, curso: c.curso }); } }
+  pend.sort((a, b) => String(a.venc).localeCompare(String(b.venc)));
+  const prox = pend[0] || null;
+  const dias = prox ? Math.round((new Date(String(prox.venc).slice(0, 10) + 'T12:00:00') - new Date(hoyAula() + 'T12:00:00')) / 864e5) : null;
+  return { venc, prox, dias };
+}
+const esIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const notifSoportadas = () => 'Notification' in window && 'serviceWorker' in navigator;
+function botonRecordatorios() {
+  if (notifSoportadas() && Notification.permission === 'default') return '<button type="button" class="btn btn-borde btn-chico" data-recordatorios>🔔 Activar recordatorios</button>';
+  return '';
+}
+function textoAvisoCuotas() {
+  const { venc, prox, dias } = estadoCuotas();
+  if (venc.length) return { urgente: true, vencida: true, titulo: `Tenés ${venc.length === 1 ? 'una cuota vencida' : venc.length + ' cuotas vencidas'}`,
+    html: venc.map((q) => `${esc(q.curso)} · cuota ${q.n} · <b>${gs(q.monto)}</b> · venció el ${esc(fechaCorta(q.venc))}`).join('<br>'),
+    cuerpo: venc.map((q) => `${q.curso}: cuota ${q.n} (${gs(q.monto)}) venció el ${fechaCorta(q.venc)}`).join(' · ') };
+  if (prox && dias <= 7) { const t = dias <= 0 ? 'Tu cuota vence hoy' : dias === 1 ? 'Tu cuota vence mañana' : `Tu próxima cuota vence en ${dias} días`;
+    return { urgente: dias <= 3, vencida: false, titulo: t, html: `${esc(prox.curso)} · cuota ${prox.n} · <b>${gs(prox.monto)}</b> · vence el ${esc(fechaCorta(prox.venc))}`,
+      cuerpo: `${prox.curso}: cuota ${prox.n} (${gs(prox.monto)}) vence el ${fechaCorta(prox.venc)}` }; }
+  return null;
+}
+function bannerCuotas() {
+  const a = textoAvisoCuotas(); if (!a) return '';
+  return `<div class="aviso-cuota ${a.vencida ? 'vencida' : ''}" role="status"><strong>${a.vencida ? '⚠️' : '🔔'} ${esc(a.titulo)}</strong><p>${a.html}</p>
+    <div class="fila"><a class="btn btn-oro btn-chico" href="#/cuotas">Ver mis cuotas</a>${botonRecordatorios()}</div></div>`;
+}
+function estadoRecordatoriosHtml() {
+  if (!E.cuotas.some((c) => (c.cuotas || []).length)) return '';
+  if (notifSoportadas() && Notification.permission === 'granted') return '<p class="chico recordatorio-ok">🔔 Recordatorios de cuotas <b>activados</b> en este dispositivo.</p>';
+  if (notifSoportadas() && Notification.permission === 'denied') return '<p class="chico suave">🔕 Bloqueaste las notificaciones del aula. Para recibir recordatorios, habilitalas en los ajustes del navegador (candado junto a la dirección → Notificaciones).</p>';
+  if (!notifSoportadas() && esIOS() && !instalada()) return '<p class="chico suave">📱 En iPhone, para recibir recordatorios: tocá <b>Compartir → Agregar a inicio</b>, abrí el aula desde ese ícono y activalos desde ahí (iOS 16.4 o más nuevo).</p>';
+  if (!notifSoportadas()) return '<p class="chico suave">Este navegador no permite notificaciones: igual vas a ver el aviso cada vez que entres.</p>';
+  return `<p class="chico">¿Querés que te avisemos antes de cada vencimiento? <button type="button" class="btn btn-borde btn-chico" data-recordatorios>🔔 Activar recordatorios</button></p>`;
+}
+function enlazarRecordatorios(raiz = document) { for (const b of $$('[data-recordatorios]', raiz)) b.onclick = () => activarRecordatorios(b); }
+const regSW = () => 'serviceWorker' in navigator ? Promise.race([navigator.serviceWorker.getRegistration(), new Promise((r) => setTimeout(() => r(null), 3000))]).catch(() => null) : Promise.resolve(null);
+function deB64u(t) { const s = String(t).replace(/-/g, '+').replace(/_/g, '/'); const b = atob(s + '='.repeat((4 - (s.length % 4)) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); }
+async function suscribirPush() {
+  try {
+    const reg = await regSW(); if (!reg || !('PushManager' in window) || !reg.pushManager) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const r = await fetch(`${CFG.url}/functions/v1/recordar-cuotas`); const k = r.ok ? (await r.json()).vapidPublicKey : null; if (!k) return false;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64u(k) });
+    }
+    const j = sub.toJSON();
+    const { error } = await sb.rpc('aula_push_guardar', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    return !error;
+  } catch { return false; }
+}
+async function notificacionLocal(forzar = false) {
+  if (!notifSoportadas() || Notification.permission !== 'granted') return false;
+  const a = textoAvisoCuotas(); const k = `aula-notif-cuotas:${E.user?.id}:${hoyAula()}`;
+  let t, b;
+  if (a && (a.urgente || forzar)) { t = a.titulo; b = a.cuerpo; }
+  else if (forzar) { const { prox } = estadoCuotas(); t = 'Recordatorios activados 🔔'; b = prox ? `Tu próxima cuota: ${gs(prox.monto)}, vence el ${fechaCorta(prox.venc)}.` : 'Te avisamos cuando se acerque una cuota.'; }
+  else return false;
+  if (!forzar && localStorage.getItem(k)) return false;
+  localStorage.setItem(k, '1');
+  const op = { body: b, tag: 'cuotas', icon: '../img/logo-192.webp', badge: '../img/logo-96.webp', data: { url: location.origin + location.pathname + '#/cuotas' } };
+  try { const reg = await regSW(); if (reg) await reg.showNotification(t, op); else new Notification(t, op); return true; } catch { return false; }
+}
+async function activarRecordatorios(btn) {
+  if (!notifSoportadas()) return toast(esIOS() ? 'En iPhone: Compartir → Agregar a inicio, abrí el aula desde ese ícono y activá los recordatorios ahí.' : 'Este navegador no permite notificaciones.', true);
+  if (btn) btn.disabled = true;
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { if (btn) btn.disabled = false; return toast('Sin permiso no podemos avisarte. Igual vas a ver el aviso al entrar al aula.', true); }
+  const push = await suscribirPush(); await notificacionLocal(true);
+  toast(push ? 'Listo: te recordamos tus cuotas aunque el aula esté cerrada 🔔' : 'Listo: te recordamos tus cuotas cada vez que abras el aula 🔔');
+  const d = $('#ventana-cuotas'); if (d?.open) d.close();
+  router();
+}
+async function recordatoriosAlEntrar() {
+  if (E.admin) return;
+  const a = textoAvisoCuotas();
+  if (notifSoportadas() && Notification.permission === 'granted') { suscribirPush(); notificacionLocal(); }
+  if (!a || !a.urgente) return;
+  const k = `aula-ventana-cuotas:${E.user?.id}:${hoyAula()}`; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1');
+  const d = $('#ventana-cuotas'); if (!d) return;
+  d.innerHTML = `<div class="ventana-cuerpo"><span class="grande">${a.vencida ? '⚠️' : '🔔'}</span><h2>${esc(a.titulo)}</h2><p>${a.html}</p>
+    <p class="chico suave">Podés pagar por transferencia desde “Mis cuotas” o en efectivo en la academia.</p>
+    <div class="acciones"><a class="btn btn-oro" href="#/cuotas" data-cerrar>Ver mis cuotas</a>${notifSoportadas() && Notification.permission === 'default' ? '<button type="button" class="btn btn-principal" data-recordatorios>🔔 Activar recordatorios</button>' : ''}<button type="button" class="btn btn-borde" data-cerrar>Ahora no</button></div></div>`;
+  for (const b of $$('[data-cerrar]', d)) b.addEventListener('click', () => d.close());
+  enlazarRecordatorios(d);
+  try { d.showModal(); } catch { /* sin dialog */ }
+}
+
 async function cargarConfig() { const { data, error } = await sb.from('aula_config_curso').select('*'); E.v3 = !error; E.config = data || []; }
 
 // ---------- Router ----------
@@ -1232,7 +1447,8 @@ async function router() {
       return await vistaAdminCorregir();
     }
     if (p[0] === 'cursos') return vistaCatalogo();
-    if (p[0] === 'curso') { const t = ['trabajos', 'examen'].includes(q) ? q : 'clases'; if (E.v3 && E.misCursos.some((c) => c.servicio_id === p[1])) return await vistaCursoMerito(p[1], t); return await vistaCurso(p[1], t); }
+    if (p[0] === 'curso') { const t = ['trabajos', 'examen'].includes(q) ? q : 'clases'; if (esPresencial(p[1]) && E.misCursos.some((c) => c.servicio_id === p[1])) return await vistaCursoPresencial(p[1], ['examen', 'cuotas'].includes(q) ? q : 'clases');
+      if (E.v3 && E.misCursos.some((c) => c.servicio_id === p[1])) return await vistaCursoMerito(p[1], t); return await vistaCurso(p[1], t); }
     if (p[0] === 'clase' && E.v3) return await vistaClase(p[1]);
     if (p[0] === 'portafolio') return vistaPortafolio();
     if (p[0] === 'certificado' && E.v3) return await vistaCertificado(p[1]);

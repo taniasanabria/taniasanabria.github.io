@@ -12,11 +12,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Panel Tania">
-  <link rel="stylesheet" href="admin.css?v=20261113b">
+  <link rel="stylesheet" href="admin.css?v=20261129b">
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261113b"></script>
-  <script type="module" src="admin.js?v=20261129a"></script>
+  <script type="module" src="admin.js?v=20261129b"></script>
   <script type="module" src="extras.js?v=20261102"></script>
   <script type="module" src="aula-admin.js?v=20261129a"></script>
 </head>
@@ -444,6 +444,8 @@
       <label for="d-email">Email (con este entra al aula)</label>
       <input id="d-email" name="email" type="email" inputmode="email" autocomplete="off" maxlength="160">
       <p class="suave chico">Se guarda también en la agenda del celular (ficha de la alumna) y en el aula.</p>
+      <label for="d-modalidad">Modalidad</label>
+      <select id="d-modalidad" name="modalidad"><option value="presencial">🏫 Presencial (en la academia): en el aula ve los meses pagados; examen presencial</option><option value="virtual">💻 Aula virtual (online): avanza por mérito y semanas; examen por videollamada</option></select>
       <label class="check" id="d-acceso-fila"><input type="checkbox" name="acceso"> Darle acceso al aula ahora (se abre WhatsApp con su enlace y código, para que lo envíes vos)</label>
       <p class="error" id="datos-error" role="alert"></p>
       <div class="acciones">
@@ -466,6 +468,8 @@
       <input id="al-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="off" required maxlength="30">
       <label for="al-email">Email (con este entra al aula)</label>
       <input id="al-email" name="email" type="email" inputmode="email" autocomplete="off" required maxlength="160">
+      <label for="al-modalidad">Modalidad</label>
+      <select id="al-modalidad" name="modalidad"><option value="presencial">🏫 Presencial (en la academia)</option><option value="virtual">💻 Aula virtual (online)</option></select>
       <label class="check"><input type="checkbox" name="pagada" checked> Ya pagó la matrícula (o el curso no tiene)</label>
       <label class="check"><input type="checkbox" name="acceso" checked> Darle acceso a las clases ahora</label>
       <p class="error" id="alumna-error" role="alert"></p>

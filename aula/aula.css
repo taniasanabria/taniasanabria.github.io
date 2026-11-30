@@ -316,3 +316,24 @@ a.curso:hover { transform: translateY(-3px); box-shadow: var(--sombra-fuerte); }
 .ae-fila { display: flex; justify-content: space-between; gap: .6rem; padding: .2rem 0; border-top: 1px solid rgba(0,0,0,.06); }
 .ae-fila:first-of-type { border-top: 0; margin-top: .2rem; }
 .ae-r { flex: none; font-weight: 700; } .ae-si { color: #2e7d4f; } .ae-a_veces { color: #b7791f; } .ae-no { color: #b23b3b; }
+
+/* 2026-11-29 · modalidad presencial y recordatorio de cuotas */
+.etiqueta.modalidad { background: #e8eef9; color: #23406e; text-transform: none; letter-spacing: 0; }
+.etiqueta.modalidad.virtual { background: #efe7fb; color: #4a2f73; }
+.aviso-cuota { margin: 1rem 0; padding: .9rem 1rem; border: 1.5px solid #f0d896; background: #fffaf0; border-radius: 14px; color: var(--tinta); }
+.aviso-cuota.vencida { border-color: #e7b2ab; background: #fdf1ef; }
+.aviso-cuota.vencida strong { color: var(--rojo); }
+.aviso-cuota p { margin: .35rem 0 .6rem; font-size: .92rem; }
+.aviso-cuota .fila { gap: .5rem; flex-wrap: wrap; }
+.resumen-cuotas .dato.mal strong { color: var(--rojo); }
+.recordatorio-ok { color: var(--verde); }
+.ventana { border: 0; border-radius: 20px; padding: 0; width: min(520px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); background: #fff; color: var(--texto); }
+.ventana::backdrop { background: rgba(20, 16, 10, .55); }
+.ventana-cuerpo { padding: 1.4rem 1.3rem 1.2rem; }
+.ventana-cuerpo .grande { font-size: 2.4rem; display: block; text-align: center; }
+.ventana-cuerpo h2 { text-align: center; }
+.ventana-cuerpo .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.ventana-cuerpo .acciones .btn { flex: 1 1 auto; }
+.estadisticas.resumen-cuotas { grid-template-columns: repeat(2, 1fr); }
+.resumen-cuotas .dato strong { font-size: 1.2rem; }
+@media (min-width: 720px) { .estadisticas.resumen-cuotas { grid-template-columns: repeat(4, 1fr); max-width: none; } }

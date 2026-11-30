@@ -1452,6 +1452,7 @@ function tarjetaInscripcion(i, codigos) {
   if (efecInicio) et.push('<span class="etiqueta efectivo-inicio">💵 Efectivo al inicio</span>');
   else if (i.pago_metodo) et.push(`<span class="etiqueta">${esc(METODOS[i.pago_metodo] || i.pago_metodo)}${i.pago_ref ? ' · ' + esc(i.pago_ref) : ''}</span>`);
   et.push(`<span class="etiqueta">${i.origen === 'web' ? 'Desde la web' : i.origen === 'app' ? '📱 Desde la app' : 'Cargada a mano'}</span>`);
+  if (i.modalidad) et.push(i.modalidad === 'presencial' ? `<span class="etiqueta modalidad">🏫 Presencial${i.acceso ? ` · ve ${i.meses_habilitados} ${i.meses_habilitados === 1 ? 'mes' : 'meses'} pagado${i.meses_habilitados === 1 ? '' : 's'}` : ''}</span>` : '<span class="etiqueta modalidad virtual">💻 Aula virtual</span>');
   let acc = '';
   if (i.estado === 'pendiente') acc = `${efecInicio ? `<button type="button" class="btn btn-aprobar" data-ins="efectivo" data-id="${i.id}">💵 Marcar cobrado en efectivo</button>` : conMat ? `<button type="button" class="btn btn-aprobar" data-ins="pago" data-id="${i.id}">💰 Matrícula pagada</button>` : `<button type="button" class="btn btn-aprobar" data-ins="confirmar" data-id="${i.id}">✓ Confirmar inscripción</button>`}
       <button type="button" class="btn btn-wa" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>
@@ -1626,6 +1627,7 @@ function abrirDatosAlumna(i, darAcceso) {
   f.nombre.value = i.cliente_nombre || ''; f.telefono.value = i.cliente_telefono === 'sin teléfono' ? '' : (i.cliente_telefono || ''); f.email.value = i.cliente_email || '';
   $('#datos-resumen').textContent = `${i.curso_nombre}${i.fecha_inicio ? ' · inicio ' + fmtFecha(new Date(i.fecha_inicio + 'T12:00:00'), { day: 'numeric', month: 'short', year: 'numeric' }) : ''} · Ref. ${i.referencia || '—'}`;
   const puede = i.estado === 'pagada' && !i.acceso; $('#d-acceso-fila').hidden = !puede; f.acceso.checked = puede && !!darAcceso;
+  f.modalidad.value = i.modalidad || 'presencial';
   $('#dlg-datos-titulo').textContent = darAcceso ? 'Email para el aula' : 'Datos de la alumna';
   $('#dlg-datos').showModal(); (darAcceso ? f.email : f.nombre).focus();
 }
@@ -1640,8 +1642,14 @@ async function guardarDatosAlumna(e) {
       && !confirm(`¿Cambiar el email de ${i.cliente_nombre}?\n\nDe ${i.cliente_email}\na ${email}\n\nVa a entrar al aula con el email nuevo (y un código nuevo).`)) return;
   const ventana = dar ? window.open('', '_blank') : null;
   const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
-  const { data, error } = await sb.rpc('admin_editar_alumna', { p_id: i.id, p_nombre: nombre || null, p_telefono: tel || null, p_email: email || null });
+  const sinCambios = (email || null) === (i.cliente_email || null) && (tel || null) === (i.cliente_telefono || null) && (nombre || null) === (i.cliente_nombre || null);
+  const { data, error } = sinCambios ? { data: { email: i.cliente_email, telefono: i.cliente_telefono, nombre: i.cliente_nombre }, error: null }   // solo cambió la modalidad / acceso
+    : await sb.rpc('admin_editar_alumna', { p_id: i.id, p_nombre: nombre || null, p_telefono: tel || null, p_email: email || null });
   if (error) { btn.disabled = false; if (ventana) ventana.close(); $('#datos-error').textContent = errorLegible(error); return; }
+  if (f.modalidad.value && f.modalidad.value !== (i.modalidad || '')) {   // 2026-11-29: presencial ⇄ virtual (se copia a la agenda)
+    const m = await sb.rpc('admin_modalidad', { p_id: i.id, p_modalidad: f.modalidad.value });
+    if (m.error) { btn.disabled = false; if (ventana) ventana.close(); $('#datos-error').textContent = errorLegible(m.error); return; }
+  }
   if (dar) {
     const r = await sb.rpc('admin_dar_acceso', { p_id: i.id, p_acceso: true });
     if (r.error || !r.data?.codigo) { if (ventana) ventana.close(); btn.disabled = false; $('#datos-error').textContent = errorLegible(r.error) || 'No se pudo dar acceso.'; return; }
@@ -1676,7 +1684,7 @@ async function guardarAlumna(e) {
     servicio_id: o.servicio.id, variante_id: o.variante ? o.variante.id : null,
     curso_nombre: (o.variante && o.variante.nombreReserva) || (o.servicio.extra && o.servicio.extra.nombreReserva) || o.servicio.nombre,
     precio_ref: [precio ? 'Curso: ' + precio : '', mat ? 'Matrícula: ' + gs(mat) : 'Sin matrícula'].filter(Boolean).join(' · '), monto_gs: mat || 0, cliente_nombre: f.nombre.value.trim(), cliente_telefono: f.telefono.value.trim(),
-    cliente_email: email, origen: 'admin', estado: f.pagada.checked ? 'pagada' : 'pendiente',
+    cliente_email: email, origen: 'admin', estado: f.pagada.checked ? 'pagada' : 'pendiente', modalidad: f.modalidad.value || 'presencial',
   };
   const dar = f.acceso.checked;
   const ventana = dar ? window.open('', '_blank') : null;

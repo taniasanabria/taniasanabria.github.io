@@ -14,9 +14,9 @@
   <meta name="apple-mobile-web-app-title" content="Aula Tania">
   <link rel="preload" href="../fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="aula.css?v=12">
+  <link rel="stylesheet" href="aula.css?v=14">
   <script src="../admin/vendor/supabase.js" defer></script>
-  <script type="module" src="aula.js?v=13"></script>
+  <script type="module" src="aula.js?v=14"></script>
 </head>
 <body>
   <header class="cabecera">
@@ -58,6 +58,8 @@
     <p class="cam-aviso" id="cam-aviso"></p>
   </div>
 
+  <dialog class="ventana" id="ventana-cuotas" aria-label="Aviso de cuotas"></dialog>
+  <dialog class="ventana" id="ventana-admin" aria-label="Examen presencial"></dialog>
   <dialog class="visor" id="visor"><button type="button" class="visor-cerrar" aria-label="Cerrar">✕</button><div id="visor-cuerpo"></div></dialog>
 </body>
 </html>
