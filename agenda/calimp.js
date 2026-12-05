@@ -213,7 +213,7 @@ function ventana(forzar){if(enVentana&&!forzar)return;let t=null;while(cola.leng
  if(!t){enVentana=false;return}
  if(!forzar&&!$('#sheet').classList.contains('hidden')){setTimeout(()=>ventana(),4000);return}   // no tapar lo que está haciendo
  enVentana=true;const s=svc(t.servicio),mas=cola.length-1;
- const opts=CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
+ const opts=(t.servicio&&!SERVICIOS.some(x=>x.id===t.servicio)?`<option value="${esc(t.servicio)}" selected>${esc(t.servicioNombre||svc(t.servicio).nombre)} (ya no se ofrece)</option>`:'')+CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
  const senaSug=num(t.sena)||num(s.sena)||0;
  sheet('💄 Nuevo maquillaje en tu calendario',`<div class="alert ok" style="text-align:left">📅 <b>${fLarga(t.fecha)} · ${t.hora}</b> (${num(t.dur)} min)<br><small>En tu calendario: “${esc(CIX.titulo(t))}”</small></div>
   <div class="ci-top">
@@ -263,7 +263,7 @@ const deWeb=t=>!!t.webId&&t.origen!=='calendario'&&!(t.web&&t.web.origen==='app'
 CIX.deWeb=deWeb;
 function ctlCard(t){if(t.estado==='cancelada')return '';const p=pagadoT(t),cal=t.origen==='calendario'||!!t.calKey,sin=p===0;
  if(!cal&&!sin)return '';
- const opts=CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
+ const opts=(t.servicio&&!SERVICIOS.some(x=>x.id===t.servicio)?`<option value="${esc(t.servicio)}" selected>${esc(t.servicioNombre||svc(t.servicio).nombre)} (ya no se ofrece)</option>`:'')+CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
  return `<div class="ci-ctl">${sin?`<button class="ci-sena" data-cisena="${t.id}">💰 Marcar seña</button>`:''}${cal?`<select class="ci-svc" data-cisvc="${t.id}" aria-label="Tipo de maquillaje">${opts}</select>`:''}</div>`}
 const _card=cardT;cardT=function(t,sd){let h=_card(t,sd);
  if(t.webId&&!deWeb(t))h=h.replace(' <span class="chip">🌐 Web</span>',t.origen==='calendario'||t.calKey?'':' <span class="chip">📱 App</span>');

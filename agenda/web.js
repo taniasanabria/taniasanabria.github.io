@@ -32,7 +32,7 @@ function cuandoWeb(r){if(r.inicio){const l=localPY(r.inicio);return{...l,coord:f
  return{fecha:r.fecha_preferida||localPY(r.creado).fecha,hora:h||'09:00',coord:!h}}
 function webTurno(r,eco){if(borrado('r:'+r.id)||(r.app_id&&DB.borradosApp&&DB.borradosApp[r.app_id]))return false;let t=DB.turnos.find(x=>x.webId===r.id)||(r.app_id?DB.turnos.find(x=>x.id===r.app_id):null);
  /* eco = respuesta a un envío de la app: solo se vincula */if(eco){if(t){t.webId=r.id;t.web=snapT(r)}return false}
-const s=SERVICIOS.find(x=>x.id===r.servicio_id),w=cuandoWeb(r),prev=t&&t.web||{};const nuevo=!t;
+const s=SERVICIOS.find(x=>x.id===r.servicio_id)||(window.svcFijo&&svcFijo(r.servicio_id)),w=cuandoWeb(r),prev=t&&t.web||{};const nuevo=!t;
  if(nuevo){t={id:r.app_id||('w-'+r.id),webId:r.id,nombre:r.cliente_nombre,tel:r.cliente_telefono,email:r.cliente_email||'',servicio:s?s.id:(r.servicio_id||''),servicioNombre:r.servicio_nombre,
    personas:r.personas||1,pagoOp:r.pago||'sena',pagos:[],precio:r.total_gs!=null?num(r.total_gs):precio1(r.precio_ref)||(s?s.precio:0),sena:precio1(r.sena_ref)||(s?s.sena:0),
    dur:r.inicio&&r.fin?Math.round((new Date(r.fin)-new Date(r.inicio))/6e4):(s?s.dur:60),

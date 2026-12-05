@@ -20,7 +20,7 @@ const fLarga=s=>{const d=pd(s);return DIA[d.getDay()]+' '+d.getDate()+' de '+MES
 const fCorta=s=>{if(!s)return '—';const d=pd(s);return d.getDate()+' '+MES[d.getMonth()].slice(0,3)};
 const mins=h=>{const[a,b]=(h||'0:0').split(':').map(Number);return a*60+b};
 const hhmm=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
-const svc=id=>SERVICIOS.find(s=>s.id===id)||{nombre:'Servicio',cat:'maquillaje',dur:60};
+const svc=id=>SERVICIOS.find(s=>s.id===id)||(window.svcFijo&&svcFijo(id))||{nombre:'Servicio',cat:'maquillaje',dur:60};
 const cur=id=>CURSOS.find(c=>c.id===id)||{nombre:'Curso'};
 /** 1.11.0 · Cursos creados por Tania en el panel web: se suman a los de siempre (nombre, cuota, matrícula y meses). */
 function aplicarCursosDin(){const L=(DB.cfg&&DB.cfg.cursosDin)||[];for(const c of L){if(!c||!c.id)continue;const i=CURSOS.findIndex(x=>x.id===c.id);if(i<0)CURSOS.push(Object.assign({},c,{web:true}));else if(CURSOS[i].web)CURSOS[i]=Object.assign({},c,{web:true})}}
