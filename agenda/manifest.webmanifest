@@ -1,0 +1,4 @@
+{"name":"Tania Agenda","short_name":"Agenda","description":"Turnos, alumnas y cuotas de Tania Sanabria · sincronizada con el panel y el sitio",
+ "start_url":"/agenda/","scope":"/agenda/","display":"standalone","orientation":"portrait","background_color":"#faf7f2","theme_color":"#1b1610","lang":"es",
+ "icons":[{"src":"/img/icono-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/img/icono-512.png","sizes":"512x512","type":"image/png","purpose":"any"}],
+ "shortcuts":[{"name":"Reservar turno","url":"/agenda/?nuevo=turno"},{"name":"Nueva alumna","url":"/agenda/?nuevo=alumna"},{"name":"Calendario","url":"/agenda/?nuevo=calendario"}]}
