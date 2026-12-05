@@ -365,3 +365,10 @@ html:has(dialog[open]) .tabs { transform: translateY(110%); }
 /* 2026-11-29 · modalidad presencial / aula virtual */
 .etiqueta.modalidad { background: #e8eef9; color: #23406e; border-color: #c9d6ee; font-weight: 700; }
 .etiqueta.modalidad.virtual { background: #efe7fb; color: #4a2f73; border-color: #d9c8f2; }
+
+/* Servicios: nuevo, PDF, eliminar (2026-12-05) */
+.servicio-nuevo { border-style: dashed; border-color: var(--dorado, #b8902f); background: #fffdf7; }
+.servicio-pdf { border-top: 1px dashed var(--borde); margin: 0 1rem 1rem; padding-top: .8rem; }
+.servicio-pdf .pdf-actual { margin: .4rem 0; word-break: break-word; }
+.servicio-peligro { margin: 0 1rem 1rem; text-align: right; }
+.btn-peligro { color: #a12a2a; border-color: #d9b3b3; }

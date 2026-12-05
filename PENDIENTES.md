@@ -121,3 +121,9 @@ No se inventó ningún dato. Donde había contradicciones se mantuvo el texto ac
 - Avisos a Tania: tabla `avisos_tania` + triggers (`aviso_entrega`, `aviso_examen`, `aviso_pago_aula`) + Edge Function `avisar-aula` (push web a los mismos celulares de `push_suscripciones`, una sola vez por aviso). La agenda 1.12.0 lee `avisos_tania` y muestra la notificación (toca → abre el aula en la pestaña correspondiente). Las cuentas de prueba avisan igual, marcadas "(prueba)".
 - Autoevaluación: `lecciones.autoevaluacion` (4 preguntas por clase extraídas de los PDF), `entregas.autoevaluacion` (respuestas Sí / A veces / No, obligatorias, sin nota). Tania las ve en Corregir y puede editar las preguntas en Materiales → Editar.
 - Visor de PDF: botón 🖨 Imprimir (dibuja las páginas como imágenes y llama a window.print(); no depende del visor del navegador).
+
+## Servicios con PDF, Novia Golden / Plata y QR de pago (05/12/2026)
+- ✅ "Maquillaje para Novias" (Gs. 1.200.000) pasó a **Novia Golden**; se creó **Novia Plata** (Gs. 800.000). La reserva del día (seña) de ambas es Gs. 200.000.
+- ⏳ **Falta correr** `supabase/migracion-servicios-pdf-qr-2026-12-05.sql` en el SQL Editor de Supabase (crea el bucket público `servicios-pdf` y las funciones `qr_pago_reserva`, `qr_pago_inscripcion` y `aula_qr_pago`). Hasta entonces: la subida de PDF avisa que falta activar el almacenamiento, y el QR solo se ve en la inscripción a cursos (ya funcionaba).
+- ⏳ **Faltan los PDF reales** de Novia Golden y Novia Plata: con ellos se completan los detalles de ambos servicios (`tools/extraer-pdf-servicio.py`) y se suben desde /admin/ → Servicios → ⬆️ Subir PDF. Novia Plata tiene por ahora solo nombre, precio y reserva; duración 150 min en la agenda es un valor supuesto (igual que Golden).
+- ⏳ La agenda (`/agenda/`, app tania-agenda) todavía usa su catálogo fijo: para que vea los servicios nuevos en vivo, cargar `js/catalogo-vivo.js` (ver el encabezado del archivo).

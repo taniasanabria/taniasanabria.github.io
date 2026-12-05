@@ -73,9 +73,12 @@ URL pública: https://taniasanabria.github.io/
 3. Con **◀ Antes / Después ▶** cambiás el orden. Con **Eliminar** la sacás, y con **Mover a…** la pasás a otro álbum o servicio.
 
 **Servicios** (pestaña 💄)
-1. Tocá un servicio para editar (los cursos se editan en la pestaña Cursos) el nombre, el precio que se muestra, la seña, la duración y la descripción.
-2. **Mostrar en el sitio (activo)** muestra u oculta el servicio en la web sin borrarlo. Las flechas cambian el orden.
-3. **Minutos que ocupa en la agenda** define cuánto tiempo bloquea el turno. Tocá **Guardar** para aplicar los cambios.
+1. Tocá un servicio para cambiar nombre, precio, seña / reserva del día, duración, descripción y **lo que incluye** (una línea por detalle; podés escribir `Título: texto`). **Guardar** y se ve al instante en el sitio, en las reservas y en la agenda.
+2. **➕ Agregar un servicio nuevo** (arriba de la lista): elegí categoría, nombre, precio, seña, duración, descripción y lo que incluye → **Crear servicio**. Las fotos se suben en la pestaña **Fotos** (elegí el servicio como destino).
+3. **PDF del servicio**: dentro del servicio, **⬆️ Subir PDF** (hasta 15 MB). En la ficha pública aparece el botón **Descargar PDF**; si no hay PDF, el botón no aparece. **Quitar PDF** lo saca.
+4. Con los PDF de Novia Golden y Novia Plata: `python3 tools/extraer-pdf-servicio.py archivo.pdf maquillaje-novias` muestra el texto y un borrador de "Lo que incluye" para pegar en el servicio.
+5. Ocultar (destildar "Mostrar en el sitio"), ordenar (↑ ↓) y 🗑 Eliminar también están en cada servicio.
+6. Requiere `supabase/migracion-servicios-pdf-qr-2026-12-05.sql` (bucket público `servicios-pdf`). Sin esa migración el resto funciona; solo falla la subida de PDF.
 
 **Cursos** (pestaña 🎓)
 1. **Mis cursos:** **＋ Nuevo curso** o **Editar** para cargar nombre, **flyer** (foto o imagen del celular; se optimiza sola y se ve en la tarjeta y en la página del curso), descripción, **matrícula**, precio del curso, modalidad, opciones (p. ej. Regular / Masterclass) y contenido (una línea por tema; con `#` al principio, un subtítulo). **Borrar** lo quita de la web (las inscripciones quedan guardadas). Las flechas cambian el orden.
@@ -87,7 +90,7 @@ URL pública: https://taniasanabria.github.io/
 7. Las alumnas entran en **https://taniasanabria.github.io/alumnas/** con su email y el código.
 
 **Ajustes** (pestaña ⚙️)
-1. Acá están el número de WhatsApp y los **datos para el pago** (banco y alias). Van en el mensaje de aprobación de las citas y se muestran a quien se inscribe a un curso con matrícula (solo después de confirmar la inscripción). También podés subir la **imagen del QR** de cobro y editar el mensaje de acceso a las clases.
+1. Acá están el número de WhatsApp y los **datos para el pago** (banco y alias). Van en el mensaje de aprobación de las citas y se muestran a quien se inscribe a un curso con matrícula (solo después de confirmar la inscripción). Ahí mismo, **QR de pago**: subí o cambiá la imagen del QR (con **⬇️ Descargar** para verla). El QR se muestra, con botón **Descargar QR**, en el paso de pago de cada persona: después de reservar un turno, al inscribirse a un curso, dentro del aula (inscripción y cuotas). Si no hay QR cargado no se muestra nada. Requiere la migración `migracion-servicios-pdf-qr-2026-12-05.sql` para turnos y aula (la inscripción ya lo mostraba). También se edita el mensaje de acceso a las clases.
 2. También podés editar los textos de las políticas del sitio, el intervalo entre turnos, la anticipación mínima y hasta cuántos días adelante se puede reservar.
 3. Desde acá también se cambia la contraseña.
 

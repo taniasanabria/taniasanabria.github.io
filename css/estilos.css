@@ -678,3 +678,14 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 .hoja-lista a[aria-current] .ic { background: var(--foil); color: var(--tinta); }
 @media (min-width: 901px) { .hoja { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hoja[open] { animation: none; } .tabbar { transition: none; } }
+
+/* 2026-12-05 · QR de pago con botón de descarga, y botón "Descargar PDF" de cada servicio */
+.qr-bloque { text-align: center; margin: .2rem 0 .4rem; }
+.qr-bloque[hidden] { display: none; }
+.qr-descargar { display: flex; justify-content: center; text-decoration: none; margin: 0 auto .5rem; max-width: 340px; }
+.qr-ayuda { font-size: .82rem !important; color: var(--texto-suave); margin: 0 !important; }
+.descarga-pdf { margin: 1.1rem 0 0; text-align: center; }
+.descarga-pdf .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; text-decoration: none; }
+.descarga-pdf .btn .ic { width: 1.05em; height: 1.05em; }
+.descarga-pdf small { opacity: .7; font-weight: 500; }
+.qr-bloque .ins-qr { display: block; width: min(240px, 70vw); height: auto; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: .5rem; margin: .2rem auto .8rem; }

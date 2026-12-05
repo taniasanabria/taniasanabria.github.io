@@ -250,6 +250,9 @@ export function detalleServicio(s, manifiesto) {
     .join('');
   const beneficios = s.beneficios && s.beneficios.length ? `<div class="caja-suave">${listaDetalles(s.beneficios)}</div>` : '';
   const normas = s.normas && s.normas.length ? `<div class="caja-normas">${listaDetalles(s.normas)}</div>` : '';
+  const pdf = s.pdf && s.pdf.url
+    ? `<p class="descarga-pdf"><a class="btn btn-secundario" href="${esc(s.pdf.url)}" download rel="noopener">${icono('file-pdf')} Descargar PDF${s.pdf.tam ? ` <small>(${s.pdf.tam >= 1048576 ? (s.pdf.tam / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(s.pdf.tam / 1024)) + ' KB'})</small>` : ''}</a></p>`
+    : '';
 
   const pie = s.variantes
     ? s.variantes
@@ -271,6 +274,7 @@ ${detalles}
 ${secciones}
 ${beneficios}
 ${normas}
+${pdf}
 <div class="dialogo-pie">${pie}
   <button type="button" class="btn btn-texto btn-compartir" data-compartir="servicio-${esc(s.id)}">${icono('share-nodes')} Compartir este servicio</button>
 </div>`;

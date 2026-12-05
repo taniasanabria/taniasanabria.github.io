@@ -5,7 +5,9 @@ const catalogo = JSON.parse(readFileSync(new URL('../data/catalogo.json', import
 const casos = [
   // [pregunta, debe contener (regex), chips que deben existir (regex sobre "tipo:valor"), contexto previo]
   ['precio maquillaje social', /Maquillaje Social\*\*[\s\S]*Gs\. 250\.000[\s\S]*Gs\. 100\.000/, /reservar:maquillaje-social/],
-  ['cuanto sale el maquillaje de novia?', /Novias[\s\S]*Gs\. 1\.200\.000[\s\S]*Gs\. 200\.000/, /reservar:maquillaje-novias/],
+  ['cuanto sale el maquillaje de novia golden?', /Novia Golden[\s\S]*Gs\. 1\.200\.000[\s\S]*Gs\. 200\.000/, /reservar:maquillaje-novias/],
+  ['precio novia plata', /Novia Plata[\s\S]*Gs\. 800\.000[\s\S]*Gs\. 200\.000/, /reservar:maquillaje-novia-plata/],
+  ['cuanto sale el maquillaje de novia?', /Cuál de estos/, /maquillaje-novias[\s\S]*maquillaje-novia-plata/],
   ['¿atienden domingos?', /[Dd]omingos[\s\S]*turno previo[\s\S]*costo adicional/, /whatsapp/],
   ['¿dónde quedan?', /Las Residentas 460 esq\. 8 de Diciembre[\s\S]*Fernando de la Mora/, /enlace:https:\/\/maps/],
   ['quiero reservar', /qué servicio/, /preguntar:#cat:maquillaje:reservar/],
@@ -49,7 +51,7 @@ const casos = [
   ['curso de maquillaje artistico masterclass precio', /Masterclass VIP \(1 Día\):\*\* \*\*sin matrícula\*\*[\s\S]*Gs\. 1\.000\.000/, /reservar:curso-artistico-masterclass/],
   ['#srv:curso-maquillador-avanzado:reservar', /inscripción online[\s\S]*\*\*matrícula\*\* a pagar[\s\S]*El curso se abona aparte, durante el curso/, /reservar:curso-maquillador-avanzado/],
   ['están abiertos ahora?', /Lun a Vie[\s\S]*Ahora mismo/, /preguntar/],
-  ['quiero maquillarme para una boda el domingo', /turno previo[\s\S]*costo adicional/, /reservar:maquillaje-novias[\s\S]*whatsapp/],
+  ['quiero maquillarme para una boda el domingo', /Cuál de estos/, /maquillaje-novias[\s\S]*maquillaje-novia-plata/],
   ['#srv:curso-fotografia-beauty:reservar', /Fotografía Beauty/, /reservar:curso-fotografia-beauty/],
 ];
 let malos = 0;

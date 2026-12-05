@@ -12,11 +12,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Panel Tania">
-  <link rel="stylesheet" href="admin.css?v=20261129b">
+  <link rel="stylesheet" href="admin.css?v=20261205a">
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261113b"></script>
-  <script type="module" src="admin.js?v=20261129b"></script>
+  <script type="module" src="admin.js?v=20261205a"></script>
   <script type="module" src="extras.js?v=20261102"></script>
   <script type="module" src="aula-admin.js?v=20261129a"></script>
 </head>
@@ -275,7 +275,7 @@
       <!-- Servicios -->
       <section class="tab" id="tab-servicios" aria-labelledby="t-servicios" hidden>
         <h2>Servicios y precios</h2>
-        <p class="suave">Tocá un servicio para cambiar el precio, la seña o la descripción. Los cambios se ven en el sitio al instante. Los <strong>cursos</strong> se crean y editan en la pestaña <a href="#cursos" data-ir-cursos>🎓 Cursos</a>.</p>
+        <p class="suave">Tocá un servicio para cambiar el precio, la seña, la descripción, lo que incluye o subir su PDF; con <strong>➕ Agregar un servicio nuevo</strong> creás otro. Los cambios se ven en el sitio, en las reservas y en la agenda al instante. Los <strong>cursos</strong> se crean y editan en la pestaña <a href="#cursos" data-ir-cursos>🎓 Cursos</a>.</p>
         <div id="lista-servicios"></div>
       </section>
 
@@ -294,6 +294,7 @@
             <img id="qr-vista" alt="QR de pago cargado" width="140" height="140" hidden>
             <div class="acciones">
               <label class="btn btn-borde btn-chico btn-subir">📷 Subir imagen del QR<input type="file" id="qr-archivo" accept="image/png,image/jpeg,image/webp"></label>
+              <a class="btn btn-borde btn-chico" id="qr-descargar" href="#" download hidden>⬇️ Descargar</a>
               <button type="button" class="btn btn-borde btn-chico" id="qr-quitar" hidden>Quitar</button>
             </div>
           </div>

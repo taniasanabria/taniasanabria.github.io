@@ -15,7 +15,8 @@ import { SUPABASE, PAGOS, URL_SITIO } from './config.js';
 import { rpc } from './datos.js';
 import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso } from './render.js';
 import { botonesCopiar, activarCopiar } from './copiar.js';
-import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261113a';
+import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261205a';
+import { bloqueQr } from './qr.js?v=20261205a';
 import { grillaHorariosCurso, horariosAConfirmar, pocos } from './agenda-ui.js';
 
 const V = new URL(import.meta.url).search;
@@ -323,7 +324,7 @@ function mostrarOk(d) {
   const ok = $('#ins-ok');
   const conMatricula = !d.sin_matricula && d.monto_gs > 0;
   // Los datos de pago y el QR llegan SOLO en la respuesta de crear_inscripcion (después de inscribirse).
-  const qr = conMatricula && d.qr_pago ? `${SUPABASE.url}/storage/v1/object/public/fotos/${encodeURIComponent(d.qr_pago)}` : '';
+  const qr = conMatricula && d.qr_pago ? bloqueQr(d.qr_pago) : '';
   const datos = conMatricula ? (d.datos_pago || '').trim() : '';
   const pagoTarjeta = conMatricula && d.modo === 'online' && PAGOS && PAGOS.tarjeta && PAGOS.tarjeta.url;
   const aparte = `<p class="ins-aparte">${icono('receipt')} ${esc(cursoAparte({ precioVisible: d.precio }))}</p>`;
@@ -334,7 +335,7 @@ function mostrarOk(d) {
       <p class="ins-pago-monto">Matrícula a pagar ahora: <strong>${formatoGs(d.monto_gs)}</strong></p>
       ${d.referencia ? `<p>Referencia de tu inscripción: <strong class="ins-ref">${esc(d.referencia)}</strong> <small>(ponela en el concepto de la transferencia)</small></p>` : ''}
       ${datos ? `<p class="ins-pago-sub">Transferencia</p><pre class="ins-datos">${esc(datos)}</pre>${botonesCopiar(datos)}` : ''}
-      ${qr ? `<p class="ins-pago-sub">O pagá con QR</p><img class="ins-qr" src="${esc(qr)}" alt="Código QR para pagar a Tania Sanabria" width="240" height="240" loading="lazy">` : ''}
+      ${qr}
       ${!datos && !qr ? '<p>Tania te va a enviar por WhatsApp los datos para la transferencia o el QR.</p>' : ''}
       ${pagoTarjeta ? `<button type="button" class="btn btn-secundario btn-ancho" id="ins-tarjeta">${icono('credit-card')} ${esc(PAGOS.tarjeta.etiqueta || 'Pagar con tarjeta')}</button>` : ''}
     </div>`;

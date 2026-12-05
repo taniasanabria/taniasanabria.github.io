@@ -89,7 +89,8 @@ const SINONIMOS = {
   'maquillaje-social': ['social', 'graduacion', 'egreso', 'cena', 'casual', 'invitada'],
   'maquillaje-alta-gama': ['alta gama', 'gama', 'lujo'],
   'maquillaje-aerografo': ['aerografo', 'airbrush', 'hd'],
-  'maquillaje-novias': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil'],
+  'maquillaje-novias': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'golden', 'dorado'],
+  'maquillaje-novia-plata': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'plata'],
   'maquillaje-quinceaneras': ['quince', 'quinceanera', 'quinceaneras', 'xv', '15', 'debutante', 'debutantes'],
   'maquillaje-artistico-fx': ['fx', 'halloween', 'efectos', 'terror', 'disfraz'],
   'maquillaje-delineados': ['delineado', 'delineados', 'delineador', 'ojos'],
@@ -305,6 +306,11 @@ export function responder(textoOriginal, catalogo, estado = {}) {
     if (ambiguos.length) ambiguos.unshift(top);
   }
   const categoria = catalogo.categorias.find((c) => tieneAlguna(consulta, CATEGORIA_CLAVES[c.id] || [normalizar(c.titulo)]));
+  // Si la pregunta es solo una categoría ("maquillaje", "precio de eventos"), se muestra la categoría y no se pide elegir un servicio.
+  if (ambiguos.length && categoria) {
+    const claves = Object.values(CATEGORIA_CLAVES).flat(); const intenciones = Object.values(INTENCIONES).flat();
+    if (consulta.palabras.every((p) => VACIAS.has(p) || claves.some((k) => coincide(p, k)) || intenciones.some((k) => coincide(p, k)))) { ambiguos = []; servicio = null; }
+  }
   // Palabras con contenido que no se entendieron (ni intención, ni categoría, ni servicio): p. ej. "peinado", "uñas"
   const conocidas = [...Object.values(INTENCIONES).flat(), ...Object.values(CATEGORIA_CLAVES).flat()].filter((k) => !k.includes(' '));
   const delIndice = indice(catalogo.servicios).flatMap((f) => f.palabras);

@@ -10,6 +10,7 @@
 import { SUPABASE, URL_SITIO } from './config.js';
 import { rpc } from './datos.js';
 import { botonesCopiar, activarCopiar } from './copiar.js';
+import { rutaQr, bloqueQr } from './qr.js?v=20261205a';
 
 export const WA_TANIA = '595976122979';
 const MAX = 1.5 * 1024 * 1024;
@@ -65,8 +66,8 @@ export function completarSolicitud(tipo, id) {
 /** Datos de pago de un turno/inscripción recién creado (null si comprobantes.sql no está instalado). */
 export async function datosPago(tipo, id) {
   try {
-    const r = await rpc(tipo === 'r' ? 'datos_pago_reserva' : 'datos_pago_inscripcion', { p_id: id });
-    return r && r.ok ? r : null;
+    const [r, qr] = await Promise.all([rpc(tipo === 'r' ? 'datos_pago_reserva' : 'datos_pago_inscripcion', { p_id: id }), rutaQr(tipo, id)]);
+    return r && r.ok ? { ...r, qr_pago: qr } : null;
   } catch { return null; }
 }
 
@@ -81,13 +82,14 @@ export function pintarComprobante(cont, op) {
   const datos = (pago && pago.datos_pago || '').trim();
   const bloquePago = op.conPago && pago ? `<div class="ins-pago comp-pago">
       <h3>🧾 Cómo pagar</h3>
-      ${pago.monto_texto || pago.monto_gs ? `<p class="ins-pago-monto">${pago.es_sena ? 'Seña a transferir' : 'Monto a transferir'}: <strong>${escH(pago.monto_gs ? gs(pago.monto_gs) : pago.monto_texto)}</strong></p>` : ''}
-      ${datos ? `<p class="ins-pago-sub">Transferencia</p><pre class="ins-datos">${escH(datos)}</pre>${botonesCopiar(datos)}` : '<p>Tania te va a enviar por WhatsApp los datos para la transferencia.</p>'}
+      ${pago.monto_texto || pago.monto_gs ? `<p class="ins-pago-monto">${pago.es_sena ? 'Seña a pagar' : 'Monto a pagar'}: <strong>${escH(pago.monto_gs ? gs(pago.monto_gs) : pago.monto_texto)}</strong></p>` : ''}
+      ${datos ? `<p class="ins-pago-sub">Transferencia</p><pre class="ins-datos">${escH(datos)}</pre>${botonesCopiar(datos)}` : (pago.qr_pago ? '' : '<p>Tania te va a enviar por WhatsApp los datos para la transferencia.</p>')}
+      ${bloqueQr(pago.qr_pago)}
     </div>` : '';
   cont.innerHTML = `${bloquePago}
     <div class="comp-subida">
-      <h3>📎 Comprobante de la transferencia</h3>
-      <p class="comp-ayuda">Después de transferir, subí la foto o captura del comprobante (o el PDF). Al subirlo, tu solicitud le llega a Tania; también le llega cuando se la enviás por WhatsApp.</p>
+      <h3>📎 Comprobante del pago</h3>
+      <p class="comp-ayuda">Después de pagar (transferencia o QR), subí la foto o captura del comprobante (o el PDF). Al subirlo, tu solicitud le llega a Tania; también le llega cuando se la enviás por WhatsApp.</p>
       <label class="btn btn-secundario btn-ancho comp-elegir"><input type="file" accept="image/*,application/pdf" class="comp-input" hidden> 📷 Elegir foto o captura</label>
       <div class="comp-vista" hidden></div>
       <p class="comp-estado" role="status" aria-live="polite">${subido ? '✅ Comprobante enviado.' : ''}</p>
@@ -99,7 +101,7 @@ export function pintarComprobante(cont, op) {
   const $ = (s) => cont.querySelector(s);
   const wa = $('.comp-wa');
   const actualizarWa = () => {
-    const t = [op.mensaje, subido ? `🧾 *Comprobante:* ${enlaceAdmin(tipo, id)}` : (op.conPago ? '🧾 Te envío el comprobante de la transferencia.' : '')].filter(Boolean).join('\n');
+    const t = [op.mensaje, subido ? `🧾 *Comprobante:* ${enlaceAdmin(tipo, id)}` : (op.conPago ? '🧾 Te envío el comprobante del pago.' : '')].filter(Boolean).join('\n');
     wa.href = urlWhatsapp(t, op.tel);
   };
   actualizarWa();
@@ -152,7 +154,7 @@ export async function abrirDesdeEnlace(tel) {
   if (!pago) { cont.innerHTML = '<p>No encontramos esta reserva o el enlace ya venció. Escribile a Tania por WhatsApp.</p>'; }
   else {
     const qué = tipo === 'r' ? `mi turno de *${pago.servicio || ''}*` : `mi inscripción a *${pago.curso || ''}*${pago.referencia ? ` (Ref. ${pago.referencia})` : ''}`;
-    pintarComprobante(cont, { tipo, id, pago, conPago: !!(pago.datos_pago || pago.monto_gs || pago.monto_texto), yaEnviado: pago.comprobante_estado === 'enviado', tel,
+    pintarComprobante(cont, { tipo, id, pago, conPago: !!(pago.datos_pago || pago.qr_pago || pago.monto_gs || pago.monto_texto), yaEnviado: pago.comprobante_estado === 'enviado', tel,
       mensaje: `¡Hola Tania! Te envío el comprobante de ${qué}.` });
   }
   d.showModal();

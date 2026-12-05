@@ -2,8 +2,8 @@
  * app.js: interacción del sitio (menú, detalles, visor de fotos, formulario de reserva, compartir).
  * El contenido principal ya viene en el HTML; aquí solo se agrega comportamiento.
  */
-import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, supabaseActivo } from './datos.js?v=20261107c';
-import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261107f';
+import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, supabaseActivo } from './datos.js?v=20261205a';
+import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261205a';
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
 import { crearVisor } from './visor.js?v=20261107c';
 import { pintarDias, pintarHoras } from './agenda-ui.js?v=20261107c';
@@ -461,11 +461,11 @@ async function pintarPagoReserva(caja, id, texto, borrador) {
   let mod;
   // Si por algún motivo no se puede mostrar el paso de pago, la solicitud se completa igual: nunca se pierde una reserva.
   const completar = () => { if (borrador) rpc('completar_solicitud', { p_tipo: 'r', p_id: id }).catch(() => {}); };
-  try { mod = await import('./comprobante.js?v=20261113a'); } catch { completar(); return; }
+  try { mod = await import('./comprobante.js?v=20261205a'); } catch { completar(); return; }
   const pago = await mod.datosPago('r', id);
   if (!pago) { completar(); return; } // sin la función nueva: queda el flujo anterior
   const tel = (catalogo.negocio && catalogo.negocio.whatsapp) || mod.WA_TANIA;
-  mod.pintarComprobante(caja, { tipo: 'r', id, pago, tel, conPago: !!(pago.datos_pago || pago.monto_gs || pago.monto_texto),
+  mod.pintarComprobante(caja, { tipo: 'r', id, pago, tel, conPago: !!(pago.datos_pago || pago.qr_pago || pago.monto_gs || pago.monto_texto),
     mensaje: [texto, pago.monto_texto ? `💳 *${pago.es_sena ? 'Seña' : 'Monto'} a transferir:* ${pago.monto_texto}` : ''].filter(Boolean).join('\n') });
   caja.hidden = false;
   $('#reserva-ok-registrada').classList.add('con-pago');
@@ -919,7 +919,7 @@ async function iniciar() {
   window.addEventListener('hashchange', atenderHash);
   document.documentElement.classList.add('js-listo');
   actualizarDesdeSupabase();
-  if (/[?&]comprobante=/.test(location.search)) import('./comprobante.js?v=20261113a').then((m) => m.abrirDesdeEnlace(catalogo.negocio && catalogo.negocio.whatsapp)).catch(() => {});
+  if (/[?&]comprobante=/.test(location.search)) import('./comprobante.js?v=20261205a').then((m) => m.abrirDesdeEnlace(catalogo.negocio && catalogo.negocio.whatsapp)).catch(() => {});
 }
 
 iniciar().catch((err) => {

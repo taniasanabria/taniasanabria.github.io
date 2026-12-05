@@ -262,7 +262,7 @@
     {
       "id": "maquillaje-novias",
       "categoria": "maquillaje",
-      "nombre": "Maquillaje para Novias",
+      "nombre": "Novia Golden",
       "resumen": "Diseño de imagen nupcial completo. Incluye prueba previa y kit de retoque.",
       "precio": "Gs. 1.200.000",
       "duracion": "2 a 2.5 horas",
@@ -313,6 +313,24 @@
         "novias-4",
         "novias-5"
       ]
+    },
+    {
+      "id": "maquillaje-novia-plata",
+      "categoria": "maquillaje",
+      "nombre": "Novia Plata",
+      "resumen": "Maquillaje de novia, paquete Plata.",
+      "precio": "Gs. 800.000",
+      "sena": "Gs. 200.000",
+      "accion": "agendar mi turno nupcial",
+      "cta": "Agendar cita",
+      "normas": [
+        {
+          "icono": "hand-holding-dollar",
+          "etiqueta": "Reserva",
+          "texto": "Reserva del día: Gs. 200.000 para apartar la fecha en agenda."
+        }
+      ],
+      "fotos": []
     },
     {
       "id": "maquillaje-quinceaneras",

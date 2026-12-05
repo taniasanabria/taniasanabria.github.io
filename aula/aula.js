@@ -15,6 +15,20 @@ const CFG = LOCAL ? { url: `${location.protocol}//${location.hostname}:54321`, a
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// QR de pago (2026-12-05): lo sube Tania en el panel. Solo se muestra en el paso de pago propio; si no hay QR, no aparece nada.
+const QR_OK = /^qr-[0-9a-f-]{36}\.(webp|jpg|png)$/;
+async function qrAula(ya) {
+  if (typeof ya === 'string' && QR_OK.test(ya)) return ya;
+  try { const { data, error } = await sb.rpc('aula_qr_pago'); return !error && typeof data === 'string' && QR_OK.test(data) ? data : null; } catch { return null; }
+}
+function bloqueQr(ruta) {
+  if (!ruta || !QR_OK.test(ruta)) return '';
+  const base = `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(ruta)}`;
+  const ext = ruta.split('.').pop();
+  return `<div class="qr-bloque"><h3>O pagá con QR</h3><img class="qr-img" src="${esc(base)}" alt="Código QR para pagar a Tania Sanabria" width="240" height="240" onerror="this.closest('.qr-bloque').hidden=true">
+    <a class="btn btn-oro btn-ancho qr-descargar" href="${esc(base)}?download=${encodeURIComponent('QR-pago-Tania-Sanabria.' + ext)}" download="QR-pago-Tania-Sanabria.${esc(ext)}" rel="noopener">⬇️ Descargar QR</a>
+    <p class="chico suave">Guardalo en tu celular y abrilo desde la app de tu banco o billetera.</p></div>`;
+}
 let sb;
 const E = { user: null, perfil: null, admin: false, servicios: [], misCursos: [], inscripciones: [], entregas: [], urls: new Map(),
   v2: false, v3: false, config: [], avance: [], cuotas: [], examenes: [], pagos: [], modalidad: [], examPres: [], whatsapp: '595976122979' };
@@ -346,9 +360,10 @@ async function inscribirme(id, nombre, btn) {
   const { data, error } = await sb.rpc('aula_inscribirme', { p_curso: id, p_notas: 'Inscripción desde el Aula Virtual' });
   if (error) { btn.disabled = false; return toast(errorTxt(error), true); }
   await cargarAlumna();
+  const qrIns = data.matricula_gs ? bloqueQr(await qrAula(data.qr_pago)) : '';
   pintar(`<div class="tarjeta" style="max-width:560px;margin:1rem auto"><span class="etiqueta">Ref. ${esc(data.referencia)}</span><h1 style="margin-top:.6rem">¡Solicitud enviada!</h1>
     <p>Te inscribiste a <strong>${esc(data.curso)}</strong>.</p>
-    ${data.matricula_gs ? `<p>Para confirmar tu lugar aboná la <strong>matrícula de Gs. ${Number(data.matricula_gs).toLocaleString('es-PY')}</strong>${data.datos_pago ? ':' : '. Tania te pasa los datos de pago por WhatsApp.'}</p>${data.datos_pago ? `<pre style="white-space:pre-wrap;background:var(--marfil);padding:.8rem;border-radius:12px;font-family:inherit">${esc(data.datos_pago)}</pre>` : ''}` : '<p>Tania te va a confirmar el lugar.</p>'}
+    ${data.matricula_gs ? `<p>Para confirmar tu lugar aboná la <strong>matrícula de Gs. ${Number(data.matricula_gs).toLocaleString('es-PY')}</strong>${data.datos_pago ? ':' : '. Tania te pasa los datos de pago por WhatsApp.'}</p>${data.datos_pago ? `<pre style="white-space:pre-wrap;background:var(--marfil);padding:.8rem;border-radius:12px;font-family:inherit">${esc(data.datos_pago)}</pre>` : ''}${qrIns}` : '<p>Tania te va a confirmar el lugar.</p>'}
     <p class="suave chico">Apenas Tania confirme, el curso aparece en tu sala con todas las clases.</p><a class="btn btn-principal" href="#/">Volver a mi sala</a></div>`);
 }
 
@@ -435,15 +450,15 @@ async function vistaPagar(inscId) {
   if (enPausa(av.servicio_id)) { pintar(`${volver}${bannerPausa(av.servicio_id)}`); return; }
   if (pend) { pintar(`${volver}<div class="vacio"><span class="grande">⏳</span>Ya enviaste el comprobante del mes ${pend.mes}. La profe lo está revisando; apenas lo confirme, el mes se abre solo.</div>`); return; }
   pintar(`${volver}<h1>Pagar el mes ${mes}</h1><div class="tarjeta" style="max-width:620px">
-    ${esPresencial(av.servicio_id) ? `<p>Cursás en forma <strong>presencial</strong>: cada cuota pagada abre su mes en el aula. Pagá la <strong>cuota ${mes}</strong> por transferencia y subí el comprobante; cuando la profe lo confirme, el mes ${mes} se abre solo. (Si pagás en efectivo en la academia, Tania la marca y también se abre.)</p>`
+    ${esPresencial(av.servicio_id) ? `<p>Cursás en forma <strong>presencial</strong>: cada cuota pagada abre su mes en el aula. Pagá la <strong>cuota ${mes}</strong> por transferencia o QR y subí el comprobante; cuando la profe lo confirme, el mes ${mes} se abre solo. (Si pagás en efectivo en la academia, Tania la marca y también se abre.)</p>`
       : `<p>El acceso a cada mes se habilita <strong>solo con pago por transferencia</strong>, cuando la profe confirma que recibió el pago${E.v3 ? ' <strong>y</strong> aprobaste las clases y el examen del mes anterior' : ''}.</p>`}
     ${av.cuota_gs ? `<p>Cuota del curso: <strong>${gs(av.cuota_gs)}</strong></p>` : ''}
     <div id="pago-paso1"><button class="btn btn-oro btn-ancho" id="pago-quiero">Sí, quiero pagar el mes ${mes} — ver datos para transferir</button></div>
     <div id="pago-paso2" hidden></div></div>`);
   $('#pago-quiero').onclick = async () => {
-    const { data, error } = await sb.rpc('aula_datos_pago', { p_inscripcion: inscId }); if (error) return toast(errorTxt(error), true);
+    const [{ data, error }, qrRuta] = await Promise.all([sb.rpc('aula_datos_pago', { p_inscripcion: inscId }), qrAula()]); if (error) return toast(errorTxt(error), true);
     $('#pago-paso1').hidden = true; const d = $('#pago-paso2'); d.hidden = false;
-    d.innerHTML = `<h3>1. Transferí a esta cuenta</h3><pre class="datos-pago">${esc(data.datos_pago || 'La profe te pasa los datos por WhatsApp.')}</pre>
+    d.innerHTML = `<h3>1. Transferí a esta cuenta (o pagá con el QR)</h3><pre class="datos-pago">${esc(data.datos_pago || (qrRuta ? 'Pagá con transferencia o con el QR de abajo.' : 'La profe te pasa los datos por WhatsApp.'))}</pre>${bloqueQr(qrRuta)}
       <p class="chico suave">En el concepto poné: <strong>Ref. ${esc(data.referencia)} – mes ${mes}</strong></p>
       <h3>2. Subí el comprobante</h3><form id="f-pago" novalidate><label class="subir">${ic('subir')} <span id="pago-arch">Elegir captura o PDF del comprobante</span><input type="file" id="pago-file" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
       <label for="pago-nota">Nota (opcional)</label><input id="pago-nota" maxlength="500" placeholder="Ej: transferí desde la cuenta de mi mamá">

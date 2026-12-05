@@ -994,18 +994,54 @@ async function editarFotoExistente(id) {
 }
 
 // ------------------------------------------------------------------ servicios
+// "Lo que incluye": una línea por detalle. "Incluye: prueba previa" → etiqueta + texto; sin ":" → solo texto.
+const detallesATexto = (ds) => (ds || []).map((d) => (d.etiqueta ? `${d.etiqueta}: ${d.texto}` : d.texto)).join('\n');
+function textoADetalles(texto, previos = []) {
+  const porEtiqueta = new Map(previos.filter((d) => d.etiqueta).map((d) => [d.etiqueta.toLowerCase(), d.icono]));
+  return String(texto || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 30).map((l) => {
+    const m = l.match(/^([^:]{2,40}):\s*(\S[\s\S]*)$/);
+    const etiqueta = m ? m[1].trim() : '';
+    const t = (m ? m[2] : l).trim().slice(0, 400);
+    const previo = previos.find((d) => (d.etiqueta || '') === etiqueta && d.texto === t);
+    return { icono: (previo && previo.icono) || (etiqueta && porEtiqueta.get(etiqueta.toLowerCase())) || 'check', ...(etiqueta ? { etiqueta } : {}), texto: t };
+  });
+}
+const tamPdf = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((n || 0) / 1024)) + ' KB');
+const urlPdf = (ruta) => `${SUPABASE.url}/storage/v1/object/public/servicios-pdf/${ruta}`;
+const CAT_SERVICIO = { maquillaje: 'Maquillaje', estetica: 'Estética & Hair', eventos: 'Eventos VIP' };
+
+function formNuevoServicio(abierto) {
+  return `<details class="servicio servicio-nuevo" data-nuevo-servicio${abierto ? ' open' : ''}>
+    <summary><span class="servicio-nombre">➕ Agregar un servicio nuevo<span class="servicio-precio">Aparece en el sitio, en las reservas y en la agenda</span></span></summary>
+    <form data-form-nuevo-servicio>
+      <label>Categoría <select name="categoria" required>${Object.entries(CAT_SERVICIO).map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join('')}</select></label>
+      <label>Nombre del servicio <input name="nombre" required maxlength="120" placeholder="Ej: Novia Diamante"></label>
+      <label>Precio que se muestra <input name="precio_texto" required placeholder="Ej: Gs. 1.500.000"></label>
+      <label>Seña / reserva del día en guaraníes (vacío = sin seña) <input name="sena_gs" inputmode="numeric" placeholder="Ej: 200000"></label>
+      <label>Duración que se muestra <input name="duracion_texto" placeholder="Ej: 2 horas"></label>
+      <label>Minutos que ocupa en la agenda <input name="duracion_min" type="number" min="10" max="720" step="5" value="60"></label>
+      <label>Descripción corta <textarea name="descripcion" rows="3" placeholder="Una o dos frases"></textarea></label>
+      <label>Lo que incluye (una línea por detalle; podés escribir “Título: texto”) <textarea name="detalles" rows="5" placeholder="Incluye: prueba previa y kit de retoque&#10;Duración: 2 horas"></textarea></label>
+      <label class="check"><input type="checkbox" name="usa_turno" checked> Se reserva con horario de la agenda</label>
+      <label class="check"><input type="checkbox" name="activo" checked> Mostrar en el sitio (activo)</label>
+      <p class="suave">Después de crearlo, abrilo en la lista para subir el <strong>PDF</strong>; las <strong>fotos</strong> se suben en la pestaña Fotos.</p>
+      <div class="acciones"><button type="submit" class="btn btn-principal">Crear servicio</button></div>
+    </form></details>`;
+}
+
 function pintarServicios() {
-  const abiertos = new Set($$('#lista-servicios details[open]').map((d) => d.dataset.servicio));
-  $('#lista-servicios').innerHTML = Object.entries(CATEGORIAS).filter(([cat]) => cat !== 'academia').map(([cat, titulo]) => {
+  const abiertos = new Set($$('#lista-servicios details[open]').map((d) => d.dataset.servicio || (d.hasAttribute('data-nuevo-servicio') ? '__nuevo' : '')));
+  $('#lista-servicios').innerHTML = formNuevoServicio(abiertos.has('__nuevo')) + Object.entries(CATEGORIAS).filter(([cat]) => cat !== 'academia').map(([cat, titulo]) => {
     const lista = estado.servicios.filter((s) => s.categoria === cat);
     return `<h3 class="categoria-titulo">${esc(titulo)}</h3>` + lista.map((s, i) => {
       const variantes = (s.extra && s.extra.variantes) || [];
+      const pdf = s.extra && s.extra.pdf && /^pdf-[0-9a-f-]{36}\.pdf$/.test(s.extra.pdf.ruta || '') ? s.extra.pdf : null;
       return `<details class="servicio${s.activo ? '' : ' inactivo'}" data-servicio="${esc(s.id)}"${abiertos.has(s.id) ? ' open' : ''}>
-      <summary><span class="servicio-nombre">${esc(s.nombre)}<span class="servicio-precio">${esc(s.precio_texto)}${s.sena_gs ? ' · seña ' + gs(s.sena_gs) : ''}${s.activo ? '' : ' · OCULTO en el sitio'}</span></span></summary>
+      <summary><span class="servicio-nombre">${esc(s.nombre)}<span class="servicio-precio">${esc(s.precio_texto)}${s.sena_gs ? ' · seña ' + gs(s.sena_gs) : ''}${pdf ? ' · 📄 PDF' : ''}${s.activo ? '' : ' · OCULTO en el sitio'}</span></span></summary>
       <form data-form-servicio="${esc(s.id)}">
         <label>Nombre <input name="nombre" value="${esc(s.nombre)}" required maxlength="120"></label>
         <label>Precio que se muestra <input name="precio_texto" value="${esc(s.precio_texto)}" placeholder="Ej: Gs. 250.000"></label>
-        <label>Seña en guaraníes (vacío = sin seña) <input name="sena_gs" inputmode="numeric" value="${s.sena_gs ?? ''}" placeholder="Ej: 100000"></label>
+        <label>Seña / reserva del día en guaraníes (vacío = sin seña) <input name="sena_gs" inputmode="numeric" value="${s.sena_gs ?? ''}" placeholder="Ej: 100000"></label>
         <label>Duración que se muestra <input name="duracion_texto" value="${esc(s.duracion_texto || '')}" placeholder="Ej: 1 hora"></label>
         <label>Minutos que ocupa en la agenda <input name="duracion_min" type="number" min="10" max="720" step="5" value="${s.duracion_min}"></label>
         <label>Descripción corta <textarea name="descripcion" rows="3">${esc(s.descripcion)}</textarea></label>
@@ -1013,7 +1049,8 @@ function pintarServicios() {
         ${variantes.map((v, k) => `<div class="variante"><label>Opción: ${esc(v.etiqueta)} — precio <input name="var-precio-${k}" value="${esc(v.precio || '')}"></label>
           <label>Seña de esta opción (texto, ej. Gs. 100.000) <input name="var-sena-${k}" value="${esc(v.sena || '')}"></label></div>`).join('')}
         ${s.categoria === 'academia' ? `<label>Modalidad (opcional; si queda vacío se usa el subtítulo) <input name="modalidad" maxlength="200" value="${esc((s.extra && s.extra.modalidad) || '')}" placeholder="Ej: Presencial en el Studio + clases grabadas"></label>
-        <label>Contenido del curso (un tema por línea) <textarea name="contenido" rows="5">${esc(((s.extra && s.extra.detalles) || []).map((d) => d.texto).join('\n'))}</textarea></label>` : ''}
+        <label>Contenido del curso (un tema por línea) <textarea name="contenido" rows="5">${esc(((s.extra && s.extra.detalles) || []).map((d) => d.texto).join('\n'))}</textarea></label>`
+        : `<label>Lo que incluye (una línea por detalle; podés escribir “Título: texto”) <textarea name="detalles" rows="6">${esc(detallesATexto(s.extra && s.extra.detalles))}</textarea></label>`}
         <label class="check"><input type="checkbox" name="usa_turno" ${s.usa_turno ? 'checked' : ''}> Se reserva con horario de la agenda</label>
         <label class="check"><input type="checkbox" name="activo" ${s.activo ? 'checked' : ''}> Mostrar en el sitio (activo)</label>
         <div class="acciones">
@@ -1021,9 +1058,33 @@ function pintarServicios() {
           <button type="button" class="btn btn-borde btn-chico" data-orden="1" ${i === lista.length - 1 ? 'disabled' : ''}>↓ Bajar</button>
           <button type="submit" class="btn btn-principal">Guardar</button>
         </div>
-      </form></details>`;
+      </form>
+      ${s.categoria === 'academia' ? '' : `<div class="servicio-pdf">
+        <div><strong>📄 PDF del servicio</strong> <span class="suave">${pdf ? `(en el sitio aparece el botón “Descargar PDF”)` : '(sin PDF: el botón no aparece)'}</span></div>
+        ${pdf ? `<p class="pdf-actual"><a href="${esc(urlPdf(pdf.ruta))}" target="_blank" rel="noopener">${esc(pdf.nombre || 'Ver PDF')}</a> <span class="suave">· ${esc(tamPdf(pdf.tam))}</span></p>` : ''}
+        <div class="acciones">
+          <label class="btn btn-borde btn-chico btn-subir">${pdf ? '🔁 Cambiar PDF' : '⬆️ Subir PDF'}<input type="file" accept="application/pdf" data-pdf-input="${esc(s.id)}"></label>
+          ${pdf ? `<button type="button" class="btn btn-borde btn-chico" data-pdf-quitar="${esc(s.id)}">Quitar PDF</button>` : ''}
+        </div>
+      </div>
+      <div class="servicio-peligro"><button type="button" class="btn btn-borde btn-chico btn-peligro" data-borrar-servicio="${esc(s.id)}">🗑 Eliminar este servicio</button></div>`}
+      </details>`;
     }).join('');
   }).join('');
+}
+function extraDeServicio(s, form) {
+  const extra = { ...(s.extra || {}) };
+  if (Array.isArray(extra.variantes)) extra.variantes = extra.variantes.map((v, k) => ({ ...v, precio: form[`var-precio-${k}`].value.trim(), sena: form[`var-sena-${k}`].value.trim() }));
+  if (s.categoria === 'academia' && form.contenido) {
+    const temas = form.contenido.value.split('\n').map((t) => t.trim()).filter(Boolean).slice(0, 40);
+    const modalidad = form.modalidad.value.trim();
+    extra.detalles = temas.map((texto) => ({ icono: 'check', texto }));
+    if (modalidad) extra.modalidad = modalidad; else delete extra.modalidad;
+  } else if (form.detalles) {
+    const ds = textoADetalles(form.detalles.value, extra.detalles);
+    if (ds.length) { extra.detalles = ds; extra.detallesTitulo = extra.detallesTitulo || 'Detalles del Servicio'; } else { delete extra.detalles; }
+  }
+  return extra;
 }
 async function guardarServicio(form) {
   const s = estado.servicios.find((x) => x.id === form.dataset.formServicio);
@@ -1036,22 +1097,91 @@ async function guardarServicio(form) {
   };
   const m = cambios.precio_texto.match(/\d{1,3}(?:\.\d{3})+|\d+/);
   cambios.precio_gs = m ? Number(m[0].replace(/\./g, '')) : null;
-  if (s.extra && Array.isArray(s.extra.variantes)) {
-    cambios.extra = { ...s.extra, variantes: s.extra.variantes.map((v, k) => ({ ...v, precio: form[`var-precio-${k}`].value.trim(), sena: form[`var-sena-${k}`].value.trim() })) };
-  }
-  if (s.categoria === 'academia' && form.contenido) {
-    const base = cambios.extra || { ...(s.extra || {}) };
-    const temas = form.contenido.value.split('\n').map((t) => t.trim()).filter(Boolean).slice(0, 40);
-    const modalidad = form.modalidad.value.trim();
-    cambios.extra = { ...base, detalles: temas.map((texto) => ({ icono: 'check', texto })) };
-    if (modalidad) cambios.extra.modalidad = modalidad; else delete cambios.extra.modalidad;
-  }
+  cambios.extra = extraDeServicio(s, form);
   if (!cambios.nombre) { toast('El nombre no puede quedar vacío.', true); return; }
   const { data, error } = await sb.from('servicios').update(cambios).eq('id', s.id).select().single();
   if (error) { toast(errorLegible(error), true); return; }
   Object.assign(s, data);
   toast('Servicio guardado ✓');
   pintarServicios();
+}
+async function crearServicio(form) {
+  const nombre = form.nombre.value.trim();
+  if (!nombre) { toast('Escribí el nombre del servicio.', true); return; }
+  const base = slug(nombre) === 'curso' && !/curso/i.test(nombre) ? 'servicio' : slug(nombre);
+  const usados = new Set(estado.servicios.map((x) => x.id)); let id = base; for (let n = 2; usados.has(id); n++) id = `${base}-${n}`;
+  const cat = form.categoria.value;
+  const precioTxt = form.precio_texto.value.trim();
+  const pm = precioTxt.match(/\d{1,3}(?:\.\d{3})+|\d+/);
+  const sena = form.sena_gs.value.replace(/\D/g, '');
+  const evento = cat === 'eventos';
+  const extra = {
+    cta: evento ? 'Pedir presupuesto' : 'Agendar cita',
+    accion: evento ? 'solicitar presupuesto para mi evento' : 'agendar un turno para este servicio',
+    normas: [{ icono: 'hand-holding-dollar', etiqueta: 'Métodos de Pago', texto: 'Desde la web podés abonar el total o solo la seña. El saldo se abona por transferencia o QR directamente a Tania.' }],
+    ...(evento ? { esEvento: true } : {}),
+  };
+  const ds = textoADetalles(form.detalles.value);
+  if (ds.length) { extra.detalles = ds; extra.detallesTitulo = 'Detalles del Servicio'; }
+  const ordenes = estado.servicios.filter((x) => x.categoria === cat).map((x) => x.orden);
+  const fila = {
+    id, categoria: cat, nombre, descripcion: form.descripcion.value.trim(), precio_texto: precioTxt, precio_gs: pm ? Number(pm[0].replace(/\./g, '')) : null,
+    sena_gs: sena ? Number(sena) : null, duracion_texto: form.duracion_texto.value.trim() || null, duracion_min: Number(form.duracion_min.value) || 60,
+    usa_turno: form.usa_turno.checked, activo: form.activo.checked, orden: (ordenes.length ? Math.max(...ordenes) : { maquillaje: 0, estetica: 70, eventos: 100 }[cat]) + 10, extra,
+  };
+  const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+  const { data, error } = await sb.from('servicios').insert(fila).select().single();
+  btn.disabled = false;
+  if (error) { toast(errorLegible(error), true); return; }
+  estado.servicios.push(data);
+  estado.servicios.sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+  toast('Servicio creado ✓ Ya está en el sitio, las reservas y la agenda.');
+  pintarServicios();
+  const det = $(`#lista-servicios details[data-servicio="${CSS.escape(data.id)}"]`);
+  if (det) { det.open = true; det.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+async function subirPdfServicio(id, archivo) {
+  const s = estado.servicios.find((x) => x.id === id); if (!s || !archivo) return;
+  if (archivo.type !== 'application/pdf' && !/\.pdf$/i.test(archivo.name)) { toast('Elegí un archivo PDF.', true); return; }
+  if (archivo.size > 15 * 1024 * 1024) { toast('El PDF pesa más de 15 MB. Probá achicarlo.', true); return; }
+  const ruta = `pdf-${crypto.randomUUID()}.pdf`;
+  toast('Subiendo PDF…');
+  const up = await sb.storage.from('servicios-pdf').upload(ruta, archivo, { contentType: 'application/pdf', cacheControl: '3600', upsert: false });
+  if (up.error) {
+    toast(/bucket not found/i.test(up.error.message || '') ? 'Falta activar el almacenamiento de PDF en la base (migración del 05/12). Avisale a Harold.' : errorLegible(up.error), true); return;
+  }
+  const viejo = s.extra && s.extra.pdf && s.extra.pdf.ruta;
+  const extra = { ...(s.extra || {}), pdf: { ruta, nombre: archivo.name.slice(0, 120), tam: archivo.size } };
+  const r = await sb.from('servicios').update({ extra }).eq('id', id).select().single();
+  if (r.error) { await sb.storage.from('servicios-pdf').remove([ruta]); toast(errorLegible(r.error), true); return; }
+  if (viejo) await sb.storage.from('servicios-pdf').remove([viejo]);
+  Object.assign(s, r.data); toast('PDF guardado ✓ Ya aparece “Descargar PDF” en el sitio.'); pintarServicios();
+}
+async function quitarPdfServicio(id) {
+  const s = estado.servicios.find((x) => x.id === id); const viejo = s && s.extra && s.extra.pdf && s.extra.pdf.ruta;
+  if (!viejo || !confirm('¿Quitar el PDF de este servicio? El botón “Descargar PDF” deja de aparecer.')) return;
+  const extra = { ...s.extra }; delete extra.pdf;
+  const r = await sb.from('servicios').update({ extra }).eq('id', id).select().single();
+  if (r.error) { toast(errorLegible(r.error), true); return; }
+  await sb.storage.from('servicios-pdf').remove([viejo]);
+  Object.assign(s, r.data); toast('PDF quitado'); pintarServicios();
+}
+async function borrarServicio(id) {
+  const s = estado.servicios.find((x) => x.id === id); if (!s) return;
+  const { count } = await sb.from('reservas').select('id', { count: 'exact', head: true }).eq('servicio_id', id);
+  const aviso = count ? `\n\nTiene ${count} reserva(s): se conservan en la lista, pero sin servicio. Si solo querés que no se vea, mejor destildá “Mostrar en el sitio”.` : '';
+  if (!confirm(`¿Eliminar el servicio “${s.nombre}” con sus fotos y su PDF? No se puede deshacer.${aviso}`)) return;
+  const fo = await sb.from('fotos').select('id,ruta,anchos,formato,origen').eq('servicio_id', id);
+  const { error } = await sb.from('servicios').delete().eq('id', id);
+  if (error) { toast(errorLegible(error), true); return; }
+  const arch = [];
+  for (const x of (fo.data || []).filter((x) => x.origen === 'storage')) {
+    const { data: usos } = await sb.from('fotos').select('id').eq('ruta', x.ruta);
+    if (!usos || !usos.length) arch.push(...x.anchos.map((w) => `${x.ruta}-${w}.${x.formato || 'webp'}`));
+  }
+  await Promise.all([arch.length ? sb.storage.from('fotos').remove(arch) : null, s.extra && s.extra.pdf ? sb.storage.from('servicios-pdf').remove([s.extra.pdf.ruta]) : null]);
+  estado.servicios = estado.servicios.filter((x) => x.id !== id);
+  toast('Servicio eliminado'); pintarServicios();
 }
 async function ordenarServicio(id, paso) {
   const s = estado.servicios.find((x) => x.id === id);
@@ -1846,7 +1976,8 @@ function pintarQr() {
   const qr = estado.privados && estado.privados.qr_pago;
   const img = $('#qr-vista');
   img.hidden = !qr; if (qr) img.src = urlStorage(qr);
-  $('#qr-estado').textContent = qr ? '(se muestra a quien se inscribe a un curso)' : '(sin cargar)';
+  $('#qr-estado').textContent = qr ? '(se muestra en todos los pasos de pago: turnos, cursos y cuotas)' : '(sin cargar: no se muestra nada)';
+  const dl = $('#qr-descargar'); if (dl) { dl.hidden = !qr; if (qr) { dl.href = `${urlStorage(qr)}?download=${encodeURIComponent('QR-pago-Tania-Sanabria.' + qr.split('.').pop())}`; } }
   $('#qr-quitar').hidden = !qr;
 }
 async function subirQr(archivo) {
@@ -2164,8 +2295,13 @@ function prepararEventos() {
     const s = e.target.closest('[data-cambiar-destino]'); if (s) cambiarDestinoFoto(e.target.closest('[data-foto]').dataset.foto, s.value);
   });
   // Servicios
-  $('#lista-servicios').addEventListener('submit', (e) => { e.preventDefault(); guardarServicio(e.target); });
-  $('#lista-servicios').addEventListener('click', (e) => { const b = e.target.closest('[data-orden]'); if (b) ordenarServicio(b.closest('details').dataset.servicio, Number(b.dataset.orden)); });
+  $('#lista-servicios').addEventListener('submit', (e) => { e.preventDefault(); if (e.target.hasAttribute('data-form-nuevo-servicio')) crearServicio(e.target); else guardarServicio(e.target); });
+  $('#lista-servicios').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-orden]'); if (b) { ordenarServicio(b.closest('details').dataset.servicio, Number(b.dataset.orden)); return; }
+    const q = e.target.closest('[data-pdf-quitar]'); if (q) { quitarPdfServicio(q.dataset.pdfQuitar); return; }
+    const d = e.target.closest('[data-borrar-servicio]'); if (d) borrarServicio(d.dataset.borrarServicio);
+  });
+  $('#lista-servicios').addEventListener('change', (e) => { const i = e.target.closest('[data-pdf-input]'); if (i && i.files && i.files[0]) { subirPdfServicio(i.dataset.pdfInput, i.files[0]); i.value = ''; } });
   // Avisos
   $$('[data-activar-avisos]').forEach((b) => b.addEventListener('click', activarAvisos));
   $('#btn-probar-aviso').addEventListener('click', async () => {

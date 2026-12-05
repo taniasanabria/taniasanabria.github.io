@@ -81,6 +81,13 @@ export const rpc = (nombre, args) => pedir(`rpc/${nombre}`, { metodo: 'POST', cu
 
 const formatoGs = (n) => 'Gs. ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const urlFotoStorage = (ruta) => `${SUPABASE.url}/storage/v1/object/public/fotos/${ruta}`;
+// PDF del servicio (servicios.extra.pdf = {ruta, nombre, tam}): bucket público "servicios-pdf". ?download= fuerza la descarga real.
+const nombreArchivoPdf = (t) => String(t || 'servicio').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'servicio';
+function pdfDe(nombre, p) {
+  if (!p || !/^pdf-[0-9a-f-]{36}\.pdf$/.test(p.ruta || '')) return undefined;
+  const ruta = `${SUPABASE.url}/storage/v1/object/public/servicios-pdf/${p.ruta}`;
+  return { url: `${ruta}?download=${encodeURIComponent(nombreArchivoPdf(nombre) + '.pdf')}`, ver: ruta, tam: p.tam || 0 };
+}
 
 /**
  * Combina los datos de Supabase con el catálogo embebido (que aporta categorías, textos del negocio, bio…).
@@ -138,6 +145,7 @@ export async function cargarDesdeSupabase(base, manifiestoBase) {
       duracionMin: r.duracion_min,
       usaTurno: r.usa_turno,
       fotos: fotosDe('servicio_id', r.id),
+      pdf: pdfDe(r.nombre, extra.pdf),
       ...(r.categoria === 'academia' ? { matricula: r.sena_gs || 0, flyer: claveFlyer(r.id, extra.flyer) } : {}),
     };
   });
