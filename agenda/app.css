@@ -140,3 +140,4 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--oroc);border-col
 .puerta-in p{color:var(--suave);font-size:13.5px}.puerta-in label{text-align:left}.puerta-in input{width:100%}.puerta-in .err{color:var(--bad);min-height:1em}
 @media(min-width:760px){body{max-width:720px;margin:0 auto}.tabs,.top{max-width:720px;margin-left:auto;margin-right:auto}}
 @media(min-width:760px){.fab{right:calc(50% - 342px)}}
+.ocup-dia{font-size:13px;color:var(--suave);background:var(--card,#fff);border:1px dashed #e2d6bf;border-radius:12px;padding:8px 10px;margin:8px 0;line-height:1.5}.ocup-dia b{color:var(--tx,#2e2a25)}

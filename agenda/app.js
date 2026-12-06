@@ -63,6 +63,17 @@ function estadoPago(t){const p=pagadoT(t);if(p>=num(t.precio)&&num(t.precio)>0)r
 const ESTT={pendiente:['Pendiente','warn'],confirmada:['Confirmada','ok'],realizada:['Realizada','mut'],cancelada:['Cancelada','bad']};
 const activos=()=>DB.turnos.filter(t=>t.estado!=='cancelada');
 function conflictos(t){const a=mins(t.hora),b=a+num(t.dur);return activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&mins(o.hora)<b&&a<mins(o.hora)+num(o.dur))}
+/** t135u · Clases presenciales que chocan con [hora, hora+dur) ese día (las virtuales no ocupan horario). */
+function clasesChoque(t){if(!t.fecha||!t.hora)return[];const a=mins(t.hora),b=a+num(t.dur||60);
+ return clasesDel(t.fecha).map(g=>({g,al:g.al.filter(x=>x.modalidad!=='virtual')})).filter(x=>x.al.length).map(({g,al})=>{const i=mins(g.p.ini),fi=g.p.fin?mins(g.p.fin):i+120;
+  return{clase:true,id:'clase|'+g.curso+'|'+g.p.ini,nombre:'Clase de '+cur(g.curso).nombre+' ('+al.length+' alumna'+(al.length>1?'s':'')+')',hora:g.p.ini,hasta:g.p.fin||'',i,fi}}).filter(o=>o.i<b&&a<o.fi)}
+/** Lista corta de lo ocupado ese día (para elegir hora sin chocar). */
+function ocupDia(t){const L=activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&o.hora&&!(typeof sinHora==='function'&&sinHora(o))).map(o=>({i:mins(o.hora),txt:o.hora+'–'+hm(mins(o.hora)+num(o.dur||60))+' '+esc(o.nombre)}))
+  .concat(clasesDel(t.fecha).filter(g=>g.al.some(x=>x.modalidad!=='virtual')).map(g=>({i:mins(g.p.ini),txt:g.p.ini+(g.p.fin?'–'+g.p.fin:'')+' 🎓 '+esc(cur(g.curso).nombre)}))).sort((x,y)=>x.i-y.i);
+ return L.length?`<div class="ocup-dia"><b>Ocupado ese día:</b> ${L.map(x=>x.txt).join(' · ')}</div>`:''}
+const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+/** Todo lo que ocupa ese horario: turnos + clases. */
+const choques=t=>conflictos(t).concat(clasesChoque(t));
 function fueraHorario(f,h,dur){const d=pd(f).getDay(),r=NEGOCIO.horario[d];if(!r)return 'Domingo: solo con turno previo y costo adicional.';if(mins(h)<mins(r[0])||mins(h)+dur>mins(r[1]))return 'Fuera del horario habitual ('+r[0]+'–'+r[1]+'): aplica costo adicional.';return ''}
 function msgTurno(t){const s=svc(t.servicio),sal=saldoT(t);return `¡Hola ${nom1(t.nombre)}! 💄 Soy Tania Sanabria. Te recuerdo tu turno de *${s.nombre}* el *${fLarga(t.fecha)}* a las *${t.hora} hs*.\n📍 ${NEGOCIO.direccion}.`+(sal?`\nSaldo pendiente: *${gs(sal)}* (transferencia o QR).`:'')+`\nRecordá venir con el rostro limpio. 10 min de tolerancia. ¡Te espero! ✨`}
 
@@ -213,7 +224,8 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
  <button class="btn gold" id="ok">${nuevo?'Agendar turno':'Guardar cambios'}</button>
  ${nuevo?'':btnApr(t,'r')+'<button class="btn wab" id="wab">✆ Enviar recordatorio por WhatsApp</button><button class="btn danger" id="del">Eliminar turno</button>'}`;
  const read=b=>{t.nombre=b.querySelector('#fn').value.trim();t.tel=b.querySelector('#ft').value.trim();t.email=b.querySelector('#fe').value.trim();t.personas=num(b.querySelector('#fp').value)||1;t.fecha=b.querySelector('#ff').value;t.hora=b.querySelector('#fh').value;t.dur=num(b.querySelector('#fd').value)||60;t.estado=b.querySelector('#fs').value;t.precio=num(b.querySelector('#fpr').value);t.sena=num(b.querySelector('#fse').value);t.notas=b.querySelector('#fno').value};
- const upd=b=>{read(b);const s=svc(t.servicio);let w='';if(t.servicio&&t.fecha&&t.hora){const cf=conflictos(t);if(cf.length)w+=`<div class="alert bad">⚠️ Se superpone con: ${cf.map(o=>esc(o.nombre)+' ('+o.hora+', '+svc(o.servicio).nombre+')').join('; ')}</div>`;const fh=fueraHorario(t.fecha,t.hora,t.dur);if(fh)w+=`<div class="alert warn">${fh}</div>`;if(t.fecha<today()&&t.estado==='pendiente')w+=`<div class="alert warn">La fecha ya pasó.</div>`;if(!w)w='<div class="alert ok">✓ Horario disponible</div>'}
+ const upd=b=>{read(b);const s=svc(t.servicio);let w='';if(t.servicio&&t.fecha&&t.hora){const cf=choques(t);if(cf.length)w+=`<div class="alert bad">⚠️ Ese horario ya está ocupado: ${cf.map(o=>esc(o.nombre)+' ('+(o.clase?o.hora+(o.hasta?'–'+o.hasta:''):o.hora+', '+svc(o.servicio).nombre)+')').join('; ')}</div>`;const fh=fueraHorario(t.fecha,t.hora,t.dur);if(fh)w+=`<div class="alert warn">${fh}</div>`;if(t.fecha<today()&&t.estado==='pendiente')w+=`<div class="alert warn">La fecha ya pasó.</div>`;if(!w)w='<div class="alert ok">✓ Horario disponible</div>'}
+  if(t.fecha&&typeof ocupDia==='function')w+=ocupDia(t);
   b.querySelector('#warn').innerHTML=w;
   b.querySelector('#pays').innerHTML=(t.pagos||[]).map((p,i)=>`<div class="pay"><span>${esc(p.tipo)} · ${esc(p.metodo)} · ${fCorta(p.fecha)}</span><span class="money">${gs(p.monto)} <button data-dp="${i}">✕</button></span></div>`).join('')||'<div style="font-size:13px;color:var(--suave)">Aún no se registraron pagos.</div>';
   const pg=pagadoT(t),sal=saldoT(t),[ep,ec]=estadoPago(t);b.querySelector('#sum').innerHTML=`<div><span>Total ${s.porHora&&t.personas?'':''}</span><span>${gs(t.precio)}</span></div><div><span>Seña requerida</span><span>${gs(t.sena)}</span></div><div><span>Pagado</span><span style="color:var(--ok)">${gs(pg)}</span></div><div class="tot"><span>Saldo <span class="chip ${ec}">${ep}</span></span><span>${gs(sal)}</span></div>`};
@@ -224,7 +236,7 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
   else if(x.id==='addp'){read(b);const m=num(b.querySelector('#pm').value);if(!m)return toast('Ingresá el monto');t.pagos.push({monto:m,tipo:b.querySelector('#pt').value,metodo:b.querySelector('#pme').value,fecha:today()});b.querySelector('#pm').value='';upd(b);toast('Pago registrado')}
   else if(x.dataset.dp){read(b);t.pagos.splice(+x.dataset.dp,1);upd(b)}
   else if(x.id==='ok'){read(b);if(!t.servicio)return toast('Elegí un servicio');if(!t.nombre)return toast('Falta el nombre');if(!t.tel&&!t.calKey)return toast('Falta el teléfono');if(t.completar)delete t.completar;
-   const cf=conflictos(t);if(cf.length&&t.estado!=='cancelada'&&!confirm('Este turno se superpone con '+cf[0].nombre+' a las '+cf[0].hora+'. ¿Guardar igual?'))return;
+   const cf=choques(t);if(cf.length&&t.estado!=='cancelada'&&!confirm('Ese horario ya está ocupado: '+cf[0].nombre+' a las '+cf[0].hora+'. ¿Guardar igual?'))return;
    const i=DB.turnos.findIndex(o=>o.id===t.id);if(i<0)DB.turnos.push(t);else DB.turnos[i]=t;save();close();toast(nuevo?'Turno agendado ✓ Recordatorio programado':'Guardado ✓')}
   else if(x.id==='apr'){read(b);aprobarYAvisar('r',t);close()}
   else if(x.id==='wab'){read(b);wa(t.tel,msgTurno(t))}
