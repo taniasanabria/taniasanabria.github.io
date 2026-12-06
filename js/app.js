@@ -7,6 +7,7 @@ import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCat
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
 import { crearVisor } from './visor.js?v=20261107c';
 import { pintarDias, pintarHoras } from './agenda-ui.js?v=20261107c';
+import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261206a';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -162,10 +163,11 @@ let pedidoHoras = 0;
 let hayHorariosDelDia = true;
 const OPCION_COORDINAR = '<option value="a coordinar">Otro horario / a coordinar por WhatsApp</option>';
 
-async function generarHorasLibres(datos) {
+async function generarHorasLibres(datos, silencioso = false) {
   const sel = $('#r-hora');
   const fecha = $('#r-fecha').value;
   const ayuda = $('#r-fecha-info');
+  const previo = silencioso ? sel.value : '';   // refresco en segundo plano: se conserva lo elegido si sigue libre
   const n = ++pedidoHoras;
   if (!fecha) {
     sel.innerHTML = '<option value="">Elegí primero una fecha…</option>' + OPCION_COORDINAR;
@@ -173,9 +175,11 @@ async function generarHorasLibres(datos) {
     actualizarAvisoExtra();
     return;
   }
-  sel.innerHTML = '<option value="">Buscando horarios libres…</option>';
-  sel.disabled = true;
-  ayuda.textContent = '';
+  if (!silencioso) {
+    sel.innerHTML = '<option value="">Buscando horarios libres…</option>';
+    sel.disabled = true;
+    ayuda.textContent = '';
+  }
   let libres; let ocupados = [];
   try {
     // horarios_del_dia: todos los horarios con libre/ocupado (sin datos de nadie). Si aún no existe, horarios_libres.
@@ -185,8 +189,12 @@ async function generarHorasLibres(datos) {
     }
     if (Array.isArray(todos)) { libres = todos.filter((h) => h.libre); ocupados = todos.filter((h) => !h.libre); }
     else libres = await rpc('horarios_libres', { p_fecha: fecha, p_servicio: datos.id });
+    // Clases presenciales de alumnas: también ocupan (si la base todavía no las cuenta, se suman acá).
+    const sv = (catalogo.servicios || []).find((x) => x.id === (datos.servicioId || datos.id));
+    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, (sv && sv.duracionMin) || 60));
   } catch (err) {
     if (n !== pedidoHoras) return;
+    if (silencioso) return;
     console.info('Horarios en línea no disponibles; se usa el modo WhatsApp.', err.codigo || err);
     modoSupabase = false;
     aplicarModoReserva();
@@ -201,10 +209,15 @@ async function generarHorasLibres(datos) {
   let html = `<option value="">${libres.length ? 'Elegí un horario libre…' : 'No quedan horarios libres este día'}</option>`;
   if (normales.length) html += `<optgroup label="Horarios libres">${normales.map(opcion).join('')}</optgroup>`;
   if (extra.length) html += `<optgroup label="Domingo / fuera de horario · costo adicional">${extra.map(opcion).join('')}</optgroup>`;
-  if (ocupados.length) html += `<optgroup label="Ya reservados (no disponibles)">${ocupados.map((h) => `<option disabled>${esc(h.hora)} hs · ocupado</option>`).join('')}</optgroup>`;
+  if (ocupados.length) html += `<optgroup label="Ocupados (no disponibles)">${ocupados.map((h) => `<option disabled>${esc(h.hora)} hs · ocupado</option>`).join('')}</optgroup>`;
   sel.innerHTML = html + OPCION_COORDINAR;
+  if (previo) {
+    if ([...sel.options].some((o) => o.value === previo && !o.disabled)) sel.value = previo;
+    else if (previo !== 'a coordinar') $('#r-error').textContent = 'El horario que elegiste se acaba de ocupar. Elegí otro, por favor.';
+    else sel.value = previo;
+  }
   if (libres.length) {
-    ayuda.textContent = `${libres.length === 1 ? 'Queda 1 horario libre' : `Hay ${libres.length} horarios libres`} este día.${ocupados.length ? ` ${ocupados.length === 1 ? '1 ya está reservado' : `${ocupados.length} ya están reservados`}.` : ''}`;
+    ayuda.textContent = `${libres.length === 1 ? 'Queda 1 horario libre' : `Hay ${libres.length} horarios libres`} este día.${ocupados.length ? ` ${ocupados.length === 1 ? '1 ya está ocupado' : `${ocupados.length} ya están ocupados`}.` : ''}`;
     $('#r-dias').hidden = true;
   } else {
     ayuda.textContent = 'Este día está completo. Elegí otro día de la lista o "A coordinar".';
@@ -595,6 +608,13 @@ function prepararReserva() {
     $('#r-horas-chips').classList.remove('campo-invalido');
   });
   f.addEventListener('submit', enviarReserva);
+  // Tiempo real: si otra persona reserva o Tania agenda un turno/clase, los horarios se actualizan solos.
+  escucharOcupacion(() => {
+    const datos = reservas && reservas[$('#r-servicio').value];
+    if (!modoSupabase || !datos || !datos.usaTurno) return;
+    cacheDias.clear();
+    if ($('#r-fecha').value) generarHorasLibres(datos, true);
+  });
   const limpiar = (e) => {
     if (e.target.getAttribute('aria-invalid') === 'true') marcar(e.target, false);
     if (!$$('[aria-invalid="true"]', f).length) $('#r-error').textContent = '';
