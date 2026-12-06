@@ -437,6 +437,18 @@ function abrirCambioHora(tipo, x) {
   $('#dlg-hora').showModal();
 }
 function mostrarOtro() { const o = $('#hora-sel').value === '__otro'; $('#hora-otro').hidden = !o; $('#hora-otro-lbl').hidden = !o; $('#hora-sels-extra').hidden = o || !$('#hora-sel').value; }
+/** t135u · ¿El horario choca con un turno o una clase presencial? (RPC ocupacion_horarios; sin la migración no avisa). */
+async function horarioOcupado(ini, fin, propio) {
+  try {
+    const fecha = new Date(ini.getTime() - 3 * 3600e3).toISOString().slice(0, 10);
+    const { data, error } = await sb.rpc('ocupacion_horarios', { p_desde: fecha, p_dias: 2 });
+    if (error || !Array.isArray(data)) return null;
+    const mismo = (o) => propio && propio.inicio && propio.fin && Date.parse(o.inicio) === Date.parse(propio.inicio) && Date.parse(o.fin) === Date.parse(propio.fin);
+    return data.find((o) => !mismo(o) && Date.parse(o.inicio) < fin.getTime() && ini.getTime() < Date.parse(o.fin)) || null;
+  } catch { return null; }
+}
+const confirmarOcupado = (o) => !o || confirm(`Ese horario ya está ocupado (turno o clase de ${horaDe(o.inicio)} a ${horaDe(o.fin)}). ¿Guardar igual?`);
+
 async function guardarCambioHora(e) {
   e.preventDefault();
   if (!edHora) return;
@@ -446,6 +458,7 @@ async function guardarCambioHora(e) {
     const dur = Math.min(Math.max(parseInt(f.dur.value, 10) || 60, 10), 720);
     if (!f.fecha.value || !f.hora.value) { err.textContent = 'Completá fecha y hora.'; return; }
     const ini = instante(f.fecha.value, f.hora.value);
+    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + dur * 6e4), edHora.x))) return;
     q = sb.from('reservas').update({ inicio: ini.toISOString(), fin: new Date(ini.getTime() + dur * 6e4).toISOString(), fecha_preferida: f.fecha.value, hora_preferida: f.hora.value }).eq('id', edHora.x.id);
   } else {
     let v;
@@ -497,6 +510,8 @@ async function guardarNuevaCita(e) {
   if (!s || !f.fecha.value || !f.hora.value || f.nombre.value.trim().length < 2 || f.telefono.value.replace(/\D/g, '').length < 6) {
     $('#cita-error').textContent = 'Completá servicio, fecha, hora, nombre y teléfono.'; return;
   }
+  { const ini = instante(f.fecha.value, f.hora.value);
+    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + (s.duracion_min || 60) * 6e4)))) return; }
   const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
   const fila = {
     servicio_id: s.id, servicio_nombre: s.extra?.nombreReserva || s.nombre, precio_ref: s.precio_reserva_texto || s.precio_texto,
