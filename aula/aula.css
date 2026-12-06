@@ -344,3 +344,11 @@ a.curso:hover { transform: translateY(-3px); box-shadow: var(--sombra-fuerte); }
 .qr-bloque h3 { text-align: left; }
 .qr-img { display: block; width: min(240px, 70vw); height: auto; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid rgba(0,0,0,.12); border-radius: 12px; padding: .5rem; margin: .3rem auto .8rem; }
 .qr-descargar { display: flex; justify-content: center; text-decoration: none; margin: 0 auto .5rem; max-width: 340px; }
+
+/* Selector de forma de pago: "Alias y cuenta" / "QR" (2026-12-05) */
+.pago-selector { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; padding: .3rem; margin: .4rem 0 .9rem; background: var(--marfil-2); border: 1px solid var(--linea); border-radius: 999px; }
+.pago-opcion { min-height: 48px; padding: .55rem .6rem; border: 0; border-radius: 999px; background: transparent; color: var(--tinta); font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pago-opcion[aria-pressed="true"] { background: var(--tinta); color: #fff; box-shadow: 0 0 0 2px var(--oro-claro) inset; }
+.pago-opcion:not([aria-pressed="true"]):hover { background: #fff; }
+.pago-opcion:focus-visible { outline: 3px solid var(--oro-claro); outline-offset: 2px; }
+.pago-panel[hidden] { display: none; }

@@ -10,7 +10,7 @@
 import { SUPABASE, URL_SITIO } from './config.js';
 import { rpc } from './datos.js';
 import { botonesCopiar, activarCopiar } from './copiar.js';
-import { rutaQr, bloqueQr } from './qr.js?v=20261205a';
+import { rutaQr, pagoConSelector } from './qr.js?v=20261205b';
 
 export const WA_TANIA = '595976122979';
 const MAX = 1.5 * 1024 * 1024;
@@ -83,8 +83,7 @@ export function pintarComprobante(cont, op) {
   const bloquePago = op.conPago && pago ? `<div class="ins-pago comp-pago">
       <h3>🧾 Cómo pagar</h3>
       ${pago.monto_texto || pago.monto_gs ? `<p class="ins-pago-monto">${pago.es_sena ? 'Seña a pagar' : 'Monto a pagar'}: <strong>${escH(pago.monto_gs ? gs(pago.monto_gs) : pago.monto_texto)}</strong></p>` : ''}
-      ${datos ? `<p class="ins-pago-sub">Transferencia</p><pre class="ins-datos">${escH(datos)}</pre>${botonesCopiar(datos)}` : (pago.qr_pago ? '' : '<p>Tania te va a enviar por WhatsApp los datos para la transferencia.</p>')}
-      ${bloqueQr(pago.qr_pago)}
+      ${datos || pago.qr_pago ? pagoConSelector(datos ? `<p class="ins-pago-sub">Transferencia</p><pre class="ins-datos">${escH(datos)}</pre>${botonesCopiar(datos)}` : '', pago.qr_pago) : '<p>Tania te va a enviar por WhatsApp los datos para la transferencia.</p>'}
     </div>` : '';
   cont.innerHTML = `${bloquePago}
     <div class="comp-subida">

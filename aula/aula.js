@@ -21,14 +21,33 @@ async function qrAula(ya) {
   if (typeof ya === 'string' && QR_OK.test(ya)) return ya;
   try { const { data, error } = await sb.rpc('aula_qr_pago'); return !error && typeof data === 'string' && QR_OK.test(data) ? data : null; } catch { return null; }
 }
-function bloqueQr(ruta) {
+function bloqueQr(ruta, conTitulo = true) {
   if (!ruta || !QR_OK.test(ruta)) return '';
   const base = `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(ruta)}`;
   const ext = ruta.split('.').pop();
-  return `<div class="qr-bloque"><h3>O pagá con QR</h3><img class="qr-img" src="${esc(base)}" alt="Código QR para pagar a Tania Sanabria" width="240" height="240" onerror="this.closest('.qr-bloque').hidden=true">
+  return `<div class="qr-bloque">${conTitulo ? '<h3>O pagá con QR</h3>' : ''}<img class="qr-img" src="${esc(base)}" alt="Código QR para pagar a Tania Sanabria" width="240" height="240" onerror="this.closest('.qr-bloque').hidden=true">
     <a class="btn btn-oro btn-ancho qr-descargar" href="${esc(base)}?download=${encodeURIComponent('QR-pago-Tania-Sanabria.' + ext)}" download="QR-pago-Tania-Sanabria.${esc(ext)}" rel="noopener">⬇️ Descargar QR</a>
     <p class="chico suave">Guardalo en tu celular y abrilo desde la app de tu banco o billetera.</p></div>`;
 }
+// Selector "Alias y cuenta" / "QR" (2026-12-05): con las dos formas de pago, dos botones y un solo panel a la vez.
+// Queda elegido "Alias y cuenta" de entrada (los datos se ven sin tocar nada). Sin QR o sin datos: no hay selector.
+let nSel = 0;
+function pagoConSelector(datosHtml, ruta) {
+  const hayQr = !!(ruta && QR_OK.test(ruta));
+  if (!datosHtml || !hayQr) return `${datosHtml || ''}${hayQr ? bloqueQr(ruta) : ''}`;
+  const n = ++nSel;
+  return `<div class="pago-selector" role="group" aria-label="Elegí cómo querés pagar">
+      <button type="button" class="pago-opcion" data-pago-op="datos" aria-pressed="true" aria-controls="pago-datos-${n}">🏦 Alias y cuenta</button>
+      <button type="button" class="pago-opcion" data-pago-op="qr" aria-pressed="false" aria-controls="pago-qr-${n}">▦ QR</button></div>
+    <div class="pago-panel" id="pago-datos-${n}" data-pago-panel="datos">${datosHtml}</div>
+    <div class="pago-panel" id="pago-qr-${n}" data-pago-panel="qr" hidden>${bloqueQr(ruta, false)}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pago-op]'); if (!b) return;
+  const grupo = b.closest('.pago-selector'); const caja = grupo.parentElement;
+  for (const o of grupo.querySelectorAll('[data-pago-op]')) o.setAttribute('aria-pressed', String(o === b));
+  for (const pn of caja.querySelectorAll(':scope > [data-pago-panel]')) pn.hidden = pn.dataset.pagoPanel !== b.dataset.pagoOp;
+});
 let sb;
 const E = { user: null, perfil: null, admin: false, servicios: [], misCursos: [], inscripciones: [], entregas: [], urls: new Map(),
   v2: false, v3: false, config: [], avance: [], cuotas: [], examenes: [], pagos: [], modalidad: [], examPres: [], whatsapp: '595976122979' };
@@ -360,10 +379,10 @@ async function inscribirme(id, nombre, btn) {
   const { data, error } = await sb.rpc('aula_inscribirme', { p_curso: id, p_notas: 'Inscripción desde el Aula Virtual' });
   if (error) { btn.disabled = false; return toast(errorTxt(error), true); }
   await cargarAlumna();
-  const qrIns = data.matricula_gs ? bloqueQr(await qrAula(data.qr_pago)) : '';
+  const qrRutaIns = data.matricula_gs ? await qrAula(data.qr_pago) : null;
   pintar(`<div class="tarjeta" style="max-width:560px;margin:1rem auto"><span class="etiqueta">Ref. ${esc(data.referencia)}</span><h1 style="margin-top:.6rem">¡Solicitud enviada!</h1>
     <p>Te inscribiste a <strong>${esc(data.curso)}</strong>.</p>
-    ${data.matricula_gs ? `<p>Para confirmar tu lugar aboná la <strong>matrícula de Gs. ${Number(data.matricula_gs).toLocaleString('es-PY')}</strong>${data.datos_pago ? ':' : '. Tania te pasa los datos de pago por WhatsApp.'}</p>${data.datos_pago ? `<pre style="white-space:pre-wrap;background:var(--marfil);padding:.8rem;border-radius:12px;font-family:inherit">${esc(data.datos_pago)}</pre>` : ''}${qrIns}` : '<p>Tania te va a confirmar el lugar.</p>'}
+    ${data.matricula_gs ? `<p>Para confirmar tu lugar aboná la <strong>matrícula de Gs. ${Number(data.matricula_gs).toLocaleString('es-PY')}</strong>${data.datos_pago ? ':' : '. Tania te pasa los datos de pago por WhatsApp.'}</p><div class="pago-caja">${pagoConSelector(data.datos_pago ? `<pre style="white-space:pre-wrap;background:var(--marfil);padding:.8rem;border-radius:12px;font-family:inherit">${esc(data.datos_pago)}</pre>` : '', qrRutaIns)}</div>` : '<p>Tania te va a confirmar el lugar.</p>'}
     <p class="suave chico">Apenas Tania confirme, el curso aparece en tu sala con todas las clases.</p><a class="btn btn-principal" href="#/">Volver a mi sala</a></div>`);
 }
 
@@ -458,7 +477,7 @@ async function vistaPagar(inscId) {
   $('#pago-quiero').onclick = async () => {
     const [{ data, error }, qrRuta] = await Promise.all([sb.rpc('aula_datos_pago', { p_inscripcion: inscId }), qrAula()]); if (error) return toast(errorTxt(error), true);
     $('#pago-paso1').hidden = true; const d = $('#pago-paso2'); d.hidden = false;
-    d.innerHTML = `<h3>1. Transferí a esta cuenta (o pagá con el QR)</h3><pre class="datos-pago">${esc(data.datos_pago || (qrRuta ? 'Pagá con transferencia o con el QR de abajo.' : 'La profe te pasa los datos por WhatsApp.'))}</pre>${bloqueQr(qrRuta)}
+    d.innerHTML = `<h3>1. Elegí cómo pagar${qrRuta ? ' (alias y cuenta, o QR)' : ''}</h3><div class="pago-caja">${data.datos_pago || !qrRuta ? pagoConSelector(`<pre class="datos-pago">${esc(data.datos_pago || 'La profe te pasa los datos por WhatsApp.')}</pre>`, qrRuta) : bloqueQr(qrRuta)}</div>
       <p class="chico suave">En el concepto poné: <strong>Ref. ${esc(data.referencia)} – mes ${mes}</strong></p>
       <h3>2. Subí el comprobante</h3><form id="f-pago" novalidate><label class="subir">${ic('subir')} <span id="pago-arch">Elegir captura o PDF del comprobante</span><input type="file" id="pago-file" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
       <label for="pago-nota">Nota (opcional)</label><input id="pago-nota" maxlength="500" placeholder="Ej: transferí desde la cuenta de mi mamá">
