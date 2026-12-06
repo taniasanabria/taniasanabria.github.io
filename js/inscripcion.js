@@ -290,7 +290,7 @@ async function enviar(e) {
     const msg = MENSAJES[err.codigo];
     if (msg) { $('#ins-error').textContent = msg; }
     else if (err.codigo === 'DEMASIADAS_SOLICITUDES') {
-      mostrarOk({ ...base, modo: 'whatsapp', aviso: 'Ya recibimos varias inscripciones con estos datos. Escribile a Tania por WhatsApp.' });
+      mostrarOk({ ...base, modo: 'whatsapp', aviso: 'Con estos datos ya hay 3 inscripciones sin completar en las últimas 24 horas, por eso no pudimos abrir el paso de pago. Escribile a Tania por WhatsApp y ella te ayuda.' });
     } else {
       // La función todavía no está instalada o no hay conexión: se registra como solicitud (como antes) o por WhatsApp.
       let registrada = false;

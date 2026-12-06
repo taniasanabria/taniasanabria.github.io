@@ -427,12 +427,15 @@ const MENSAJES_ERROR = {
   SERVICIO_NO_DISPONIBLE: 'Ese servicio no está disponible en este momento. Preguntá en el chat.',
 };
 
-function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador }) {
+function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador, limite }) {
   const f = $('#form-reserva');
   const cajaPago = $('#reserva-pago');
   cajaPago.hidden = true; cajaPago.innerHTML = ''; $('#reserva-ok-registrada').classList.remove('con-pago');
   if (registrada && id) pintarPagoReserva(cajaPago, id, texto, borrador);
-  $('#reserva-ok-titulo').textContent = registrada ? (borrador ? '¡Último paso!' : '¡Solicitud enviada!') : '¡Solicitud lista!';
+  $('#reserva-ok-titulo').textContent = registrada ? (borrador ? '¡Último paso!' : '¡Solicitud enviada!') : limite ? 'Ya tenés solicitudes pendientes' : '¡Solicitud lista!';
+  // Tope anti-spam (3 solicitudes por teléfono en 24 h): se explica claro en vez de parecer que todo salió bien.
+  const pMsg = $('#reserva-ok-whatsapp p');
+  if (pMsg) { if (!pMsg.dataset.orig) pMsg.dataset.orig = pMsg.innerHTML; pMsg.innerHTML = limite ? 'Con este teléfono ya hay <strong>3 solicitudes sin completar</strong> en las últimas 24 horas, por eso no pudimos abrir el paso de pago. Escribile a Tania por WhatsApp y ella te ayuda con tu reserva.' : pMsg.dataset.orig; }
   // Con pago previo (borrador), Tania recién recibe la solicitud cuando la persona sube el comprobante o lo envía por WhatsApp.
   $('#reserva-ok-msg').innerHTML = borrador
     ? '<strong>Falta un paso para enviar tu solicitud a Tania:</strong> transferí la seña y subí el comprobante (o enviáselo por WhatsApp). Tu horario queda reservado unas horas mientras tanto.'
@@ -562,7 +565,7 @@ async function enviarReserva(e) {
       if (err.codigo === 'HORARIO_NO_DISPONIBLE' || err.codigo === 'FECHA_PASADA') { marcar(f.hora, true); generarHoras(); f.hora.focus(); }
     } else if (err.codigo === 'DEMASIADAS_SOLICITUDES') {
       aviso('Ya recibimos varias solicitudes desde este teléfono. Te abrimos WhatsApp para hablar directo con Tania.');
-      mostrarReservaOk({ registrada: false, url, resumen, abrir: false });
+      mostrarReservaOk({ registrada: false, url, resumen, abrir: false, limite: true });
     } else {
       // Sin conexión con Supabase u otro problema: la solicitud sigue por WhatsApp.
       console.info('No se pudo registrar la reserva en línea; se ofrece WhatsApp.', err.codigo || err);
