@@ -435,6 +435,7 @@ function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador
   $('#reserva-ok-titulo').textContent = registrada ? (borrador ? '¡Último paso!' : '¡Solicitud enviada!') : limite ? 'Ya tenés solicitudes pendientes' : '¡Solicitud lista!';
   // Tope anti-spam (3 solicitudes por teléfono en 24 h): se explica claro en vez de parecer que todo salió bien.
   const pMsg = $('#reserva-ok-whatsapp p');
+  const pLink = $('#reserva-ok-whatsapp p:nth-of-type(2)'); if (pLink) pLink.innerHTML = limite ? '<a id="reserva-enlace" href="#" target="_blank" rel="noopener">Abrir WhatsApp con Tania</a>' : '¿No se abrió? <a id="reserva-enlace" href="#" target="_blank" rel="noopener">Tocá aquí para abrir WhatsApp</a>.';
   if (pMsg) { if (!pMsg.dataset.orig) pMsg.dataset.orig = pMsg.innerHTML; pMsg.innerHTML = limite ? 'Con este teléfono ya hay <strong>3 solicitudes sin completar</strong> en las últimas 24 horas, por eso no pudimos abrir el paso de pago. Escribile a Tania por WhatsApp y ella te ayuda con tu reserva.' : pMsg.dataset.orig; }
   // Con pago previo (borrador), Tania recién recibe la solicitud cuando la persona sube el comprobante o lo envía por WhatsApp.
   $('#reserva-ok-msg').innerHTML = borrador
