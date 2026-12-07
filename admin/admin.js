@@ -90,6 +90,30 @@ function rellenar(plantilla, r) {
 }
 
 // Mensaje de aprobación según el pago: comprobante recibido / verificado / sin comprobante (admin/mensajes-aprobacion.js)
+const MENSAJE_DEPOSITO_DEF = `¡Hola {nombre}! 💄 Soy Tania Sanabria. Recibí tu solicitud de *{servicio}* para el *{fecha}* a las *{hora}* y el comprobante que enviaste, ¡gracias!\n\nRevisé mi cuenta y todavía no figura el depósito de *{monto}* ({pago}). ¿Podés confirmar si la transferencia se completó o enviarme de nuevo el comprobante, con el número de transacción si lo tenés a mano?\n\nDatos para transferir:\n{datos_pago}\n\nCuando lo vea acreditado te confirmo tu lugar. ¡Cualquier consulta, escribime!`;
+function plantillaDeposito() {
+  const p = estado.privados && estado.privados.mensaje_deposito;
+  return (p && String(p).trim()) || MENSAJE_DEPOSITO_DEF;
+}
+function mensajeDeposito(x, tipo) {
+  if (tipo === 'i') {
+    const i = x;
+    const r = {
+      cliente_nombre: i.cliente_nombre,
+      servicio_nombre: i.curso_nombre,
+      fecha_preferida: null,
+      hora_preferida: i.horario || 'a coordinar',
+      inicio: null,
+      sena_ref: i.monto_gs ? gs(i.monto_gs) : 'a coordinar',
+      precio_ref: i.monto_gs ? gs(i.monto_gs) : 'a coordinar',
+      pago: 'sena',
+    };
+    return rellenar(plantillaDeposito(), r).replaceAll('la seña', 'la matrícula');
+  }
+  return rellenar(plantillaDeposito(), x);
+}
+function tieneComprobante(x) { return !!(x && (x.comprobante_ruta || x.comprobante_estado === 'enviado' || x.comprobante_estado === 'no_recibido' || x.comprobante_estado === 'verificado')); }
+
 function mensajeAprobacionReserva(r) {
   const v = {}; rellenar('{fecha}|{hora}|{monto}|{pago}', r).split('|').forEach((x, k) => { v[['fecha', 'hora', 'monto', 'pago'][k]] = x; });
   return window.mensajeAprobacion({ tipo: 'r', nombre: r.cliente_nombre, servicio: r.servicio_nombre, fecha: v.fecha, hora: v.hora, monto: v.monto, pago: v.pago,
@@ -208,6 +232,7 @@ function elegirTab(nombre, foco = true) {
 // ------------------------------------------------------------------ citas
 function tarjetaCita(r, { nueva = false } = {}) {
   const etiquetas = [`<span class="etiqueta e-${r.estado}">${ESTADOS[r.estado]}</span>`];
+  if (r.comprobante_estado === 'no_recibido') etiquetas.push('<span class="etiqueta e-no-recibido">Depósito no recibido</span>');
   if (r.costo_extra) etiquetas.push('<span class="etiqueta extra">Costo adicional</span>');
   if (r.sena_ref || r.pago === 'total') etiquetas.push(`<span class="etiqueta">${r.pago === 'total' ? 'Paga el total' + (r.precio_ref ? ': ' + esc(r.precio_ref) : '') : 'Seña ' + esc(r.sena_ref || '')}</span>`);
   if (r.personas) etiquetas.push(`<span class="etiqueta">${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}</span>`);
@@ -217,6 +242,7 @@ function tarjetaCita(r, { nueva = false } = {}) {
   if (r.estado === 'pendiente') {
     acciones = `<button type="button" class="btn btn-aprobar" data-accion="aprobar" data-id="${r.id}">✓ Aprobar</button>
       <button type="button" class="btn btn-rechazar" data-accion="rechazar" data-id="${r.id}">✕ Rechazar</button>`;
+    if (tieneComprobante(r)) acciones += `<button type="button" class="btn btn-deposito" data-accion="deposito" data-id="${r.id}">💸 No recibí el depósito</button>`;
     if (!r.inscripcion_id) acciones += `<button type="button" class="btn btn-borde" data-accion="hora" data-id="${r.id}">🕒 Cambiar día/hora</button>`;
   } else if (r.estado === 'aprobada') {
     acciones = `<button type="button" class="btn btn-pagada" data-accion="pagada" data-id="${r.id}">💰 Marcar como pagada</button>
@@ -386,6 +412,18 @@ async function accionCita(accion, id, boton) {
       abrirWhatsApp(ventana, urlWhatsApp(r.cliente_telefono, rellenar(estado.privados.mensaje_rechazo, r)));
       toast('Solicitud rechazada');
     } else if (ventana) ventana.close();
+  } else if (accion === 'deposito') {
+    if (!tieneComprobante(r)) { toast('Esta solicitud no tiene comprobante.', true); return; }
+    if (!confirm(`¿Avisarle a ${r.cliente_nombre} que todavía no figura el depósito? Se abre WhatsApp con el mensaje. La solicitud sigue pendiente y el horario queda reservado.`)) return;
+    const ventana = window.open('', '_blank');
+    boton.disabled = true;
+    const { error } = await sb.rpc('admin_deposito_no_recibido', { p_tabla: 'reservas', p_id: r.id });
+    if (error) {
+      // Sin la migración, igual se abre WhatsApp: el aviso le llega igual.
+      console.info('No se pudo marcar “depósito no recibido” (¿falta la migración?)', error);
+    }
+    abrirWhatsApp(ventana, urlWhatsApp(r.cliente_telefono, mensajeDeposito(r, 'r')));
+    toast(error ? 'WhatsApp listo. Para que quede marcado en el panel, hay que aplicar la migración.' : 'Aviso listo en WhatsApp · queda como “Depósito no recibido”');
   } else if (accion === 'pagada') {
     boton.disabled = true;
     if (await cambiarEstado(r, 'pagada')) toast('Marcada como pagada 💰');
@@ -1594,6 +1632,7 @@ function tarjetaInscripcion(i, codigos) {
   if (i.acceso) et.push('<span class="etiqueta acceso-si">🔓 Con acceso</span>');
   else if (i.estado !== 'cancelada') et.push('<span class="etiqueta">🔒 Sin acceso</span>');
   const efecInicio = i.estado === 'pendiente' && i.pago_metodo === 'efectivo';
+  if (i.comprobante_estado === 'no_recibido') et.push('<span class="etiqueta e-no-recibido">Depósito no recibido</span>');
   if (efecInicio) et.push('<span class="etiqueta efectivo-inicio">💵 Efectivo al inicio</span>');
   else if (i.pago_metodo) et.push(`<span class="etiqueta">${esc(METODOS[i.pago_metodo] || i.pago_metodo)}${i.pago_ref ? ' · ' + esc(i.pago_ref) : ''}</span>`);
   et.push(`<span class="etiqueta">${i.origen === 'web' ? 'Desde la web' : i.origen === 'app' ? '📱 Desde la app' : 'Cargada a mano'}</span>`);
@@ -1610,6 +1649,7 @@ function tarjetaInscripcion(i, codigos) {
       : `<button type="button" class="btn btn-aprobar" data-ins="dar" data-id="${i.id}">🔓 Dar acceso</button>`)
     + `<button type="button" class="btn btn-borde" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>`;
   else acc = `<button type="button" class="btn btn-borde btn-borrar" data-ins="borrar" data-id="${i.id}">🗑 Borrar</button>`;
+  if (i.estado === 'pendiente' && tieneComprobante(i) && !efecInicio) acc += `<button type="button" class="btn btn-deposito" data-ins="deposito" data-id="${i.id}">💸 No recibí el depósito</button>`;
   if (i.estado === 'pagada') acc += i.suspendida_desde
     ? `<button type="button" class="btn btn-aprobar" data-ins="reanudar" data-id="${i.id}">▶ Reanudar</button>`
     : `<button type="button" class="btn btn-borde" data-ins="suspender" data-id="${i.id}">⏸ Suspender</button>`;
@@ -1701,6 +1741,18 @@ async function confirmarPago(e) {
 
 async function accionInscripcion(accion, id, boton) {
   const i = cacheIns.get(id); if (!i) return;
+  if (accion === 'deposito') {
+    if (!tieneComprobante(i)) { toast('Esta inscripción no tiene comprobante.', true); return; }
+    if (!confirm(`¿Avisarle a ${i.cliente_nombre} que todavía no figura el depósito de la matrícula? Se abre WhatsApp con el mensaje. La inscripción sigue pendiente.`)) return;
+    const ventana = window.open('', '_blank');
+    boton.disabled = true;
+    const { error } = await sb.rpc('admin_deposito_no_recibido', { p_tabla: 'inscripciones', p_id: i.id });
+    if (error) console.info('No se pudo marcar “depósito no recibido” (¿falta la migración?)', error);
+    abrirWhatsApp(ventana, urlWhatsApp(i.cliente_telefono, mensajeDeposito(i, 'i')));
+    toast(error ? 'WhatsApp listo. Para que quede marcado en el panel, hay que aplicar la migración.' : 'Aviso listo en WhatsApp · queda como “Depósito no recibido”');
+    await Promise.all([cargarInscripciones(), cargarPendientes()]);
+    return;
+  }
   if (accion === 'pago') { abrirPago(i); return; }
   if (accion === 'efectivo') { abrirPago(i, 'efectivo'); return; }
   if (accion === 'horario') { abrirCambioHora('i', i); return; }
@@ -2024,6 +2076,7 @@ function pintarAjustes() {
   f.whatsapp.value = a.whatsapp; f.politica_sena.value = a.politica_sena; f.politica_horario.value = a.politica_horario;
   f.intervalo_min.value = String(a.intervalo_min); f.anticipacion_horas.value = a.anticipacion_horas; f.dias_reserva_max.value = a.dias_reserva_max;
   f.datos_pago.value = p.datos_pago; f.mensaje_aprobacion.value = p.mensaje_aprobacion; f.mensaje_rechazo.value = p.mensaje_rechazo;
+  f.mensaje_deposito.value = p.mensaje_deposito || MENSAJE_DEPOSITO_DEF;
   const conCursos = 'mensaje_acceso' in p;
   f.mensaje_acceso.closest('form').querySelector('[for="a-msg-acceso"]').hidden = !conCursos; f.mensaje_acceso.hidden = !conCursos;
   f.mensaje_acceso.value = p.mensaje_acceso || '';
@@ -2040,7 +2093,8 @@ async function guardarAjustes(e) {
     sb.from('ajustes').update({ whatsapp: wa, politica_sena: f.politica_sena.value.trim(), politica_horario: f.politica_horario.value.trim(),
       intervalo_min: Number(f.intervalo_min.value), anticipacion_horas: Number(f.anticipacion_horas.value), dias_reserva_max: Number(f.dias_reserva_max.value) }).eq('id', 1).select().single(),
     sb.from('ajustes_privados').update({ datos_pago: f.datos_pago.value.trim(), mensaje_aprobacion: f.mensaje_aprobacion.value, mensaje_rechazo: f.mensaje_rechazo.value,
-      ...('mensaje_acceso' in estado.privados ? { mensaje_acceso: f.mensaje_acceso.value } : {}) }).eq('id', 1).select().single(),
+      ...('mensaje_acceso' in estado.privados ? { mensaje_acceso: f.mensaje_acceso.value } : {}),
+      ...('mensaje_deposito' in estado.privados ? { mensaje_deposito: f.mensaje_deposito.value } : {}) }).eq('id', 1).select().single(),
   ]);
   if (a.error || p.error) { toast(errorLegible(a.error || p.error), true); return; }
   estado.ajustes = a.data; estado.privados = p.data;
@@ -2429,11 +2483,11 @@ function bloqueComprobante(tabla, x) {
   const ver = x.comprobante_estado === 'verificado';
   const ruta = x.comprobante_ruta;
   const pdf = ruta && /\.pdf$/i.test(ruta);
-  return `<div class="comp-admin${ver ? ' comp-ok' : ''}">
+  return `<div class="comp-admin${ver ? ' comp-ok' : (x.comprobante_estado === 'no_recibido' ? ' comp-no' : '')}">
     ${ruta ? `<button type="button" class="comp-mini" data-comp="ver" data-tabla="${tabla}" data-id="${x.id}" data-ruta="${esc(ruta)}" aria-label="Ver comprobante">
       ${pdf ? '<span class="comp-pdf">📄 PDF</span>' : `<img class="comp-thumb" data-ruta="${esc(ruta)}" alt="Comprobante" width="64" height="64">`}</button>` : ''}
     <div class="comp-admin-txt">
-      <strong>${ver ? '✅ Pago verificado' : ruta ? '🧾 Comprobante enviado' : 'Sin comprobante'}</strong>
+      <strong>${ver ? '✅ Pago verificado' : x.comprobante_estado === 'no_recibido' ? '💸 Depósito no recibido' : ruta ? '🧾 Comprobante enviado' : 'Sin comprobante'}</strong>
       ${x.comprobante_en ? `<small>${esc(fmtFecha(new Date(x.comprobante_en), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))}</small>` : ''}
       <span class="comp-admin-acc">
         ${ruta ? `<button type="button" class="btn btn-borde" data-comp="ver" data-tabla="${tabla}" data-id="${x.id}" data-ruta="${esc(ruta)}">🔍 Ver</button>` : ''}

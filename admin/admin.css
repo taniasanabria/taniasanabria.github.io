@@ -372,3 +372,8 @@ html:has(dialog[open]) .tabs { transform: translateY(110%); }
 .servicio-pdf .pdf-actual { margin: .4rem 0; word-break: break-word; }
 .servicio-peligro { margin: 0 1rem 1rem; text-align: right; }
 .btn-peligro { color: #a12a2a; border-color: #d9b3b3; }
+
+.btn-deposito { background: #fff; color: #7a4d00; border-color: #e0c48a; flex: 1 1 100%; min-height: 52px; font-size: 1.02rem; }
+.btn-deposito:hover, .btn-deposito:focus-visible { background: #fff6e4; }
+.etiqueta.e-no-recibido { background: #ffe9a8; color: #7a4d00; }
+.comp-admin.comp-no { border-color: #e0c48a; background: #fffaf0; }

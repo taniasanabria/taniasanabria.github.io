@@ -147,9 +147,9 @@ const _save0=save;save=function(){syncMarcar();_save0()};
 /* ----- 1.6.0 · Comprobantes de transferencia (subidos por la clienta/alumna en la web) -----
    Estado: 'enviado' | 'verificado' (sincronizado). Abrir: Java pide una URL firmada de 10 min (solo con internet). */
 function compDe(f){return f&&(f.comprobante_ruta||f.comprobante_estado)?{ruta:f.comprobante_ruta||null,estado:f.comprobante_estado||null,en:f.comprobante_en||null}:null}
-function chipComp(x){const c=x&&x.comp;if(!c)return '';return c.estado==='verificado'?' <span class="chip ok">✅ Pago verificado</span>':c.ruta?' <span class="chip warn">🧾 Comprobante</span>':''}
+function chipComp(x){const c=x&&x.comp;if(!c)return '';return c.estado==='verificado'?' <span class="chip ok">✅ Pago verificado</span>':c.estado==='no_recibido'?' <span class="chip warn">💸 Depósito no recibido</span>':c.ruta?' <span class="chip warn">🧾 Comprobante</span>':''}
 function bloqueComp(x,tabla){const c=x&&x.comp;if(!x||!x.webId)return '';
- const est=c&&c.estado==='verificado'?'✅ Pago verificado':c&&c.ruta?'🧾 Comprobante enviado por la web':'Sin comprobante todavía';
+ const est=c&&c.estado==='verificado'?'✅ Pago verificado':c&&c.estado==='no_recibido'?'💸 Depósito no recibido':c&&c.ruta?'🧾 Comprobante enviado por la web':'Sin comprobante todavía';
  return `<div class="comp-app"><div><b>${est}</b>${c&&c.en?`<small>${new Date(c.en).toLocaleString('es-PY')}</small>`:''}</div><div class="comp-app-acc">
  ${c&&c.ruta?`<button type="button" class="btn ghost" data-comp-ver="${esc(c.ruta)}">🔍 Ver comprobante</button>`:''}
  ${c&&c.estado==='verificado'?'':`<button type="button" class="btn ghost" data-comp-ok="${tabla}" data-comp-id="${esc(x.webId)}">✅ Pago verificado</button>`}</div></div>`}
@@ -159,6 +159,7 @@ document.addEventListener('click',e=>{const v=e.target.closest('[data-comp-ver],
  else{v.disabled=true;N.webVerificar(v.dataset.compOk,v.dataset.compId)}},true);
 window.onWebComp=r=>{if(r&&r.error)toast(r.error)};
 window.onWebVerificado=r=>{if(r&&r.error){toast(r.error);return}toast('✅ Pago verificado');N.webSync()};
+window.onWebDeposito=r=>{if(r&&r.error)toast(r.error);else{toast('Marcado como “Depósito no recibido”');N.webSync()}};
 
 /* ----- 1.7.0 · Aprobar y avisar: el mensaje depende del pago (mensajes-aprobacion.js, igual que el panel) -----
    (a) comprobante recibido → agradece, sin datos bancarios · (b) pago verificado → lo confirma · (c) sin comprobante → datos de transferencia.
@@ -170,7 +171,25 @@ function msgAprobacion(tipo,x){const c=x.comp||{},P=pagoCfg();
    monto:m?gs(m):'a coordinar',pago:total?'el total':'la seña',comprobante_estado:c.estado,comprobante_ruta:c.ruta,plantilla:P.mensaje_aprobacion,datos_pago:P.datos_pago})}
  const cu=cur(x.curso);return mensajeAprobacion({tipo:'i',nombre:x.nombre,curso:x.cursoNombre||cu.nombre,horario:x.horario||'',monto:num(x.matricula)?gs(num(x.matricula)):'a coordinar',pago:'la matrícula',
   comprobante_estado:c.estado,comprobante_ruta:c.ruta,datos_pago:P.datos_pago,efectivo:!!x.efectivo&&x.estado==='pendiente'})}
-function btnApr(x,tipo){if(!x||x.estado!=='pendiente')return '';return `<button class="btn gold" id="apr">✅ ${tipo==='r'?'Aprobar y avisar':'Aprobar inscripción y avisar'} por WhatsApp</button>`}
+const MENSAJE_DEPOSITO_DEF='¡Hola {nombre}! 💄 Soy Tania Sanabria. Recibí tu solicitud de *{servicio}* para el *{fecha}* a las *{hora}* y el comprobante que enviaste, ¡gracias!\n\nRevisé mi cuenta y todavía no figura el depósito de *{monto}* ({pago}). ¿Podés confirmar si la transferencia se completó o enviarme de nuevo el comprobante, con el número de transacción si lo tenés a mano?\n\nDatos para transferir:\n{datos_pago}\n\nCuando lo vea acreditado te confirmo tu lugar. ¡Cualquier consulta, escribime!';
+function plantillaDeposito(){const p=pagoCfg();return (p.mensaje_deposito&&String(p.mensaje_deposito).trim())||MENSAJE_DEPOSITO_DEF}
+function tieneComp(x){const c=x&&x.comp;return !!(c&&(c.ruta||c.estado==='enviado'||c.estado==='no_recibido'||c.estado==='verificado'))}
+function msgDeposito(tipo,x){const P=pagoCfg(),c=x.comp||{};
+ const fill=(plantilla,v)=>String(plantilla||'').replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m);
+ if(tipo==='r'){const s=svc(x.servicio),total=x.pagoOp==='total',m=total?num(x.precio):(num(x.sena)||num(x.precio));
+  return fill(plantillaDeposito(),{nombre:(x.nombre||'').split(/\s+/)[0],servicio:x.servicioNombre||s.nombre,fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,monto:m?gs(m):'a coordinar',pago:total?'el total':'la seña',sena:num(x.sena)?gs(num(x.sena)):'a coordinar',precio:num(x.precio)?gs(num(x.precio)):'a coordinar',datos_pago:P.datos_pago||'(te paso los datos de pago por aquí)'})}
+ const cu=cur(x.curso);
+ return fill(plantillaDeposito(),{nombre:(x.nombre||'').split(/\s+/)[0],servicio:x.cursoNombre||cu.nombre,fecha:x.horario||'a coordinar',hora:x.horario||'a coordinar',monto:num(x.matricula)?gs(num(x.matricula)):'a coordinar',pago:'la matrícula',sena:num(x.matricula)?gs(num(x.matricula)):'a coordinar',precio:num(x.matricula)?gs(num(x.matricula)):'a coordinar',datos_pago:P.datos_pago||'(te paso los datos de pago por aquí)'})}
+function btnApr(x,tipo){if(!x||x.estado!=='pendiente')return '';
+ return `<button class="btn gold" id="apr">✅ ${tipo==='r'?'Aprobar y avisar':'Aprobar inscripción y avisar'} por WhatsApp</button>`
+  +(tieneComp(x)?`<button class="btn ghost" id="dep">💸 No recibí el depósito</button>`:'')}
+function avisarDeposito(tipo,x){if(!tieneComp(x))return toast('Esta solicitud no tiene comprobante');
+ if(!confirm('¿Avisarle a '+(x.nombre||'')+' que todavía no figura el depósito? Se abre WhatsApp con el mensaje. La solicitud sigue pendiente y el horario queda reservado.'))return;
+ window.__ultimoMsg=msgDeposito(tipo,x);wa(x.tel,window.__ultimoMsg);
+ if(x.comp)x.comp.estado='no_recibido';
+ if(enLinea()&&x.webId&&N&&N.webDeposito)N.webDeposito(tipo==='r'?'reservas':'inscripciones',x.webId);
+ else toast('WhatsApp listo. Para marcarla en el panel hace falta conexión con la web.');
+ toast('Aviso listo en WhatsApp · queda como “Depósito no recibido”')}
 function aprobarYAvisar(tipo,x){const L=tipo==='r'?'turnos':'alumnas';const o=DB[L].find(y=>y.id===x.id)||x;
  if(tipo==='r'){x.estado='confirmada';const i=DB[L].indexOf(o);if(i>=0)DB[L][i]=x;save()}
  window.__ultimoMsg=msgAprobacion(tipo,x);wa(x.tel,window.__ultimoMsg);toast(tipo==='r'?'Turno aprobado ✓':'Mensaje de aprobación listo')}

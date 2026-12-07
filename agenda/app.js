@@ -239,6 +239,7 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
    const cf=choques(t);if(cf.length&&t.estado!=='cancelada'&&!confirm('Ese horario ya está ocupado: '+cf[0].nombre+' a las '+cf[0].hora+'. ¿Guardar igual?'))return;
    const i=DB.turnos.findIndex(o=>o.id===t.id);if(i<0)DB.turnos.push(t);else DB.turnos[i]=t;save();close();toast(nuevo?'Turno agendado ✓ Recordatorio programado':'Guardado ✓')}
   else if(x.id==='apr'){read(b);aprobarYAvisar('r',t);close()}
+  else if(x.id==='dep'){read(b);avisarDeposito('r',t)}
   else if(x.id==='wab'){read(b);wa(t.tel,msgTurno(t))}
   else if(x.id==='del'){if(borrarItem('r',t)){close();toast(t.webId?'Eliminado · cancelado también en la web':'Eliminado')}}};
   b.oninput=e=>{if(['ff','fh','fd','fpr','fse','fs'].includes(e.target.id))upd(b);if(e.target.id==='fn'){const p=DB.turnos.find(o=>o.nombre===e.target.value&&o.id!==t.id);if(p&&!b.querySelector('#ft').value){b.querySelector('#ft').value=p.tel;b.querySelector('#fe').value=p.email||''}}};
@@ -292,6 +293,7 @@ function formAlumna(a){const nuevo=!a;const fN=nuevoFecha||(calSel&&V==='agenda'
    else{const dd=Math.max(0,diff(today(),a.susp));if(!confirm('¿Reanudar la cursada de '+a.nombre+'?\n\nSus cuotas pendientes y las clases del aula se corren '+dd+' día(s), el tiempo que estuvo en pausa.'))return;a.pausaDias=num(a.pausaDias)+dd;a.susp='';if(a.curso)a.cuotas=genCuotas(a)}
    const i=DB.alumnas.findIndex(o=>o.id===a.id);if(i<0)DB.alumnas.push(a);else DB.alumnas[i]=a;save();close();toast(x.id==='suspender'?'Cursada suspendida ⏸':'Cursada reanudada ▶')}
   else if(x.id==='apr'){read(b);aprobarYAvisar('i',a);close()}
+  else if(x.id==='dep'){read(b);avisarDeposito('i',a)}
   else if(x.id==='wab'){read(b);const q=prox(a);if(!q)return toast('No tiene cuotas pendientes');wa(a.tel,msgCuota(a,q))}
   else if(x.id==='del'){if(borrarItem('i',a)){close();toast(a.webId?'Eliminada · cancelada también en la web':'Eliminada')}}};
   b.onchange=e=>{if(e.target.id==='ahs'){const o=e.target.value==='__otro';b.querySelector('#ahw').classList.toggle('hidden',!o);const m=b.querySelector('#ahm');if(m)m.classList.toggle('hidden',o);if(o)b.querySelector('#ah').focus();return}if(['ai','am','ad','ac','amt'].includes(e.target.id)){read(b);b.innerHTML=H()}}};

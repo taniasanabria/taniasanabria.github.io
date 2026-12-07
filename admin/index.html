@@ -12,11 +12,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Panel Tania">
-  <link rel="stylesheet" href="admin.css?v=20261205a">
+  <link rel="stylesheet" href="admin.css?v=20261206c">
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261113b"></script>
-  <script type="module" src="admin.js?v=20261205a"></script>
+  <script type="module" src="admin.js?v=20261206c"></script>
   <script type="module" src="extras.js?v=20261102"></script>
   <script type="module" src="aula-admin.js?v=20261129a"></script>
 </head>
@@ -309,6 +309,8 @@
           <textarea id="a-msg-ok" name="mensaje_aprobacion" rows="6"></textarea>
           <label for="a-msg-no">Al rechazar una cita</label>
           <textarea id="a-msg-no" name="mensaje_rechazo" rows="4"></textarea>
+          <label for="a-msg-deposito">Si no recibiste el depósito <span class="suave">(cuando hay comprobante y todavía no figura en tu cuenta)</span></label>
+          <textarea id="a-msg-deposito" name="mensaje_deposito" rows="8"></textarea>
           <label for="a-msg-acceso">Al dar acceso a un curso <span class="suave">({nombre} {curso} {enlace} {email} {codigo})</span></label>
           <textarea id="a-msg-acceso" name="mensaje_acceso" rows="6"></textarea>
           <h3>Agenda</h3>

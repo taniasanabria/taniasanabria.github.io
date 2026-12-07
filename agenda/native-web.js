@@ -117,7 +117,9 @@ window.Native={
         const full=su.startsWith('http')?su:url()+'/storage/v1'+(su.startsWith('/')?'':'/')+su;if(w)w.location.href=full;else location.href=full;
       }catch(e){w&&w.close();cb('onWebComp',{error:'Sin conexión: el comprobante se abre con internet'})}})()},
   webVerificar:(tabla,id)=>{(async()=>{const tok=await token();if(!tok)return cb('onWebVerificado',{error:'Sin sesión con la web'});
-      try{const r=await http('POST','/rest/v1/rpc/admin_pago_verificado',tok,{p_tabla:tabla,p_id:id,p_ok:true});cb('onWebVerificado',r.code===200?{ok:true}:{error:'No se pudo marcar (HTTP '+r.code+')'})}catch(e){cb('onWebVerificado',{error:'Sin conexión'})}})()}
+      try{const r=await http('POST','/rest/v1/rpc/admin_pago_verificado',tok,{p_tabla:tabla,p_id:id,p_ok:true});cb('onWebVerificado',r.code===200?{ok:true}:{error:'No se pudo marcar (HTTP '+r.code+')'})}catch(e){cb('onWebVerificado',{error:'Sin conexión'})}})()},
+  webDeposito:(tabla,id)=>{(async()=>{const tok=await token();if(!tok)return cb('onWebDeposito',{error:'Sin sesión con la web'});
+      try{const r=await http('POST','/rest/v1/rpc/admin_deposito_no_recibido',tok,{p_tabla:tabla,p_id:id});cb('onWebDeposito',r.code===200?{ok:true}:{error:'No se pudo marcar (HTTP '+r.code+'). Si falta la migración, el mensaje de WhatsApp igual se envió.'})}catch(e){cb('onWebDeposito',{error:'Sin conexión'})}})()}
 };
 // Ciclo de vida del navegador = el de la app (volver a la pestaña, red).
 document.addEventListener('visibilitychange',()=>cb(document.hidden?'onWebPause':'onWebResume'));
