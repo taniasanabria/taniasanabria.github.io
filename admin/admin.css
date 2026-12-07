@@ -377,3 +377,8 @@ html:has(dialog[open]) .tabs { transform: translateY(110%); }
 .btn-deposito:hover, .btn-deposito:focus-visible { background: #fff6e4; }
 .etiqueta.e-no-recibido { background: #ffe9a8; color: #7a4d00; }
 .comp-admin.comp-no { border-color: #e0c48a; background: #fffaf0; }
+
+/* 2026-12-07 · Panel dentro de la agenda (/agenda/ → Menú): sin barra, sin pestañas propias ni avisos push (los da la agenda) */
+html.embed .barra, html.embed nav.tabs, html.embed #tarjeta-avisos, html.embed #aviso-activar, html.embed #btn-salir { display: none !important; }
+html.embed .contenido { padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+html.embed body { background: var(--fondo, #faf7f2); }

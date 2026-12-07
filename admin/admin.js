@@ -13,7 +13,44 @@ const CATEGORIAS = { maquillaje: 'Maquillaje', estetica: 'Estética & Hair', eve
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const ESTADOS = { pendiente: 'Pendiente', aprobada: 'Confirmada', pagada: 'Pagada', rechazada: 'Rechazada', cancelada: 'Cancelada' };
 
-const sb = window.supabase.createClient(SUPABASE.url, SUPABASE.anonKey, {
+// 2026-12-07 · Dentro de la agenda (/agenda/ → Menú) el panel se abre "incrustado": usa la MISMA sesión de la agenda
+// (el token lo entrega la agenda, que es la única que lo renueva) y muestra solo la sección pedida.
+const EMBED = (() => { try { return new URLSearchParams(location.search).has('embed') && window.parent !== window && !!window.parent.agendaSesion; } catch { return false; } })();
+const jwtDatos = (t) => { try { return JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
+function clienteIncrustado() {
+  const tok = () => window.parent.agendaSesion.token();
+  const c = window.supabase.createClient(SUPABASE.url, SUPABASE.anonKey, { accessToken: async () => (await tok()) || null });
+  const usuario = async () => { const t = await tok(); if (!t) return null; const d = jwtDatos(t); return { id: d.sub, email: d.email }; };
+  const auth = {
+    getUser: async () => ({ data: { user: await usuario() } }),
+    getSession: async () => { const t = await tok(); return { data: { session: t ? { access_token: t, user: await usuario(), expires_at: jwtDatos(t).exp } : null } }; },
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    signOut: async () => ({ error: null }), startAutoRefresh() {}, stopAutoRefresh() {}, refreshSession: async () => ({ error: null }),
+    signInWithPassword: async () => ({ error: { message: 'Ingresá desde la agenda' } }), resetPasswordForEmail: async () => ({ error: null }),
+    updateUser: async (attrs) => {
+      const t = await tok();
+      const r = await fetch(SUPABASE.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: SUPABASE.anonKey, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(attrs) });
+      if (r.ok) return { data: {}, error: null };
+      const j = await r.json().catch(() => ({})); return { data: {}, error: { message: j.msg || j.message || 'HTTP ' + r.status } };
+    },
+  };
+  try { Object.defineProperty(c, 'auth', { value: auth, configurable: true, writable: true }); } catch { c.auth = auth; }
+  return c;
+}
+if (EMBED) {
+  document.documentElement.classList.add('embed');
+  // Ventanas nuevas (WhatsApp, comprobantes, aula): las abre la agenda (en la app de Android, fuera del panel).
+  const abrir = (u) => { try { window.parent.agendaSesion.abrir(String(u)); } catch { location.href = u; } };
+  const falsa = () => ({ closed: false, close() {}, focus() {}, document: { write() {}, close() {} }, location: { set href(u) { if (u) abrir(u); }, assign: abrir, replace: abrir } });
+  window.open = (u) => { const w = falsa(); if (u && u !== 'about:blank') abrir(u); return w; };
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.hasAttribute('download') || a.getAttribute('href').startsWith('#')) return;
+    const u = new URL(a.href, location.href);
+    if (a.target === '_blank' || u.origin !== location.origin || !u.pathname.startsWith('/admin')) { e.preventDefault(); abrir(u.href); }
+  }, true);
+}
+const sb = EMBED ? clienteIncrustado() : window.supabase.createClient(SUPABASE.url, SUPABASE.anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'panel-tania' },
 });
 
@@ -174,7 +211,7 @@ async function entrarAlPanel(intento = 0) {
   // La sesión NO se cierra por errores de red: solo si la cuenta de verdad no es admin.
   let { data: { user } } = await sb.auth.getUser().catch(() => ({ data: {} }));
   if (!user) user = (await sb.auth.getSession()).data.session?.user || null;   // sin señal: usar la sesión guardada
-  if (!user) { mostrarVista('login'); return; }
+  if (!user) { mostrarVista('login'); if (EMBED) { $('#login-error').textContent = 'Primero ingresá en la agenda (Menú → Ajustes → Conexión con la web).'; avisarAgenda('sinSesion'); } return; }
   const { data: esAdmin, error } = await sb.rpc('es_admin');
   if (error) {   // sin internet / servidor lento → reintentar sin cerrar sesión
     if (intento < 30) { mostrarVista('login'); $('#login-error').textContent = 'Sin conexión. Reintentando… (tu sesión sigue abierta)'; setTimeout(() => entrarAlPanel(intento + 1), Math.min(30000, 2000 * (intento + 1))); }
@@ -194,9 +231,25 @@ async function entrarAlPanel(intento = 0) {
   elegirTab(hashComp ? 'citas' : (location.hash.replace('#', '') || 'citas'), false);
   if (hashComp) abrirComprobantePorId(hashComp[1] === 'r' ? 'reservas' : 'inscripciones', hashComp[2]);
   suscribirse();
+  if (EMBED) { avisarAgenda('listo'); return; }   // en la agenda: los avisos los da la agenda/app
   await registrarSW();
   await asegurarPush(); // renueva la suscripción si ya había permiso
   pintarAvisos();
+}
+function avisarAgenda(evento, datos) { try { window.parent.agendaSesion.evento(evento, datos); } catch { /* sin agenda */ } }
+// API para la agenda (Menú): ir a una sección y volver atrás (cierra primero un diálogo abierto).
+if (EMBED) {
+  window.embedIr = (tab, ancla, n = 0) => {
+    if ($('#vista-panel').hidden) { location.hash = tab; return; }
+    if (!estado.fechaAgenda && n < 60) { setTimeout(() => window.embedIr(tab, ancla, n + 1), 250); return; }   // todavía cargando
+    elegirTab(tab, false);
+    if (ancla) setTimeout(() => { const el = document.getElementById(ancla); if (el) { el.scrollIntoView({ block: 'start' }); if (el.focus) el.focus({ preventScroll: true }); } }, 350);
+  };
+  window.embedAtras = () => {
+    const d = [...document.querySelectorAll('dialog[open]')].pop();
+    if (d) { d.close(); return true; }
+    return false;
+  };
 }
 
 // ------------------------------------------------------------------ datos base
@@ -2445,6 +2498,7 @@ async function arrancar() {
   });
   const { data: { session } } = await sb.auth.getSession();
   if (recuperando) { mostrarVista('clave'); return; }
+  if (EMBED) { await entrarAlPanel(); return; }
   if (session) await entrarAlPanel(); else mostrarVista('login');
   mantenerSesion();
 }
