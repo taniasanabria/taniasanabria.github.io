@@ -145,6 +145,11 @@ function buscarServicios(consulta, catalogo, { soloCursos = false } = {}) {
     const completo = f.nombre.every((k) => usados.has(k) || DECORATIVAS.has(k));
     if (f.s.categoria === 'academia' && !soloCursos) puntos *= 0.7;
     if (soloCursos && f.s.categoria !== 'academia') puntos *= 0.6;
+    // Servicios "Blindado": si la consulta dice "blindado", se prefieren; si no lo dice, no le ganan a su servicio base.
+    const esBlindado = /(^| )blindad[oa]s?( |$)/.test(normalizar(f.s.nombre));
+    const pideBlindado = consulta.palabras.some((p) => /^blindad[oa]s?$/.test(p));
+    if (pideBlindado) puntos *= esBlindado ? 1.6 : 0.6;
+    else if (esBlindado) puntos *= 0.6;
     res.push({ s: f.s, puntos: puntos + (completo ? 0.3 : 0), completo });
   }
   return res.sort((a, b) => b.puntos - a.puntos);

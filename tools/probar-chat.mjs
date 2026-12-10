@@ -4,7 +4,7 @@ import { responder } from '../js/chat-motor.js';
 const catalogo = JSON.parse(readFileSync(new URL('../data/catalogo.json', import.meta.url)));
 const casos = [
   // [pregunta, debe contener (regex), chips que deben existir (regex sobre "tipo:valor"), contexto previo]
-  ['precio maquillaje social', /Maquillaje Social\*\*[\s\S]*Gs\. 250\.000[\s\S]*Gs\. 100\.000/, /reservar:maquillaje-social/],
+  ['precio maquillaje social', /Maquillaje Social\*\*[\s\S]*A partir de Gs\. 200\.000[\s\S]*Gs\. 100\.000/, /reservar:maquillaje-social/],
   ['cuanto sale el maquillaje de novia golden?', /Novia Golden[\s\S]*Gs\. 1\.200\.000[\s\S]*Gs\. 200\.000/, /reservar:maquillaje-novias/],
   ['precio novia plata', /Novia Plata[\s\S]*Gs\. 800\.000[\s\S]*Gs\. 200\.000/, /reservar:maquillaje-novia-plata/],
   ['cuanto sale el maquillaje de novia?', /Cuál de estos/, /maquillaje-novias[\s\S]*maquillaje-novia-plata/],
@@ -28,7 +28,7 @@ const casos = [
   ['curso de maquillaje artistico', /Regular \(3 Meses\)[\s\S]*Masterclass VIP/, /reservar:curso-artistico-regular[\s\S]*reservar:curso-artistico-masterclass/],
   ['maqullaje socail', /Maquillaje Social\*\*/, /reservar:maquillaje-social/],  // errores de tipeo
   ['precios', /categoría/, /preguntar:#cat:maquillaje:info/],
-  ['#cat:maquillaje:info', /Maquillaje Social: Gs\. 250\.000/, /preguntar:#srv:maquillaje-social:info/],
+  ['#cat:maquillaje:info', /Maquillaje Social: A partir de Gs\. 200\.000/, /preguntar:#srv:maquillaje-social:info/],
   ['trenzas', /Kanekalon[\s\S]*A partir de Gs\. 200\.000/, /reservar:trenzas/],
   ['tocados', /Tocados[\s\S]*Gs\. 300\.000[\s\S]*seña de este servicio te la confirma Tania/, /reservar:tocados/],
   ['cuanto dura?', /Maquillaje Social: 1 hora/, /reservar:maquillaje-social/, 'maquillaje-social'],
@@ -40,7 +40,7 @@ const casos = [
   ['caritas pintadas para niños', /Caritas[\s\S]*Gs\. 250\.000 \/ hora/, /reservar:caritas-pintadas/],
   ['gracias!', /De nada/, /preguntar/],
   ['quiero inscribirme al curso inicial', /Maquillador Inicial/, /reservar:curso-maquillador-inicial/],
-  ['maquillaje', /Maquillaje Social: Gs\. 250\.000/, /preguntar:#srv:/],
+  ['maquillaje', /Maquillaje Social: A partir de Gs\. 200\.000/, /preguntar:#srv:/],
   ['precio de peinado', /No encontré «peinado»/, /whatsapp/],
   ['tienen estacionamiento?', /no tengo información/, /whatsapp/],
   ['tienen certificado los cursos?', /no tengo el dato/, /whatsapp/],
@@ -52,6 +52,10 @@ const casos = [
   ['#srv:curso-maquillador-avanzado:reservar', /inscripción online[\s\S]*\*\*matrícula\*\* a pagar[\s\S]*El curso se abona aparte, durante el curso/, /reservar:curso-maquillador-avanzado/],
   ['están abiertos ahora?', /Lun a Vie[\s\S]*Ahora mismo/, /preguntar/],
   ['quiero maquillarme para una boda el domingo', /Cuál de estos/, /maquillaje-novias[\s\S]*maquillaje-novia-plata/],
+  ['precio maquillaje social blindado', /Maquillaje Social Blindado\*\*[\s\S]*Gs\. 350\.000[\s\S]*Gs\. 100\.000/, /reservar:maquillaje-social-blindado/],
+  ['precio alta gama blindado', /Maquillaje Alta Gama Blindado\*\*[\s\S]*Gs\. 380\.000[\s\S]*Gs\. 100\.000/, /reservar:maquillaje-alta-gama-blindado/],
+  ['precio alta gama', /Maquillaje Social Alta Gama\*\*[\s\S]*A partir de Gs\. 250\.000/, /reservar:maquillaje-alta-gama\b/],
+  ['cuanto sale el maquillaje blindado', /Cuál de estos/, /maquillaje-social-blindado[\s\S]*maquillaje-alta-gama-blindado/],
   ['#srv:curso-fotografia-beauty:reservar', /Fotografía Beauty/, /reservar:curso-fotografia-beauty/],
 ];
 let malos = 0;
