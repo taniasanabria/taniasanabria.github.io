@@ -15,7 +15,7 @@ import { SUPABASE, PAGOS, URL_SITIO } from './config.js';
 import { rpc } from './datos.js';
 import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso } from './render.js';
 import { botonesCopiar, activarCopiar } from './copiar.js';
-import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261205b';
+import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261210a';
 import { pagoConSelector } from './qr.js?v=20261205b';
 import { grillaHorariosCurso, horariosAConfirmar, pocos } from './agenda-ui.js';
 

@@ -436,7 +436,6 @@ const MENSAJES_ERROR = {
   FECHA_PASADA: 'Ese horario ya pasó. Elegí otro, por favor.',
   NOMBRE_INVALIDO: 'Escribí tu nombre y apellido.',
   TELEFONO_INVALIDO: 'Escribí un teléfono válido (ej: 0981 123 456).',
-  EMAIL_INVALIDO: 'Revisá el email (o dejalo vacío).',
   SERVICIO_NO_DISPONIBLE: 'Ese servicio no está disponible en este momento. Preguntá en el chat.',
 };
 
@@ -478,7 +477,7 @@ async function pintarPagoReserva(caja, id, texto, borrador) {
   let mod;
   // Si por algún motivo no se puede mostrar el paso de pago, la solicitud se completa igual: nunca se pierde una reserva.
   const completar = () => { if (borrador) rpc('completar_solicitud', { p_tipo: 'r', p_id: id }).catch(() => {}); };
-  try { mod = await import('./comprobante.js?v=20261205b'); } catch { completar(); return; }
+  try { mod = await import('./comprobante.js?v=20261210a'); } catch { completar(); return; }
   const pago = await mod.datosPago('r', id);
   if (!pago) { completar(); return; } // sin la función nueva: queda el flujo anterior
   const tel = (catalogo.negocio && catalogo.negocio.whatsapp) || mod.WA_TANIA;
@@ -497,7 +496,6 @@ async function enviarReserva(e) {
   chequear(f.servicio, !!datos, 'Elegí un servicio.');
   chequear(f.nombre, f.nombre.value.trim().length >= 3, 'Escribí tu nombre y apellido.');
   chequear(f.telefono, telefonoValido(f.telefono.value), 'Escribí un teléfono válido (ej: 0981 123 456).');
-  chequear(f.email, !f.email.value.trim() || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim()), 'Revisá el email (o dejalo vacío).');
   chequear(f.fecha, !!f.fecha.value && f.fecha.value >= f.fecha.min, 'Elegí una fecha a partir de hoy.');
   chequear(f.hora, !!f.hora.value, 'Elegí un horario (o "a coordinar").');
   if (datos && datos.sena) chequear(f.acepto, f.acepto.checked, 'Para continuar, aceptá la política de reserva.');
@@ -554,7 +552,7 @@ async function enviarReserva(e) {
     p_servicio: datos.id,
     p_nombre: f.nombre.value.trim(),
     p_telefono: f.telefono.value.trim(),
-    p_email: f.email.value.trim() || null,
+    p_email: null,   // las reservas de turno no piden email (solo la inscripción a la academia)
     p_notas: notas || null,
     p_pago: f.pago.value === 'total' && datos.sena ? 'total' : 'sena',
     p_borrador: !!datos.sena,   // con seña: Tania recibe el aviso recién cuando se envía el comprobante
@@ -943,7 +941,7 @@ async function iniciar() {
   window.addEventListener('hashchange', atenderHash);
   document.documentElement.classList.add('js-listo');
   actualizarDesdeSupabase();
-  if (/[?&]comprobante=/.test(location.search)) import('./comprobante.js?v=20261205b').then((m) => m.abrirDesdeEnlace(catalogo.negocio && catalogo.negocio.whatsapp)).catch(() => {});
+  if (/[?&]comprobante=/.test(location.search)) import('./comprobante.js?v=20261210a').then((m) => m.abrirDesdeEnlace(catalogo.negocio && catalogo.negocio.whatsapp)).catch(() => {});
 }
 
 iniciar().catch((err) => {

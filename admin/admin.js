@@ -232,9 +232,7 @@ async function entrarAlPanel(intento = 0) {
   if (hashComp) abrirComprobantePorId(hashComp[1] === 'r' ? 'reservas' : 'inscripciones', hashComp[2]);
   suscribirse();
   if (EMBED) { avisarAgenda('listo'); return; }   // en la agenda: los avisos los da la agenda/app
-  await registrarSW();
-  await asegurarPush(); // renueva la suscripción si ya había permiso
-  pintarAvisos();
+  limpiarAvisosAnteriores(); // los avisos de reservas ahora llegan SOLO a la agenda: se da de baja cualquier suscripción vieja de este panel
 }
 function avisarAgenda(evento, datos) { try { window.parent.agendaSesion.evento(evento, datos); } catch { /* sin agenda */ } }
 // API para la agenda (Menú): ir a una sección y volver atrás (cierra primero un diálogo abierto).
@@ -359,16 +357,13 @@ async function cargarPendientes({ avisar = false } = {}) {
   $('#aviso-cursos').hidden = nc === 0;
   $('#aviso-cursos-texto').textContent = nc === 1 ? '1 inscripción a un curso espera tu confirmación (matrícula).' : `${nc} inscripciones a cursos esperan tu confirmación (matrícula).`;
   document.title = (total ? `(${total}) ` : '') + 'Panel de Tania · Tania Sanabria Makeup Studio';
-  ponerInsigniaApp(total);
   $('#lista-pendientes').innerHTML = n
     ? citas.map((r) => tarjetaCita(r, { nueva: nuevas.some((x) => x.id === r.id) })).join('')
     : '<p class="vacio">No hay solicitudes pendientes. 🎉</p>';
   if (nuevas.length && (avisar || previos)) {
-    sonar();
+    // Sin sonido, aviso ni notificación del sistema: las reservas nuevas se avisan SOLO en la agenda (el panel solo se actualiza).
     const latir = nuevas.some((r) => !r.inscripcion_id) ? ins : insC;
     latir.classList.remove('latido'); void latir.offsetWidth; latir.classList.add('latido');
-    toast(nuevas.length === 1 ? (nuevas[0].inscripcion_id ? `Nueva inscripción: ${nuevas[0].cliente_nombre} · ${String(nuevas[0].servicio_nombre).replace(/^Inscripción: /, '')}` : `Nueva solicitud: ${nuevas[0].cliente_nombre} · ${nuevas[0].servicio_nombre}`) : `${nuevas.length} solicitudes nuevas`);
-    notificarNuevas(nuevas);
     if (nuevas.some((r) => r.inscripcion_id) && !$('#tab-cursos').hidden) cargarInscripciones();
   }
 }
@@ -2135,7 +2130,6 @@ function pintarAjustes() {
   f.mensaje_acceso.value = p.mensaje_acceso || '';
   $('.qr-pago').hidden = !conCursos;
   pintarQr();
-  pintarAvisos();
 }
 async function guardarAjustes(e) {
   e.preventDefault();
@@ -2163,131 +2157,29 @@ async function cambiarClave(e) {
   toast('Contraseña cambiada ✓');
 }
 
-// ------------------------------------------------------------------ avisos (notificaciones del sistema + push)
-const avisos = { reg: null, clavePush: undefined, sub: null };
-const hayNotificaciones = () => 'Notification' in window && 'serviceWorker' in navigator;
-const hayPush = () => hayNotificaciones() && 'PushManager' in window;
-const esIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// ------------------------------------------------------------------ avisos
+// Desde 2026-12-10 el panel YA NO envía ni recibe avisos de reservas (ni push ni notificaciones del sistema):
+// llegan solo a la agenda (con comprobante, aprobar/rechazar). Acá solo se da de baja lo que haya quedado de antes.
+const avisos = { reg: null };
 
-async function registrarSW() {
-  if (avisos.reg || !('serviceWorker' in navigator)) return avisos.reg;
-  try {
-    avisos.reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
-    navigator.serviceWorker.addEventListener('message', (e) => {
-      if (e.data?.tipo === 'reserva-nueva') cargarPendientes({ avisar: true });
-      if (e.data?.tipo === 'ir-a-citas') elegirTab('citas');
-      if (e.data?.tipo === 'ir-a') elegirTab(e.data.tab === 'cursos' ? 'cursos' : 'citas');
-    });
-  } catch (err) { console.warn('Service worker no disponible:', err); }
-  return avisos.reg;
-}
-
-// Clave pública VAPID que entrega la Edge Function "avisar-reserva" (null si todavía no está instalada).
-async function clavePushServidor() {
-  if (avisos.clavePush !== undefined) return avisos.clavePush;
-  try {
-    const r = await fetch(`${SUPABASE.url}/functions/v1/avisar-reserva`, { headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${SUPABASE.anonKey}` } });
-    avisos.clavePush = r.ok ? ((await r.json()).vapidPublicKey || null) : null;
-  } catch { avisos.clavePush = null; }
-  return avisos.clavePush;
-}
-function bytesDeB64u(t) {
-  const b = atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (t.length % 4)) % 4));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
-}
-async function guardarSuscripcion(sub) {
-  const j = sub.toJSON();
-  const { error } = await sb.from('push_suscripciones').upsert({
-    endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, dispositivo: navigator.userAgent.slice(0, 300),
-  });
-  if (error) { console.warn('No se pudo guardar la suscripción push:', error); return false; }
-  return true;
-}
-// Suscribe (o renueva) este dispositivo a los avisos push. Solo si ya hay permiso.
-async function asegurarPush() {
-  avisos.sub = null;
-  if (!hayPush() || Notification.permission !== 'granted' || !avisos.reg) return false;
-  const clave = await clavePushServidor();
-  if (!clave) return false;
-  try {
-    await navigator.serviceWorker.ready;
-    let sub = await avisos.reg.pushManager.getSubscription();
-    const misma = sub && sub.options?.applicationServerKey
-      && new Uint8Array(sub.options.applicationServerKey).join() === bytesDeB64u(clave).join();
-    if (sub && !misma) { await sub.unsubscribe(); sub = null; }
-    if (!sub) sub = await avisos.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesDeB64u(clave) });
-    if (await guardarSuscripcion(sub)) avisos.sub = sub;
-  } catch (err) { console.warn('No se pudo activar el push:', err); }
-  return !!avisos.sub;
-}
 async function quitarPush() {
   try {
-    const sub = avisos.reg && await avisos.reg.pushManager?.getSubscription();
-    if (sub) { await sb.from('push_suscripciones').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    for (const reg of regs) {
+      if (!reg.scope.startsWith(location.origin + location.pathname.replace(/[^/]*$/, ''))) continue;
+      const sub = await reg.pushManager?.getSubscription();
+      if (sub) { await sb.from('push_suscripciones').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+    }
   } catch { /* nada */ }
-  avisos.sub = null;
 }
-
-async function activarAvisos() {
-  prepararAudio();
-  if (!hayNotificaciones()) { toast('Este navegador no permite notificaciones. Probá con Chrome.', true); pintarAvisos(); return; }
-  if (esIOS() && !instalada()) { toast('En iPhone primero agregá el panel a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ahí.', true); pintarAvisos(); return; }
-  let permiso = Notification.permission;
-  if (permiso === 'default') permiso = await Notification.requestPermission();
-  if (permiso !== 'granted') {
-    toast('Las notificaciones están bloqueadas. Habilitalas en los ajustes del navegador para este sitio.', true);
-    pintarAvisos(); return;
-  }
-  const push = await asegurarPush();
-  toast(push ? 'Avisos activados ✓ Te van a llegar aunque el panel esté cerrado.' : 'Avisos activados ✓ (con el panel abierto)');
-  pintarAvisos();
-}
-
-async function mostrarNotificacion(titulo, cuerpo, tag) {
-  if (!hayNotificaciones() || Notification.permission !== 'granted') return false;
-  const op = { body: cuerpo, tag, renotify: true, icon: '../img/icono-192.png', badge: '../img/favicon-32.png', vibrate: [200, 100, 200], data: { url: location.href.split('#')[0] + '#citas' } };
+async function limpiarAvisosAnteriores() {
   try {
-    const reg = avisos.reg || await navigator.serviceWorker.getRegistration();
-    if (reg) { await reg.showNotification(titulo, op); return true; }
-    new Notification(titulo, op); return true;
-  } catch (err) { console.warn('No se pudo mostrar la notificación:', err); return false; }
-}
-// Aviso del sistema para solicitudes nuevas detectadas con el panel abierto (o en segundo plano).
-function notificarNuevas(nuevas) {
-  if (!document.hidden && document.hasFocus()) return; // en pantalla ya hay sonido + mensaje + insignia
-  if (avisos.sub) return; // el push del servidor ya la muestra (evita duplicados)
-  for (const r of nuevas.slice(0, 3)) {
-    if (r.inscripcion_id) mostrarNotificacion(`Nueva inscripción: ${r.servicio_nombre.replace(/^Inscripción: /, '')}`, `${r.cliente_nombre}\nTocá para ver la inscripción.`, `reserva-${r.id}`);
-    else mostrarNotificacion(`Nueva solicitud: ${r.servicio_nombre}`, `${r.cliente_nombre} · ${textoCuando(r)}${r.costo_extra ? ' · costo adicional' : ''}\nTocá para aprobar o rechazar.`, `reserva-${r.id}`);
-  }
-  if (nuevas.length > 3) mostrarNotificacion(`${nuevas.length} solicitudes nuevas`, 'Tocá para verlas en el panel.', 'reservas-varias');
-}
-function ponerInsigniaApp(n) {
-  try { if (n && navigator.setAppBadge) navigator.setAppBadge(n); else if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch { /* sin insignia */ }
-}
-
-async function pintarAvisos() {
-  const lista = $('#avisos-estado'); const ayuda = $('#avisos-ayuda');
-  const permiso = hayNotificaciones() ? Notification.permission : 'no';
-  const clave = await clavePushServidor();
-  const items = [];
-  if (permiso === 'no') items.push(['no', 'Este navegador no permite notificaciones. Usá Chrome (Android) o Safari con el panel en la pantalla de inicio (iPhone).']);
-  else if (permiso === 'granted') items.push(['si', 'Notificaciones permitidas en este celular.']);
-  else if (permiso === 'denied') items.push(['no', 'Notificaciones bloqueadas. Tocá el candado 🔒 junto a la dirección → Permisos → Notificaciones → Permitir.']);
-  else items.push(['no', 'Todavía no activaste los avisos en este celular.']);
-  if (permiso === 'granted') {
-    if (avisos.sub) items.push(['si', 'Avisos con el panel cerrado: activos.']);
-    else if (!clave) items.push(['info', 'Por ahora el aviso llega con el panel abierto o en segundo plano. El aviso con el panel cerrado se activa cuando se termine de instalar en el servidor.']);
-    else items.push(['no', 'Avisos con el panel cerrado: no se pudieron activar. Tocá “Activar avisos”.']);
-  }
-  if (esIOS() && !instalada()) items.push(['info', 'En iPhone, agregá el panel a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ese ícono.']);
-  else if (!instalada()) items.push(['info', 'Consejo: agregá el panel a la pantalla de inicio (menú ⋮ → Agregar a la pantalla principal).']);
-  lista.innerHTML = items.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('');
-  ayuda.textContent = 'Si el celular está en silencio o en “No molestar”, la notificación llega igual pero sin sonido.';
-  const listo = permiso === 'granted' && (avisos.sub || !clave);
-  $$('[data-activar-avisos]').forEach((b) => { b.textContent = listo ? (b.closest('#tarjeta-avisos') ? 'Volver a activar' : 'Activar avisos') : (b.closest('#tarjeta-avisos') ? 'Activar avisos en este celular' : 'Activar avisos'); });
-  $('#aviso-activar').hidden = listo || permiso === 'no';
+    if (!('serviceWorker' in navigator)) return;
+    // Actualiza el service worker (el nuevo también se da de baja solo) y quita la suscripción push de este celular.
+    try { avisos.reg = await navigator.serviceWorker.register('sw.js', { scope: './' }); } catch { /* sin service worker */ }
+    await quitarPush();
+  } catch { /* nada */ }
 }
 
 // ------------------------------------------------------------------ tiempo real
@@ -2355,7 +2247,6 @@ function prepararEventos() {
     if (estado.canal) { await sb.removeChannel(estado.canal); estado.canal = null; }
     clearInterval(estado.sondeo);
     await quitarPush();
-    ponerInsigniaApp(0);
     await sb.auth.signOut();
     estado.pendientesVistos = null;
     mostrarVista('login');
@@ -2424,14 +2315,6 @@ function prepararEventos() {
     const d = e.target.closest('[data-borrar-servicio]'); if (d) borrarServicio(d.dataset.borrarServicio);
   });
   $('#lista-servicios').addEventListener('change', (e) => { const i = e.target.closest('[data-pdf-input]'); if (i && i.files && i.files[0]) { subirPdfServicio(i.dataset.pdfInput, i.files[0]); i.value = ''; } });
-  // Avisos
-  $$('[data-activar-avisos]').forEach((b) => b.addEventListener('click', activarAvisos));
-  $('#btn-probar-aviso').addEventListener('click', async () => {
-    prepararAudio(); sonar();
-    if (window.Notification?.permission !== 'granted') { toast('Primero tocá “Activar avisos”.', true); return; }
-    const ok = await mostrarNotificacion('Prueba de aviso ✓', 'Así te va a llegar cada solicitud nueva.', 'prueba');
-    toast(ok ? 'Listo: revisá la notificación arriba en la pantalla.' : 'No se pudo mostrar la notificación.', !ok);
-  });
   // Cursos
   $('#aviso-cursos').addEventListener('click', (e) => { e.preventDefault(); estado.filtroIns = 'pendiente'; $$('[data-filtro-ins]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.filtroIns === 'pendiente'))); elegirTab('cursos'); });
   $$('[data-filtro-ins]').forEach((b) => b.addEventListener('click', () => {

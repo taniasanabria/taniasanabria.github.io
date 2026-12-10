@@ -90,7 +90,7 @@ function docSync(motivo){if(SY.run){SY.again=true;return SY.run}
    for(let pag=0;pag<50;pag++){const r=await rpcDoc('app_docs_bajar',{p_desde:SM.rev,p_limite:500},tok);const F=r.filas||[];
     for(const f of F){if(aplicarDoc(f))cambios++;if(f.rev>SM.rev)SM.rev=f.rev}if(F.length<500)break}
    SM.last=Date.now();SM.err='';
-   if(vuelta===0){try{const s=WEB.st(),r=await fetch(s.url+'/rest/v1/ajustes_privados?select=datos_pago,mensaje_aprobacion,mensaje_deposito&id=eq.1',{headers:{apikey:s.anon,Authorization:'Bearer '+tok}});
+   if(vuelta===0){try{const s=WEB.st(),r=await fetch(s.url+'/rest/v1/ajustes_privados?select=datos_pago,mensaje_aprobacion,mensaje_deposito,mensaje_rechazo&id=eq.1',{headers:{apikey:s.anon,Authorization:'Bearer '+tok}});
     if(r.ok){const j=await r.json();if(j[0])localStorage.setItem('taniaAgenda.pago',JSON.stringify(j[0]))}}catch(e){}}   // datos de pago (se guardan para usar sin red)
    if(!otraVuelta&&!pendientesDocs())break}
   SY.estado='ok';

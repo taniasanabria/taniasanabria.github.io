@@ -17,7 +17,8 @@ const MAX = 1.5 * 1024 * 1024;
 const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const gs = (n) => 'Gs. ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const base = () => (URL_SITIO || (location.origin + '/')).replace(/\/?$/, '/');
-export const enlaceAdmin = (tipo, id) => `${base()}admin/#comprobante=${tipo}:${id}`;
+// El comprobante se mira en la AGENDA (ya no en el panel): abre la solicitud con el comprobante, aprobar y rechazar.
+export const enlaceAdmin = (tipo, id) => `${base()}agenda/#comprobante=${tipo}:${id}`;
 export const enlaceSubirDespues = (tipo, id) => `${location.origin}${location.pathname}?comprobante=${tipo}:${id}`;
 export const urlWhatsapp = (texto, tel = WA_TANIA) => `https://api.whatsapp.com/send?phone=${tel}&text=${encodeURIComponent(texto)}`;
 

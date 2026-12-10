@@ -66,6 +66,15 @@ window.onWebInbox=()=>{const n=importarBandeja();if(n)toast('🌐 '+n+' novedad'
 window.onWebSync=r=>{if(r&&r.offline)netBar();if(r&&r.error&&r.error!=='no conectado')console.log('sync',r.error);onWebInbox();if(V==='ajustes'&&$('#sheet').classList.contains('hidden'))render()};
 window.abrirWeb=k=>{importarBandeja();const[tp,id]=k.split(':');if(tp==='r'){const t=DB.turnos.find(x=>x.webId===id);if(t){go('clientas');formTurno(JSON.parse(JSON.stringify(t)))}else toast('Actualizando…')}
  else if(tp==='i'){const a=DB.alumnas.find(x=>x.webId===id);if(a){go('alumnas');formAlumna(a)}}};
+/* Enlace del comprobante que llega por WhatsApp: /agenda/#comprobante=r:<id> (turno) o i:<id> (inscripción).
+   Espera a que la solicitud esté sincronizada y abre su ficha (con "Ver comprobante" y aprobar / rechazar). */
+function abrirDesdeEnlace(n){n=n||0;const m=location.hash.match(/^#comprobante=([ri]):([0-9a-f-]{36})$/i);if(!m)return;
+ const tp=m[1].toLowerCase(),id=m[2].toLowerCase();try{importarBandeja()}catch(e){}
+ if((tp==='r'?DB.turnos:DB.alumnas).some(x=>String(x.webId||'').toLowerCase()===id)){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}abrirWeb(tp+':'+(tp==='r'?DB.turnos:DB.alumnas).find(x=>String(x.webId||'').toLowerCase()===id).webId);return}
+ if(n===0)toast('Buscando la solicitud…');
+ if(n<30){try{if(WEB.st().conectado&&enLinea())N.webSync()}catch(e){}setTimeout(()=>abrirDesdeEnlace(n+1),1500)}
+ else toast('No encontré esa solicitud: revisá que la agenda esté conectada con la web (Ajustes)')}
+addEventListener('hashchange',()=>abrirDesdeEnlace(0));setTimeout(()=>abrirDesdeEnlace(0),1200);
 /* ----- Tiempo real (Phoenix, Supabase Realtime) ----- */
 /* ----- Sin conexión: la app funciona con los datos guardados; al volver la red sincroniza sola ----- */
 function enLinea(){try{if(N&&N.webOnline&&!N.webOnline())return false}catch(e){}return navigator.onLine!==false}
@@ -182,7 +191,8 @@ function msgDeposito(tipo,x){const P=pagoCfg(),c=x.comp||{};
  return fill(plantillaDeposito(),{nombre:(x.nombre||'').split(/\s+/)[0],servicio:x.cursoNombre||cu.nombre,fecha:x.horario||'a coordinar',hora:x.horario||'a coordinar',monto:num(x.matricula)?gs(num(x.matricula)):'a coordinar',pago:'la matrícula',sena:num(x.matricula)?gs(num(x.matricula)):'a coordinar',precio:num(x.matricula)?gs(num(x.matricula)):'a coordinar',datos_pago:P.datos_pago||'(te paso los datos de pago por aquí)'})}
 function btnApr(x,tipo){if(!x||x.estado!=='pendiente')return '';
  return `<button class="btn gold" id="apr">✅ ${tipo==='r'?'Aprobar y avisar':'Aprobar inscripción y avisar'} por WhatsApp</button>`
-  +(tieneComp(x)?`<button class="btn ghost" id="dep">💸 No recibí el depósito</button>`:'')}
+  +(tieneComp(x)?`<button class="btn ghost" id="dep">💸 No recibí el depósito</button>`:'')
+  +(tipo==='r'?`<button class="btn danger" id="rech">❌ Rechazar y avisar por WhatsApp</button>`:'')}
 function avisarDeposito(tipo,x){if(!tieneComp(x))return toast('Esta solicitud no tiene comprobante');
  if(!confirm('¿Avisarle a '+(x.nombre||'')+' que todavía no figura el depósito? Se abre WhatsApp con el mensaje. La solicitud sigue pendiente y el horario queda reservado.'))return;
  window.__ultimoMsg=msgDeposito(tipo,x);wa(x.tel,window.__ultimoMsg);
@@ -190,6 +200,13 @@ function avisarDeposito(tipo,x){if(!tieneComp(x))return toast('Esta solicitud no
  if(enLinea()&&x.webId&&N&&N.webDeposito)N.webDeposito(tipo==='r'?'reservas':'inscripciones',x.webId);
  else toast('WhatsApp listo. Para marcarla en el panel hace falta conexión con la web.');
  toast('Aviso listo en WhatsApp · queda como “Depósito no recibido”')}
+const MENSAJE_RECHAZO_DEF='¡Hola {nombre}! Soy Tania Sanabria. Lamentablemente no tengo disponible el turno de *{servicio}* para el *{fecha}* a las *{hora}*. ¿Te puedo ofrecer otro día u horario?';
+function msgRechazo(x){const P=pagoCfg(),s=svc(x.servicio),total=x.pagoOp==='total',m=total?num(x.precio):(num(x.sena)||num(x.precio));
+ const v={nombre:(x.nombre||'').split(/\s+/)[0],servicio:x.servicioNombre||s.nombre,fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,monto:m?gs(m):'a coordinar',pago:total?'el total':'la seña',sena:num(x.sena)?gs(num(x.sena)):'a coordinar',precio:num(x.precio)?gs(num(x.precio)):'a coordinar',datos_pago:P.datos_pago||''};
+ return String((P.mensaje_rechazo&&String(P.mensaje_rechazo).trim())||MENSAJE_RECHAZO_DEF).replace(/\{(\w+)\}/g,(k,n)=>n in v?v[n]:k)}
+function rechazarYAvisar(x){if(!confirm('¿Rechazar la solicitud de '+(x.nombre||'')+'? Se libera el horario y se abre WhatsApp con el aviso.'))return false;
+ const i=DB.turnos.findIndex(y=>y.id===x.id);x.estado='cancelada';if(i>=0)DB.turnos[i]=x;save();
+ window.__ultimoMsg=msgRechazo(x);wa(x.tel,window.__ultimoMsg);toast('Solicitud rechazada ✓ (también en la web)');return true}
 function aprobarYAvisar(tipo,x){const L=tipo==='r'?'turnos':'alumnas';const o=DB[L].find(y=>y.id===x.id)||x;
  if(tipo==='r'){x.estado='confirmada';const i=DB[L].indexOf(o);if(i>=0)DB[L][i]=x;save()}
  window.__ultimoMsg=msgAprobacion(tipo,x);wa(x.tel,window.__ultimoMsg);toast(tipo==='r'?'Turno aprobado ✓':'Mensaje de aprobación listo')}

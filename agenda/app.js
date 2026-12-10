@@ -210,7 +210,6 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
  <label class="f">Servicio</label><div id="svcs">${SERVICIOS.filter(s=>s.cat===selCat).map(s=>`<button class="svc ${s.id===t.servicio?'on':''}" data-svc="${s.id}">${s.nombre}<small>${s.txt} · Seña ${s.sena?gs(s.sena):'a convenir'}</small></button>`).join('')}</div>
  <label class="f">Clienta</label><input id="fn" placeholder="Nombre y apellido" value="${esc(t.nombre)}" list="clis"><datalist id="clis">${[...new Set(DB.turnos.map(x=>x.nombre))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
  <div class="row"><div><label class="f">Teléfono / WhatsApp</label><div style="display:flex;gap:6px"><input id="ft" type="tel" placeholder="0981 123 456" value="${esc(t.tel)}"><button class="pick" data-pick aria-label="Elegir de contactos">👤</button></div></div><div><label class="f">Personas</label><input id="fp" type="number" min="1" value="${t.personas||1}"></div></div>
- <label class="f">Email (opcional)</label><input id="fe" type="email" value="${esc(t.email)}">
  <div class="row"><div><label class="f">Fecha</label><input id="ff" type="date" value="${t.fecha}"></div><div><label class="f">Hora</label><input id="fh" type="time" step="900" value="${t.hora}"></div></div>
  <div class="row"><div><label class="f">Duración (min)</label><input id="fd" type="number" value="${t.dur||svc(t.servicio).dur}"></div><div><label class="f">Estado</label><select id="fs">${Object.entries(ESTT).map(([k,v])=>`<option value="${k}" ${t.estado===k?'selected':''}>${v[0]}</option>`).join('')}</select></div></div>
  <div id="warn"></div>${typeof bloqueComp==='function'?bloqueComp(t,'reservas'):''}
@@ -223,7 +222,7 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
  <label class="f">Notas</label><textarea id="fno" rows="3" placeholder="Detalles, tocado, dirección del evento…">${esc(t.notas)}</textarea>
  <button class="btn gold" id="ok">${nuevo?'Agendar turno':'Guardar cambios'}</button>
  ${nuevo?'':btnApr(t,'r')+'<button class="btn wab" id="wab">✆ Enviar recordatorio por WhatsApp</button><button class="btn danger" id="del">Eliminar turno</button>'}`;
- const read=b=>{t.nombre=b.querySelector('#fn').value.trim();t.tel=b.querySelector('#ft').value.trim();t.email=b.querySelector('#fe').value.trim();t.personas=num(b.querySelector('#fp').value)||1;t.fecha=b.querySelector('#ff').value;t.hora=b.querySelector('#fh').value;t.dur=num(b.querySelector('#fd').value)||60;t.estado=b.querySelector('#fs').value;t.precio=num(b.querySelector('#fpr').value);t.sena=num(b.querySelector('#fse').value);t.notas=b.querySelector('#fno').value};
+ const read=b=>{t.nombre=b.querySelector('#fn').value.trim();t.tel=b.querySelector('#ft').value.trim();t.personas=num(b.querySelector('#fp').value)||1;t.fecha=b.querySelector('#ff').value;t.hora=b.querySelector('#fh').value;t.dur=num(b.querySelector('#fd').value)||60;t.estado=b.querySelector('#fs').value;t.precio=num(b.querySelector('#fpr').value);t.sena=num(b.querySelector('#fse').value);t.notas=b.querySelector('#fno').value};
  const upd=b=>{read(b);const s=svc(t.servicio);let w='';if(t.servicio&&t.fecha&&t.hora){const cf=choques(t);if(cf.length)w+=`<div class="alert bad">⚠️ Ese horario ya está ocupado: ${cf.map(o=>esc(o.nombre)+' ('+(o.clase?o.hora+(o.hasta?'–'+o.hasta:''):o.hora+', '+svc(o.servicio).nombre)+')').join('; ')}</div>`;const fh=fueraHorario(t.fecha,t.hora,t.dur);if(fh)w+=`<div class="alert warn">${fh}</div>`;if(t.fecha<today()&&t.estado==='pendiente')w+=`<div class="alert warn">La fecha ya pasó.</div>`;if(!w)w='<div class="alert ok">✓ Horario disponible</div>'}
   if(t.fecha&&typeof ocupDia==='function')w+=ocupDia(t);
   b.querySelector('#warn').innerHTML=w;
@@ -239,10 +238,11 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
    const cf=choques(t);if(cf.length&&t.estado!=='cancelada'&&!confirm('Ese horario ya está ocupado: '+cf[0].nombre+' a las '+cf[0].hora+'. ¿Guardar igual?'))return;
    const i=DB.turnos.findIndex(o=>o.id===t.id);if(i<0)DB.turnos.push(t);else DB.turnos[i]=t;save();close();toast(nuevo?'Turno agendado ✓ Recordatorio programado':'Guardado ✓')}
   else if(x.id==='apr'){read(b);aprobarYAvisar('r',t);close()}
+  else if(x.id==='rech'){read(b);if(rechazarYAvisar(t))close()}
   else if(x.id==='dep'){read(b);avisarDeposito('r',t)}
   else if(x.id==='wab'){read(b);wa(t.tel,msgTurno(t))}
   else if(x.id==='del'){if(borrarItem('r',t)){close();toast(t.webId?'Eliminado · cancelado también en la web':'Eliminado')}}};
-  b.oninput=e=>{if(['ff','fh','fd','fpr','fse','fs'].includes(e.target.id))upd(b);if(e.target.id==='fn'){const p=DB.turnos.find(o=>o.nombre===e.target.value&&o.id!==t.id);if(p&&!b.querySelector('#ft').value){b.querySelector('#ft').value=p.tel;b.querySelector('#fe').value=p.email||''}}};
+  b.oninput=e=>{if(['ff','fh','fd','fpr','fse','fs'].includes(e.target.id))upd(b);if(e.target.id==='fn'){const p=DB.turnos.find(o=>o.nombre===e.target.value&&o.id!==t.id);if(p&&!b.querySelector('#ft').value){b.querySelector('#ft').value=p.tel}}};
   b.innerHTML=H();upd(b)};
  sheet(nuevo?'Nuevo turno':'Turno de '+t.nombre,'',bind)}
 
