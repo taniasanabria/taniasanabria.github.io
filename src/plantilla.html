@@ -257,11 +257,11 @@
         </div>
       </div>
       <div class="agenda-dias" id="r-dias-tira" hidden>
-        <p class="agenda-titulo">Próximos días</p>
-        <div class="agenda-dias-lista" id="r-dias-tira-lista" role="list"></div>
+        <p class="agenda-titulo">1. Elegí el día</p>
+        <div class="agenda-mes" id="r-dias-tira-lista"></div>
       </div>
       <div class="agenda-horas" id="r-horas-chips" hidden>
-        <p class="agenda-titulo" id="r-horas-titulo">Horarios</p>
+        <p class="agenda-titulo" id="r-horas-titulo">2. Elegí el horario</p>
         <div id="r-horas-lista"></div>
       </div>
       <p class="campo-ayuda" id="r-fecha-info" aria-live="polite"></p>
@@ -269,7 +269,7 @@
         <p class="campo-ayuda">Próximos días con horarios libres:</p>
         <div class="dias-libres-lista" id="r-dias-lista"></div>
       </div>
-      <p class="aviso-extra" id="r-extra" role="status" hidden>{{ICONO_INFO}} <span><strong>Costo adicional:</strong> <span data-texto="politicaHorario">{{POLITICA_HORARIO}}</span></span></p>
+      <p class="aviso-extra" id="r-extra" role="status" hidden>{{ICONO_INFO}} <span><strong>Costo adicional de <span id="r-extra-monto">Gs. 50.000</span>:</strong> domingos, feriados y horarios fuera del horario habitual (lunes a viernes de 09:00 a 20:00, sábados de 09:00 a 16:00). Se suma una sola vez al total.</span></p>
       <div class="campo" id="r-personas-campo" hidden>
         <label for="r-personas">Cantidad aproximada de personas / invitados</label>
         <input id="r-personas" name="personas" type="number" min="1" inputmode="numeric" placeholder="Ej: 4">
@@ -278,6 +278,11 @@
         <input type="checkbox" id="r-tocado" name="tocado">
         <span>Añadir <strong>Tocado Exclusivo</strong> (Gs. 300.000 a 500.000)</span>
       </label>
+      <label class="check" id="r-ondas-campo" hidden>
+        <input type="checkbox" id="r-ondas" name="ondas">
+        <span>Añadir <strong>Peinado en ondas (rulos)</strong> · + <span id="r-ondas-monto">Gs. 130.000</span></span>
+      </label>
+      <div class="resumen-total" id="r-resumen-total" aria-live="polite" hidden></div>
       <div class="campo">
         <label for="r-notas">Comentarios <span class="opcional">(opcional)</span></label>
         <textarea id="r-notas" name="notas" rows="2" placeholder="Ej: tipo de evento, lugar, si es a domicilio…"></textarea>

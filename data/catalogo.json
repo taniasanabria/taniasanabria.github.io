@@ -60,7 +60,111 @@
       "saldoA": "directamente a Tania",
       "enLinea": false,
       "proveedor": null
-    }
+    },
+    "recargoFueraHorarioGs": 50000,
+    "adicionalOndasGs": 130000,
+    "horaExtendida": {
+      "desde": "06:00",
+      "hasta": "22:00"
+    },
+    "feriados": [
+      {
+        "fecha": "2026-01-01",
+        "nombre": "Año Nuevo"
+      },
+      {
+        "fecha": "2026-03-01",
+        "nombre": "Día de los Héroes"
+      },
+      {
+        "fecha": "2026-04-02",
+        "nombre": "Jueves Santo"
+      },
+      {
+        "fecha": "2026-04-03",
+        "nombre": "Viernes Santo"
+      },
+      {
+        "fecha": "2026-05-01",
+        "nombre": "Día del Trabajador"
+      },
+      {
+        "fecha": "2026-05-14",
+        "nombre": "Independencia Nacional"
+      },
+      {
+        "fecha": "2026-05-15",
+        "nombre": "Independencia Nacional"
+      },
+      {
+        "fecha": "2026-06-12",
+        "nombre": "Paz del Chaco"
+      },
+      {
+        "fecha": "2026-08-15",
+        "nombre": "Fundación de Asunción"
+      },
+      {
+        "fecha": "2026-09-29",
+        "nombre": "Victoria de Boquerón"
+      },
+      {
+        "fecha": "2026-12-08",
+        "nombre": "Virgen de Caacupé"
+      },
+      {
+        "fecha": "2026-12-25",
+        "nombre": "Navidad"
+      },
+      {
+        "fecha": "2027-01-01",
+        "nombre": "Año Nuevo"
+      },
+      {
+        "fecha": "2027-03-01",
+        "nombre": "Día de los Héroes"
+      },
+      {
+        "fecha": "2027-03-25",
+        "nombre": "Jueves Santo"
+      },
+      {
+        "fecha": "2027-03-26",
+        "nombre": "Viernes Santo"
+      },
+      {
+        "fecha": "2027-05-01",
+        "nombre": "Día del Trabajador"
+      },
+      {
+        "fecha": "2027-05-14",
+        "nombre": "Independencia Nacional"
+      },
+      {
+        "fecha": "2027-05-15",
+        "nombre": "Independencia Nacional"
+      },
+      {
+        "fecha": "2027-06-12",
+        "nombre": "Paz del Chaco"
+      },
+      {
+        "fecha": "2027-08-15",
+        "nombre": "Fundación de Asunción"
+      },
+      {
+        "fecha": "2027-09-29",
+        "nombre": "Victoria de Boquerón"
+      },
+      {
+        "fecha": "2027-12-08",
+        "nombre": "Virgen de Caacupé"
+      },
+      {
+        "fecha": "2027-12-25",
+        "nombre": "Navidad"
+      }
+    ]
   },
   "bio": {
     "titulo": "Sobre Tania",
@@ -105,7 +209,7 @@
       "id": "maquillaje-social",
       "categoria": "maquillaje",
       "nombre": "Maquillaje Social",
-      "resumen": "Ideal para eventos de día, graduaciones, cenas y reuniones sociales.",
+      "resumen": "Maquillaje con productos de gama media: incluye pestañas postizas, limpieza facial, preparación de piel, sombreado suave a leve intensidad y perfilado de cejas.",
       "precio": "A partir de Gs. 200.000",
       "duracion": "1 hora",
       "sena": "Gs. 100.000",
@@ -131,7 +235,7 @@
         {
           "icono": "star",
           "etiqueta": "Incluye",
-          "texto": "Preparación facial, diseño de mirada, fijación duradera y pestañas en tira."
+          "texto": "Productos de gama media · Pestañas postizas · Limpieza facial · Preparación de piel · Sombreado suave a leve intensidad · Perfilado de cejas."
         }
       ],
       "normas": [
@@ -158,8 +262,8 @@
     {
       "id": "maquillaje-social-blindado",
       "categoria": "maquillaje",
-      "nombre": "Maquillaje Social Blindado",
-      "resumen": "Maquillaje social de larga duración, resistente al sudor y a las lágrimas. Ideal para eventos largos.",
+      "nombre": "Maquillaje Profesional Alta Gama Alta Resistencia",
+      "resumen": "Piel blindada a prueba de roces y sudor, con productos renombrados (MAC, Chanel, Kiko, YSL, Dior, Estée Lauder, Charlotte Tilbury, Hoshi Makeup, Kryolan y otros) y fijador a prueba de agua.",
       "precio": "Gs. 350.000",
       "duracion": "1 hora",
       "sena": "Gs. 100.000",
@@ -173,6 +277,11 @@
           "texto": "1 hora."
         },
         {
+          "icono": "wand-magic-sparkles",
+          "etiqueta": "Incluye",
+          "texto": "Productos renombrados (MAC, Chanel, Kiko, YSL, Dior, Estée Lauder, Charlotte Tilbury, Hoshi Makeup, Kryolan y otros) · Limpieza facial · Perfilado de cejas · Sombreado a elección · Preparación blindada a prueba de roces y sudor · Fijador de maquillaje a prueba de agua."
+        },
+        {
           "icono": "droplet",
           "etiqueta": "Requisito",
           "texto": "Acudir con el rostro limpio, sin cremas ni maquillaje previo."
@@ -181,11 +290,6 @@
           "icono": "house-chimney",
           "etiqueta": "Logística",
           "texto": "En Studio. A domicilio a partir de 4 personas (con viático adicional)."
-        },
-        {
-          "icono": "star",
-          "etiqueta": "Incluye",
-          "texto": "Preparación facial, diseño de mirada, fijación duradera y pestañas en tira."
         }
       ],
       "normas": [
@@ -213,7 +317,7 @@
       "id": "maquillaje-alta-gama",
       "categoria": "maquillaje",
       "nombre": "Maquillaje Social Alta Gama",
-      "resumen": "Preparación de piel premium, visagismo y técnica de Piel Blindada.",
+      "resumen": "Maquillaje semi blindado con productos de gama media a alta calidad, sombreado a elección y fijador de alta resistencia.",
       "precio": "A partir de Gs. 250.000",
       "duracion": "1.5 horas aprox.",
       "sena": "Gs. 100.000",
@@ -228,8 +332,8 @@
         },
         {
           "icono": "wand-magic-sparkles",
-          "etiqueta": "Técnica Exclusiva",
-          "texto": "Skincare premium, visagismo avanzado, sellado impermeable \"Piel Blindada\" y pestañas en tira incluidas."
+          "etiqueta": "Incluye",
+          "texto": "Productos de gama media a alta calidad · Acabado semi blindado · Pestañas postizas · Limpieza facial · Preparación de piel · Perfilado de cejas · Sombreados a elección · Fijador de maquillaje de alta resistencia."
         },
         {
           "icono": "droplet",

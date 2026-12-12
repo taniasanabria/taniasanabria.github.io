@@ -87,7 +87,9 @@ const DECORATIVAS = new Set(['estacion', 'premium', 'experiencia', 'diseno', 'ex
 // Palabras extra por servicio (además del nombre). Si Tania agrega servicios nuevos, se encuentran por su nombre.
 const SINONIMOS = {
   'maquillaje-social': ['social', 'graduacion', 'egreso', 'cena', 'casual', 'invitada'],
-  'maquillaje-alta-gama': ['alta gama', 'gama', 'lujo'],
+  'maquillaje-alta-gama': ['alta gama', 'gama', 'lujo', 'semi blindado', 'semiblindado'],
+  'maquillaje-alta-gama-blindado': ['alta gama blindado', 'gama alta blindado'],
+  'maquillaje-social-blindado': ['blindado', 'piel blindada', 'alta resistencia', 'resistencia', 'a prueba de agua', 'mac', 'chanel', 'dior'],
   'maquillaje-aerografo': ['aerografo', 'airbrush', 'hd'],
   'maquillaje-novias': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'golden', 'dorado'],
   'maquillaje-novia-plata': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'plata'],
@@ -146,7 +148,7 @@ function buscarServicios(consulta, catalogo, { soloCursos = false } = {}) {
     if (f.s.categoria === 'academia' && !soloCursos) puntos *= 0.7;
     if (soloCursos && f.s.categoria !== 'academia') puntos *= 0.6;
     // Servicios "Blindado": si la consulta dice "blindado", se prefieren; si no lo dice, no le ganan a su servicio base.
-    const esBlindado = /(^| )blindad[oa]s?( |$)/.test(normalizar(f.s.nombre));
+    const esBlindado = /(^| )blindad[oa]s?( |$)/.test(normalizar(f.s.nombre)) || /-blindad[oa]$/.test(f.s.id || '');
     const pideBlindado = consulta.palabras.some((p) => /^blindad[oa]s?$/.test(p));
     if (pideBlindado) puntos *= esBlindado ? 1.6 : 0.6;
     else if (esBlindado) puntos *= 0.6;

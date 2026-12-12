@@ -699,3 +699,30 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 .pago-panel[hidden] { display: none; }
 .pago-panel > .ins-pago-sub:first-child { margin-top: .2rem !important; }
 @media (prefers-reduced-motion: no-preference) { .pago-opcion { transition: background .15s, color .15s; } }
+
+/* Calendario del mes (reserva en 2 pasos: día → horario) */
+.agenda-dias .mes-cabecera { display: flex; align-items: center; justify-content: space-between; margin: .1rem 0 .4rem; }
+.mes-titulo { font-family: var(--titulos); font-size: 1.1rem; font-weight: 700; margin: 0; }
+.mes-nav { width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1.5px solid var(--linea); background: var(--marfil); color: var(--tinta); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.mes-nav[disabled] { opacity: .35; cursor: default; }
+.mes-semana, .mes-grilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; }
+.mes-semana span { text-align: center; font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-suave); padding-bottom: .15rem; }
+.mes-celda { flex: none; min-height: 3.1rem; padding: .3rem .1rem; border-radius: 11px; justify-content: center; position: relative; }
+.mes-celda .dia-celda-num { font-size: 1.05rem; }
+.mes-celda .dia-celda-nota { margin-top: .15rem; font-size: .52rem; padding: .05rem .3rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mes-celda.estado-fuera { opacity: .35; cursor: default; background: transparent; border-color: transparent; }
+.mes-celda.feriado::after { content: ''; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--oro); }
+.mes-celda.domingo .dia-celda-num, .mes-celda.feriado .dia-celda-num, .mes-celda.estado-extra .dia-celda-num { color: var(--oro); }
+.mes-celda.estado-extra:not([disabled]) { background: #fbf6ec; border-color: #e6d3a6; }
+.mes-celda.elegido .dia-celda-num { color: #f6e7bd; }
+.mes-leyenda { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin: .55rem 0 0; font-size: .7rem; color: var(--texto-suave); }
+.mes-leyenda i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+.ley-libre { background: #e8f3ea; } .ley-extra { background: #f3ede3; border: 1px solid var(--oro); } .ley-completo { background: repeating-linear-gradient(135deg, #f7f3ed 0 3px, #e3dccf 3px 6px); }
+.con-chips .campo-fila:has(#r-hora) { display: none; }
+.resumen-total { margin: 0 0 1rem; padding: .75rem .9rem; border-radius: 12px; border: 1px solid var(--linea); background: var(--marfil); font-size: .88rem; }
+.resumen-total[hidden] { display: none; }
+.resumen-total p { display: flex; justify-content: space-between; gap: .6rem; margin: .15rem 0; }
+.resumen-total .rt-total { border-top: 1px dashed var(--linea); margin-top: .4rem; padding-top: .4rem; font-weight: 700; }
+@media (max-width: 380px) { .mes-celda { min-height: 2.7rem; } .mes-celda .dia-celda-nota { display: none; } }
+.ley-feriado { background: var(--oro); border-radius: 50% !important; width: .5rem !important; height: .5rem !important; }
+.ley-extra { background: #fbf6ec !important; border: 1px solid #e6d3a6 !important; }

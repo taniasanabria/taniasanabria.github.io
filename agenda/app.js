@@ -75,7 +75,7 @@ const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStar
 /** Todo lo que ocupa ese horario: turnos + clases. */
 const choques=t=>conflictos(t).concat(clasesChoque(t));
 function fueraHorario(f,h,dur){const d=pd(f).getDay(),r=NEGOCIO.horario[d];if(!r)return 'Domingo: solo con turno previo y costo adicional.';if(mins(h)<mins(r[0])||mins(h)+dur>mins(r[1]))return 'Fuera del horario habitual ('+r[0]+'–'+r[1]+'): aplica costo adicional.';return ''}
-function msgTurno(t){const s=svc(t.servicio),sal=saldoT(t);return `¡Hola ${nom1(t.nombre)}! 💄 Soy Tania Sanabria. Te recuerdo tu turno de *${s.nombre}* el *${fLarga(t.fecha)}* a las *${t.hora} hs*.\n📍 ${NEGOCIO.direccion}.`+(sal?`\nSaldo pendiente: *${gs(sal)}* (transferencia o QR).`:'')+`\nRecordá venir con el rostro limpio. 10 min de tolerancia. ¡Te espero! ✨`}
+function msgTurno(t){const s=svc(t.servicio);return `¡Hola ${nom1(t.nombre)}! 💄 Soy Tania Sanabria. Te recuerdo tu turno de *${s.nombre}*${t.ondas?' + peinado en ondas':''} el *${fLarga(t.fecha)}* a las *${t.hora} hs*.\n📍 ${NEGOCIO.direccion}.`+(NEGOCIO.mapa?`\n🗺️ Ubicación: ${NEGOCIO.mapa}`:'')+`\nRecordá venir con el rostro limpio. 10 min de tolerancia. ¡Te espero! ✨`}
 
 /* ---------- Alumnas ---------- */
 function genCuotas(a){const c=cur(a.curso);const out=[];const n=c.tipo==='mensual'?num(a.meses||c.meses):1;const d0=pd(a.inicio);const dia=c.tipo==='mensual'?(num(a.diaVenc)||d0.getDate()):d0.getDate();
@@ -227,7 +227,8 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
   if(t.fecha&&typeof ocupDia==='function')w+=ocupDia(t);
   b.querySelector('#warn').innerHTML=w;
   b.querySelector('#pays').innerHTML=(t.pagos||[]).map((p,i)=>`<div class="pay"><span>${esc(p.tipo)} · ${esc(p.metodo)} · ${fCorta(p.fecha)}</span><span class="money">${gs(p.monto)} <button data-dp="${i}">✕</button></span></div>`).join('')||'<div style="font-size:13px;color:var(--suave)">Aún no se registraron pagos.</div>';
-  const pg=pagadoT(t),sal=saldoT(t),[ep,ec]=estadoPago(t);b.querySelector('#sum').innerHTML=`<div><span>Total ${s.porHora&&t.personas?'':''}</span><span>${gs(t.precio)}</span></div><div><span>Seña requerida</span><span>${gs(t.sena)}</span></div><div><span>Pagado</span><span style="color:var(--ok)">${gs(pg)}</span></div><div class="tot"><span>Saldo <span class="chip ${ec}">${ep}</span></span><span>${gs(sal)}</span></div>`};
+  const pg=pagadoT(t),sal=saldoT(t),[ep,ec]=estadoPago(t);if(typeof horariosLibresDe==='function'&&typeof sinHora==='function'&&sinHora(t)&&t.fecha)horariosLibresDe(t);
+  b.querySelector('#sum').innerHTML=(t.ondas?`<div><span>💇‍♀️ Peinado en ondas (rulos)</span><span>+ ${gs(t.ondas)}</span></div>`:'')+(t.recargo?`<div><span>⏰ Domingo/feriado/fuera de horario</span><span>+ ${gs(t.recargo)}</span></div>`:'')+`<div><span>Total${t.ondas||t.recargo?' (incluye adicionales)':''}</span><span>${gs(t.precio)}</span></div><div><span>Seña requerida</span><span>${gs(t.sena)}</span></div><div><span>Pagado</span><span style="color:var(--ok)">${gs(pg)}</span></div><div class="tot"><span>Saldo <span class="chip ${ec}">${ep}</span></span><span>${gs(sal)}</span></div>`};
  const bind=b=>{b.onclick=e=>{const x=e.target.closest('button');if(!x)return;if(x.hasAttribute('data-pick')){N?N.pickContact():toast('Disponible en Android');return}
   if(x.dataset.cat){read(b);selCat=x.dataset.cat;b.innerHTML=H();upd(b)}
   else if(x.dataset.svc){read(b);t.servicio=x.dataset.svc;const s=svc(t.servicio);t.precio=s.porHora?s.precio*Math.max(1,Math.round(t.dur/60)):s.precio;t.sena=s.sena;t.dur=s.dur;b.innerHTML=H();upd(b)}

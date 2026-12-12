@@ -102,7 +102,7 @@ export function pintarHoras(sel, cont) {
     const extra = o.dataset.extra === '1';
     const coord = o.value === 'a coordinar';
     const hora = coord ? 'A coordinar' : (o.dataset.hora || o.textContent.replace(/\s*hs.*$/, '').replace(/\s*·.*$/, '').trim());
-    const nota = ocupado ? 'Ocupado' : extra ? 'Recargo' : coord ? 'por chat' : 'Libre';
+    const nota = ocupado ? 'Ocupado' : extra ? (o.dataset.recargo || 'Recargo') : coord ? 'por chat' : 'Libre';
     return `<button type="button" class="hora-boton${ocupado ? ' ocupado' : ''}${extra ? ' extra' : ''}${coord ? ' coordinar' : ''}${o.value && o.value === sel.value ? ' elegido' : ''}"${ocupado ? ' disabled' : ` data-valor="${esc(o.value)}"`} aria-pressed="${!!o.value && o.value === sel.value}"><span>${esc(hora)}</span><small>${nota}</small></button>`;
   };
   const libres = grupos.flatMap((g) => g.ops).filter((o) => !o.disabled).length;
@@ -111,4 +111,43 @@ export function pintarHoras(sel, cont) {
   const vacio = !grupos.length && sueltas.every((o) => o.value === 'a coordinar');
   cont.innerHTML = vacio ? `<p class="horas-vacio">${icono('calendar-check')} Elegí un día para ver los horarios.</p>${html}` : html;
   return { libres };
+}
+
+// ------------------------------------------------------------------ Calendario del mes (reserva)
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+/**
+ * Calendario de un mes. `info(fecha)` → { estado:'libre'|'pocos'|'extra'|'completo'|'cerrado'|'fuera', nota, feriado }.
+ * Semana de lunes a domingo. Los días pasados o fuera del rango quedan deshabilitados.
+ */
+export function pintarMes(cont, { mes, info, seleccion, min, max }) {
+  const [a, m] = mes.split('-').map(Number);
+  const primero = new Date(Date.UTC(a, m - 1, 1));
+  const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const hueco = (primero.getUTCDay() + 6) % 7;
+  const z = (n) => String(n).padStart(2, '0');
+  const mesAnt = m === 1 ? `${a - 1}-12` : `${a}-${z(m - 1)}`;
+  const mesSig = m === 12 ? `${a + 1}-01` : `${a}-${z(m + 1)}`;
+  const puedeAnt = min.slice(0, 7) < mes;
+  const puedeSig = max.slice(0, 7) > mes;
+  let celdas = '';
+  for (let k = 0; k < hueco; k++) celdas += '<span class="mes-vacio" aria-hidden="true"></span>';
+  for (let d = 1; d <= diasMes; d++) {
+    const fecha = `${a}-${z(m)}-${z(d)}`;
+    const fuera = fecha < min || fecha > max;
+    const x = fuera ? { estado: 'fuera', nota: '' } : info(fecha);
+    const off = fuera || x.estado === 'completo' || x.estado === 'cerrado';
+    const dow = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+    const etiqueta = `${d} de ${MESES[m - 1].toLowerCase()}${x.feriado ? ` (feriado: ${x.feriado})` : ''}${x.nota ? ` · ${x.nota}` : ''}`;
+    celdas += `<button type="button" class="dia-celda mes-celda estado-${x.estado}${dow === 0 ? ' domingo' : ''}${x.feriado ? ' feriado' : ''}${fecha === seleccion ? ' elegido' : ''}" data-fecha="${fecha}"${off ? ' disabled aria-disabled="true"' : ''} aria-pressed="${fecha === seleccion}" aria-label="${esc(etiqueta)}"${x.feriado ? ` title="${esc(x.feriado)}"` : ''}>
+      <span class="dia-celda-num">${d}</span>${x.nota && !fuera ? `<span class="dia-celda-nota">${esc(x.nota)}</span>` : ''}
+    </button>`;
+  }
+  cont.innerHTML = `<div class="mes-cabecera">
+      <button type="button" class="mes-nav" data-mes="${mesAnt}"${puedeAnt ? '' : ' disabled'} aria-label="Mes anterior">‹</button>
+      <p class="mes-titulo">${MESES[m - 1]} ${a}</p>
+      <button type="button" class="mes-nav" data-mes="${mesSig}"${puedeSig ? '' : ' disabled'} aria-label="Mes siguiente">›</button>
+    </div>
+    <div class="mes-semana" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div>
+    <div class="mes-grilla" role="group" aria-label="${MESES[m - 1]} ${a}">${celdas}</div>
+    <p class="mes-leyenda"><span><i class="ley-libre"></i>Disponible</span><span><i class="ley-extra"></i>Domingo, feriado o solo fuera de horario (+ recargo)</span><span><i class="ley-feriado"></i>Feriado</span><span><i class="ley-completo"></i>Completo</span></p>`;
 }

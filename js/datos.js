@@ -78,6 +78,7 @@ async function pedir(ruta, { metodo = 'GET', cuerpo } = {}) {
 }
 
 export const rpc = (nombre, args) => pedir(`rpc/${nombre}`, { metodo: 'POST', cuerpo: args });
+export const leerTabla = (tabla, consulta) => pedir(`${tabla}?${consulta}`);
 
 const formatoGs = (n) => 'Gs. ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const urlFotoStorage = (ruta) => `${SUPABASE.url}/storage/v1/object/public/fotos/${ruta}`;

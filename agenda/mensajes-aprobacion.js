@@ -12,7 +12,24 @@
     if (o.comprobante_ruta || o.comprobante_estado === 'enviado') return 'recibido';
     return 'sin';
   }
-  function mensajeAprobacion(o) {
+  // Extras para turnos: horarios libres del día (si la hora quedó "a coordinar") y enlace de la ubicación.
+  function extrasTurno(o) {
+    if (o.tipo === 'i') return '';
+    let t = '';
+    const L = Array.isArray(o.horariosLibres) ? o.horariosLibres : null;
+    if (L && /coordinar/i.test(String(o.hora || ''))) {
+      if (L.length) {
+        const conExtra = L.some((h) => h.extra);
+        t += `\n\n🕒 *Horarios disponibles ese día:*\n${L.map((h) => `• ${h.hora} hs${h.extra ? ' (+ ' + (o.recargo || 'recargo') + ')' : ''}`).join('\n')}`
+          + `${conExtra ? `\n_Los horarios marcados tienen un costo adicional de ${o.recargo || 'recargo'} (domingo, feriado o fuera del horario habitual)._` : ''}`
+          + '\n\nRespondeme con el horario que prefieras y te lo confirmo.';
+      } else t += '\n\nEse día ya no me quedan horarios libres. ¿Te queda bien otro día? Decime cuál y te paso los horarios disponibles.';
+    }
+    if (o.mapa) t += `\n\n📍 *Ubicación del estudio:* ${o.direccion ? o.direccion + '\n' : ''}${o.mapa}`;
+    return t;
+  }
+  function mensajeAprobacion(o) { return mensajeBase(o) + extrasTurno(o); }
+  function mensajeBase(o) {
     const n = String(o.nombre || '').trim().split(/\s+/)[0] || '';
     const monto = o.monto || 'a coordinar';
     const pago = o.pago || (o.tipo === 'i' ? 'la matrícula' : 'la seña');
@@ -22,7 +39,7 @@
     }
     const cab = o.tipo === 'i'
       ? `¡Hola ${n}! ✨ Soy Tania Sanabria, de la Academia. Tu inscripción al curso *${o.curso || ''}*${o.horario ? ` (${o.horario})` : ''} está aprobada ✅.`
-      : `¡Hola ${n}! 💄 Soy Tania Sanabria. Tu turno de *${o.servicio || ''}* para el *${o.fecha || 'a coordinar'}* a las *${o.hora || 'a coordinar'}* está aprobado ✅.`;
+      : `¡Hola ${n}! 💄 Soy Tania Sanabria. Tu turno de *${o.servicio || ''}* para el *${o.fecha || 'a coordinar'}*${/coordinar/i.test(String(o.hora || 'a coordinar')) ? ' (horario a coordinar)' : ` a las *${o.hora}*`} está aprobado ✅.`;
     if (ep === 'recibido') return `${cab}\n\nYa recibimos tu comprobante de ${pago} de *${monto}*, ¡gracias! 🧾`;
     if (ep === 'verificado') return `${cab}\n\nTu pago de ${pago} de *${monto}* ya está confirmado ✅. ¡Gracias!`;
     const datos = o.datos_pago || '(te paso los datos de pago por aquí)';

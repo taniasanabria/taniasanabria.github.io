@@ -153,7 +153,7 @@ function tieneComprobante(x) { return !!(x && (x.comprobante_ruta || x.comproban
 
 function mensajeAprobacionReserva(r) {
   const v = {}; rellenar('{fecha}|{hora}|{monto}|{pago}', r).split('|').forEach((x, k) => { v[['fecha', 'hora', 'monto', 'pago'][k]] = x; });
-  return window.mensajeAprobacion({ tipo: 'r', nombre: r.cliente_nombre, servicio: r.servicio_nombre, fecha: v.fecha, hora: v.hora, monto: v.monto, pago: v.pago,
+  return window.mensajeAprobacion({ mapa: 'https://maps.app.goo.gl/jaAUj8b6NrXWj91Z7', direccion: 'Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora', tipo: 'r', nombre: r.cliente_nombre, servicio: r.servicio_nombre, fecha: v.fecha, hora: v.hora, monto: v.monto, pago: v.pago,
     comprobante_estado: r.comprobante_estado, comprobante_ruta: r.comprobante_ruta, plantilla: estado.privados.mensaje_aprobacion, datos_pago: estado.privados.datos_pago });
 }
 function mensajeAprobacionInscripcion(i) {

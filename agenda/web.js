@@ -36,7 +36,8 @@ const s=SERVICIOS.find(x=>x.id===r.servicio_id)||(window.svcFijo&&svcFijo(r.serv
  if(nuevo){t={id:r.app_id||('w-'+r.id),webId:r.id,nombre:r.cliente_nombre,tel:r.cliente_telefono,email:r.cliente_email||'',servicio:s?s.id:(r.servicio_id||''),servicioNombre:r.servicio_nombre,
    personas:r.personas||1,pagoOp:r.pago||'sena',pagos:[],precio:r.total_gs!=null?num(r.total_gs):precio1(r.precio_ref)||(s?s.precio:0),sena:precio1(r.sena_ref)||(s?s.sena:0),
    dur:r.inicio&&r.fin?Math.round((new Date(r.fin)-new Date(r.inicio))/6e4):(s?s.dur:60),
-   notas:r.origen==='app'?(r.notas||''):['Reserva desde la web'+(r.costo_extra?' · domingo/fuera de horario (costo adicional)':''),r.notas].filter(Boolean).join('\n')};DB.turnos.push(t)}
+   notas:r.origen==='app'?(r.notas||''):['Reserva desde la web'+(r.costo_extra?' · domingo/feriado/fuera de horario (+'+gs(num(r.recargo_gs)||50000)+')':'')+(num(r.adicional_ondas_gs)?' · peinado en ondas (+'+gs(num(r.adicional_ondas_gs))+')':''),r.notas].filter(Boolean).join('\n')};DB.turnos.push(t)}
+ if(r.origen!=='app'){t.ondas=num(r.adicional_ondas_gs)||0;t.recargo=num(r.recargo_gs)||0}
  // Solo se pisan campos cuando CAMBIARON en la web (así se respetan los cambios hechos en la app). Pagos y notas nunca.
  if(nuevo||prev.estado!==r.estado){const e=r.app_estado&&EST_A2W_R[r.app_estado]===r.estado?r.app_estado:ESTW[r.estado]||'pendiente';if(!(t.estado==='realizada'&&e!=='cancelada'))t.estado=e}
  if(nuevo||prev.inicio!==r.inicio||prev.fp!==r.fecha_preferida||prev.hp!==r.hora_preferida){t.fecha=w.fecha;t.hora=w.hora;if(w.coord){t.aCoordinar=true;t.horaPh=w.hora}else delete t.aCoordinar;
@@ -174,9 +175,15 @@ window.onWebDeposito=r=>{if(r&&r.error)toast(r.error);else{toast('Marcado como �
    (a) comprobante recibido → agradece, sin datos bancarios · (b) pago verificado → lo confirma · (c) sin comprobante → datos de transferencia.
    El estado del comprobante viene de la sincronización (t.comp); sin internet se usa el último sincronizado. */
 function pagoCfg(){try{return JSON.parse(localStorage.getItem('taniaAgenda.pago')||'{}')}catch(e){return{}}}
+/* Horarios libres de un día según la agenda (misma función que usa el formulario de la web: turnos + clases). */
+const LIBRES={};const RECARGO_GS=50000;
+async function horariosLibresDe(x){const k=(x.servicio||'')+'|'+(x.fecha||'');if(LIBRES[k]&&Date.now()-LIBRES[k].t<120000)return LIBRES[k].v;
+ try{const s=WEB.st();if(!s||!s.url)return null;const r=await fetch(s.url+'/rest/v1/rpc/horarios_del_dia',{method:'POST',headers:{apikey:s.anon,Authorization:'Bearer '+s.anon,'Content-Type':'application/json'},body:JSON.stringify({p_fecha:x.fecha,p_servicio:x.servicio})});
+  if(!r.ok)return null;const v=(await r.json()).filter(h=>h.libre!==false).map(h=>({hora:h.hora,extra:!!h.costo_extra}));LIBRES[k]={t:Date.now(),v};return v}catch(e){return null}}
+function libresCache(x){const k=(x.servicio||'')+'|'+(x.fecha||'');return LIBRES[k]?LIBRES[k].v:null}
 function msgAprobacion(tipo,x){const c=x.comp||{},P=pagoCfg();
  if(tipo==='r'){const s=svc(x.servicio),total=x.pagoOp==='total',m=total?num(x.precio):(num(x.sena)||num(x.precio));
-  return mensajeAprobacion({tipo:'r',nombre:x.nombre,servicio:x.servicioNombre||s.nombre,fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,
+  return mensajeAprobacion({horariosLibres:sinHora(x)?libresCache(x):null,recargo:gs(RECARGO_GS),mapa:NEGOCIO.mapa||'',direccion:NEGOCIO.direccion||'',tipo:'r',nombre:x.nombre,servicio:(x.servicioNombre||s.nombre)+(x.ondas?' + peinado en ondas (rulos)':''),fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,
    monto:m?gs(m):'a coordinar',pago:total?'el total':'la seña',comprobante_estado:c.estado,comprobante_ruta:c.ruta,plantilla:P.mensaje_aprobacion,datos_pago:P.datos_pago})}
  const cu=cur(x.curso);return mensajeAprobacion({tipo:'i',nombre:x.nombre,curso:x.cursoNombre||cu.nombre,horario:x.horario||'',monto:num(x.matricula)?gs(num(x.matricula)):'a coordinar',pago:'la matrícula',
   comprobante_estado:c.estado,comprobante_ruta:c.ruta,datos_pago:P.datos_pago,efectivo:!!x.efectivo&&x.estado==='pendiente'})}
@@ -207,6 +214,7 @@ function msgRechazo(x){const P=pagoCfg(),s=svc(x.servicio),total=x.pagoOp==='tot
 function rechazarYAvisar(x){if(!confirm('¿Rechazar la solicitud de '+(x.nombre||'')+'? Se libera el horario y se abre WhatsApp con el aviso.'))return false;
  const i=DB.turnos.findIndex(y=>y.id===x.id);x.estado='cancelada';if(i>=0)DB.turnos[i]=x;save();
  window.__ultimoMsg=msgRechazo(x);wa(x.tel,window.__ultimoMsg);toast('Solicitud rechazada ✓ (también en la web)');return true}
-function aprobarYAvisar(tipo,x){const L=tipo==='r'?'turnos':'alumnas';const o=DB[L].find(y=>y.id===x.id)||x;
+async function aprobarYAvisar(tipo,x){if(tipo==='r'&&sinHora(x)&&!libresCache(x))await horariosLibresDe(x);
+ const L=tipo==='r'?'turnos':'alumnas';const o=DB[L].find(y=>y.id===x.id)||x;
  if(tipo==='r'){x.estado='confirmada';const i=DB[L].indexOf(o);if(i>=0)DB[L][i]=x;save()}
  window.__ultimoMsg=msgAprobacion(tipo,x);wa(x.tel,window.__ultimoMsg);toast(tipo==='r'?'Turno aprobado ✓':'Mensaje de aprobación listo')}

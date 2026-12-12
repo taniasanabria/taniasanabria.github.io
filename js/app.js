@@ -2,11 +2,11 @@
  * app.js: interacción del sitio (menú, detalles, visor de fotos, formulario de reserva, compartir).
  * El contenido principal ya viene en el HTML; aquí solo se agrega comportamiento.
  */
-import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, supabaseActivo } from './datos.js?v=20261205b';
+import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261212a';
 import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261205b';
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
 import { crearVisor } from './visor.js?v=20261107c';
-import { pintarDias, pintarHoras } from './agenda-ui.js?v=20261107c';
+import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
 import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261206a';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
@@ -146,8 +146,30 @@ function horarioDelDia(fechaISO) {
   return { dia, horario: h || null };
 }
 
-const HORA_EXTRA_DESDE = 6 * 60;  // primer turno ofrecido fuera de horario
-const HORA_EXTRA_HASTA = 22 * 60; // último turno ofrecido fuera de horario
+// Rango ampliado de horarios (los de fuera del horario habitual llevan recargo). Configurable en catalogo.negocio.horaExtendida.
+const aMinutos = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+const HORA_EXTRA_DESDE = () => aMinutos((catalogo.negocio.horaExtendida || {}).desde || '06:00');
+const HORA_EXTRA_HASTA = () => aMinutos((catalogo.negocio.horaExtendida || {}).hasta || '22:00');
+const RECARGO_GS = () => Number(catalogo.negocio.recargoFueraHorarioGs) || 50000;
+const ONDAS_GS = () => Number(catalogo.negocio.adicionalOndasGs) || 130000;
+const gs = (n) => 'Gs. ' + Math.round(n).toLocaleString('es-PY').replace(/,/g, '.');
+const numGs = (t) => { const m = String(t || '').match(/(\d{1,3}(?:\.\d{3})+|\d{4,})/); return m ? Number(m[1].replace(/\D/g, '')) : 0; };
+// Feriados: lista del catálogo (2026–2027) + la tabla public.feriados de Supabase (editable).
+const feriadosExtra = new Map();
+function feriadoDe(fecha) {
+  if (feriadosExtra.has(fecha)) return feriadosExtra.get(fecha);
+  const f = (catalogo.negocio.feriados || []).find((x) => x.fecha === fecha);
+  return f ? f.nombre || 'Feriado' : null;
+}
+let feriadosCargados = false;
+async function cargarFeriados() {
+  if (feriadosCargados || !modoSupabase) return;
+  feriadosCargados = true;
+  try {
+    const filas = await leerTabla('feriados', 'select=fecha,nombre');
+    for (const f of filas || []) feriadosExtra.set(f.fecha, f.nombre || 'Feriado');
+  } catch { /* sin tabla: alcanza la lista del catálogo */ }
+}
 
 function generarHoras() {
   const datos = reservas[$('#r-servicio').value];
@@ -203,12 +225,13 @@ async function generarHorasLibres(datos, silencioso = false) {
   }
   if (n !== pedidoHoras) return;
   sel.disabled = false;
-  const opcion = (h) => `<option value="${esc(h.inicio)}" data-hora="${esc(h.hora)}"${h.costo_extra ? ' data-extra="1"' : ''}>${esc(h.hora)} hs${h.costo_extra ? ' (costo adicional)' : ''}</option>`;
+  const rec = '+' + gs(RECARGO_GS());
+  const opcion = (h) => `<option value="${esc(h.inicio)}" data-hora="${esc(h.hora)}"${h.costo_extra ? ` data-extra="1" data-recargo="${rec}"` : ''}>${esc(h.hora)} hs${h.costo_extra ? ` (${rec})` : ''}</option>`;
   const normales = libres.filter((h) => !h.costo_extra);
   const extra = libres.filter((h) => h.costo_extra);
   let html = `<option value="">${libres.length ? 'Elegí un horario libre…' : 'No quedan horarios libres este día'}</option>`;
   if (normales.length) html += `<optgroup label="Horarios libres">${normales.map(opcion).join('')}</optgroup>`;
-  if (extra.length) html += `<optgroup label="Domingo / fuera de horario · costo adicional">${extra.map(opcion).join('')}</optgroup>`;
+  if (extra.length) html += `<optgroup label="${normales.length ? 'Fuera de horario' : (feriadoDe(fecha) ? `Feriado (${feriadoDe(fecha)})` : 'Domingo')} · costo adicional de ${gs(RECARGO_GS())}">${extra.map(opcion).join('')}</optgroup>`;
   if (ocupados.length) html += `<optgroup label="Ocupados (no disponibles)">${ocupados.map((h) => `<option disabled>${esc(h.hora)} hs · ocupado</option>`).join('')}</optgroup>`;
   sel.innerHTML = html + OPCION_COORDINAR;
   if (previo) {
@@ -220,55 +243,67 @@ async function generarHorasLibres(datos, silencioso = false) {
     ayuda.textContent = `${libres.length === 1 ? 'Queda 1 horario libre' : `Hay ${libres.length} horarios libres`} este día.${ocupados.length ? ` ${ocupados.length === 1 ? '1 ya está ocupado' : `${ocupados.length} ya están ocupados`}.` : ''}`;
     $('#r-dias').hidden = true;
   } else {
-    ayuda.textContent = 'Este día está completo. Elegí otro día de la lista o "A coordinar".';
+    ayuda.textContent = 'Este día está completo. Elegí otro día del calendario o "A coordinar".';
   }
   actualizarAvisoExtra();
 }
 
-// Tira de los próximos 14 días con su estado (libre, últimos turnos, completo, recargo).
+// Calendario del mes: todos los días se pueden reservar (domingos y feriados con recargo), salvo pasados,
+// días cerrados por Tania y días completos.
 const cacheDias = new Map();
 let pedidoDias = 0;
+let mesVisible = null;
+let calendarioViejo = false;   // la base todavía no tiene calendario_reservas (migración 2026-12-12 sin aplicar)
 async function pintarTiraDias(datos) {
   const caja = $('#r-dias-tira');
   const cont = $('#r-dias-tira-lista');
   const n = ++pedidoDias;
   const hoy = hoyPY();
-  const fechas = Array.from({ length: 14 }, (_, k) => sumarDiasISO(hoy, k));
+  const max = sumarDiasISO(hoy, 60);
+  const sel = $('#r-fecha').value;
+  if (!mesVisible) mesVisible = (sel || hoy).slice(0, 7);
+  if (mesVisible < hoy.slice(0, 7)) mesVisible = hoy.slice(0, 7);
+  caja.hidden = !datos || datos.id === 'consulta';
+  if (caja.hidden) return;
+  await cargarFeriados();
   let mapa = null;
   if (modoSupabase && datos && datos.usaTurno) {
-    const c = cacheDias.get(datos.id);
+    const clave = datos.id + '|' + mesVisible;
+    const c = cacheDias.get(clave);
     if (c && Date.now() - c.t < 60000) mapa = c.mapa;
     else {
+      const desde = mesVisible + '-01' < hoy ? hoy : mesVisible + '-01';
       try {
-        const dias = await rpc('dias_con_turnos', { p_servicio: datos.id, p_dias: 21 });
+        let dias;
+        try { dias = await rpc('calendario_reservas', { p_servicio: datos.id, p_desde: desde, p_dias: 42 }); }
+        catch { dias = (await rpc('dias_con_turnos', { p_servicio: datos.id, p_desde: desde, p_dias: 31 })).map((d) => ({ ...d, normales: d.costo_extra ? 0 : d.libres, viejo: true })); calendarioViejo = true; }
         mapa = Object.fromEntries((dias || []).map((d) => [d.fecha, d]));
-        cacheDias.set(datos.id, { t: Date.now(), mapa });
+        cacheDias.set(clave, { t: Date.now(), mapa });
       } catch { mapa = null; }
       if (n !== pedidoDias) return;
     }
   }
-  const esEvento = datos && datos.esEvento;
-  const dias = fechas.map((fecha) => {
-    const info = horarioDelDia(fecha);
+  const info = (fecha) => {
+    const feriado = feriadoDe(fecha) || (mapa && mapa[fecha] && mapa[fecha].feriado) || null;
+    const dow = new Date(fecha + 'T12:00:00Z').getUTCDay();
+    const especial = dow === 0 || !!feriado;
     if (mapa) {
       const d = mapa[fecha];
-      if (d) {
-        if (d.costo_extra) return { fecha, estado: 'extra', nota: 'Recargo' };
-        if (d.libres <= 3) return { fecha, estado: 'pocos', nota: d.libres === 1 ? 'Último turno' : `Últimos ${d.libres}` };
-        return { fecha, estado: 'libre', nota: 'Disponible' };
-      }
-      return info && info.horario ? { fecha, estado: 'completo', nota: 'Completo' } : { fecha, estado: 'cerrado', nota: 'Sin turnos' };
+      if (d && d.cerrado) return { estado: 'cerrado', nota: 'Cerrado', feriado };
+      if ((!d || !d.libres) && especial && calendarioViejo) return { estado: 'extra', nota: '', feriado };
+      if (!d || !d.libres) return { estado: 'completo', nota: 'Completo', feriado };
+      if (especial || !d.normales) return { estado: 'extra', nota: '', feriado };
+      if (d.normales <= 2) return { estado: 'pocos', nota: 'Pocos', feriado };
+      return { estado: 'libre', nota: '', feriado };
     }
-    if (!esEvento && info && !info.horario) return { fecha, estado: 'extra', nota: 'Recargo' };
-    return { fecha, estado: 'libre', nota: 'Disponible' };
-  });
-  pintarDias(cont, dias, $('#r-fecha').value);
-  caja.hidden = !datos || datos.id === 'consulta';
+    return especial ? { estado: 'extra', nota: '', feriado } : { estado: 'libre', nota: '', feriado };
+  };
+  pintarMes(cont, { mes: mesVisible, info, seleccion: sel, min: hoy, max });
 }
 
 function marcarDiaElegido() {
   const v = $('#r-fecha').value;
-  $$('#r-dias-tira-lista .dia-celda').forEach((b) => { const si = b.dataset.fecha === v; b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', String(si)); });
+  $$('#r-dias-tira-lista .dia-celda[data-fecha]').forEach((b) => { const si = b.dataset.fecha === v; b.classList.toggle('elegido', si); b.setAttribute('aria-pressed', String(si)); });
 }
 
 // Los horarios se muestran como botones (espejo del <select> #r-hora).
@@ -308,33 +343,29 @@ function generarHorasFijas() {
   if (info && info.horario) { abre = info.horario.abre; cierra = info.horario.cierra; }
   const aMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const hhmm = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-  const domingo = !!(info && !info.horario);
-  if (!esEvento) {
-    // Horario habitual + horarios fuera de horario (con costo adicional, solo con turno previo).
-    const normales = [];
-    const extra = [];
-    for (let t = HORA_EXTRA_DESDE; t <= HORA_EXTRA_HASTA; t += 30) {
-      const dentro = !domingo && t >= aMin(abre) && t < aMin(cierra);
-      (dentro ? normales : extra).push(t);
-    }
-    if (normales.length) {
-      opciones.push(`<optgroup label="Horario habitual">${normales.map((t) => `<option value="${hhmm(t)}">${hhmm(t)} hs</option>`).join('')}</optgroup>`);
-    }
-    opciones.push(`<optgroup label="${domingo ? 'Domingo' : 'Fuera de horario'} · costo adicional">${extra.map((t) => `<option value="${hhmm(t)}" data-extra="1">${hhmm(t)} hs (costo adicional)</option>`).join('')}</optgroup>`);
-  } else {
-    for (let t = 8 * 60; t <= 23 * 60; t += 30) {
-      const hh = String(Math.floor(t / 60)).padStart(2, '0');
-      const mm = String(t % 60).padStart(2, '0');
-      opciones.push(`<option value="${hh}:${mm}">${hh}:${mm} hs</option>`);
-    }
+  const feriado = feriadoDe($('#r-fecha').value);
+  const domingo = !!(info && !info.horario) || !!feriado;
+  const rec = '+' + gs(RECARGO_GS());
+  const desde = esEvento ? 8 * 60 : HORA_EXTRA_DESDE();
+  const hasta = esEvento ? 23 * 60 : HORA_EXTRA_HASTA();
+  // Horario habitual + fuera de horario (domingo, feriado o fuera de hora: con recargo fijo, una sola vez).
+  const normales = [];
+  const extra = [];
+  for (let t = desde; t <= hasta; t += 30) {
+    const dentro = !domingo && t >= aMin(abre) && t < aMin(cierra);
+    (dentro ? normales : extra).push(t);
   }
+  if (normales.length) {
+    opciones.push(`<optgroup label="Horario habitual">${normales.map((t) => `<option value="${hhmm(t)}">${hhmm(t)} hs</option>`).join('')}</optgroup>`);
+  }
+  if (extra.length) opciones.push(`<optgroup label="${feriado ? `Feriado (${feriado})` : domingo ? 'Domingo' : 'Fuera de horario'} · costo adicional de ${gs(RECARGO_GS())}">${extra.map((t) => `<option value="${hhmm(t)}" data-extra="1" data-recargo="${rec}">${hhmm(t)} hs (${rec})</option>`).join('')}</optgroup>`);
   opciones.push(OPCION_COORDINAR);
   sel.innerHTML = opciones.join('');
   if ([...sel.options].some((o) => o.value === actual)) sel.value = actual;
 
   const ayuda = $('#r-fecha-info');
   if (domingo) {
-    ayuda.textContent = `Los domingos se atiende solo con turno previo. Horario habitual: ${catalogo.negocio.horarioTexto}`;
+    ayuda.textContent = `${feriado ? `Feriado (${feriado})` : 'Domingo'}: se puede reservar con un costo adicional de ${gs(RECARGO_GS())}. Horario habitual: ${catalogo.negocio.horarioTexto}`;
   } else if (esEvento) {
     ayuda.textContent = 'Para eventos indicá el horario aproximado de inicio de la fiesta.';
   } else {
@@ -345,13 +376,44 @@ function generarHorasFijas() {
 
 /** ¿La solicitud cae en domingo o fuera del horario habitual? (implica costo adicional) */
 function esFueraDeHorario() {
-  const info = horarioDelDia($('#r-fecha').value);
+  const fecha = $('#r-fecha').value;
+  const info = horarioDelDia(fecha);
   const opcion = $('#r-hora').selectedOptions[0];
-  return !!((info && !info.horario) || (opcion && opcion.dataset.extra));
+  return !!((info && !info.horario) || feriadoDe(fecha) || (opcion && opcion.dataset.extra));
 }
 
 function actualizarAvisoExtra() {
-  $('#r-extra').hidden = !esFueraDeHorario();
+  const datos = reservas[$('#r-servicio').value];
+  const aplica = !!(datos && datos.categoria !== 'academia' && datos.id !== 'consulta');
+  $('#r-extra-monto').textContent = gs(RECARGO_GS());
+  $('#r-extra').hidden = !(aplica && esFueraDeHorario());
+  actualizarTotal();
+}
+
+/** Precio base + peinado en ondas + recargo (domingo/feriado/fuera de horario). El servidor lo vuelve a calcular. */
+function calcularTotal() {
+  const datos = reservas[$('#r-servicio').value];
+  if (!datos || datos.categoria === 'academia' || datos.id === 'consulta') return null;
+  const base = numGs(datos.precio);
+  const ondas = $('#r-ondas').checked ? ONDAS_GS() : 0;
+  const recargo = esFueraDeHorario() ? RECARGO_GS() : 0;
+  return { base, ondas, recargo, total: base ? base + ondas + recargo : 0, desde: /a partir|desde/i.test(datos.precio || '') };
+}
+
+function actualizarTotal() {
+  const caja = $('#r-resumen-total');
+  const t = calcularTotal();
+  if (!t || !t.base || (!t.ondas && !t.recargo)) {
+    caja.hidden = true; caja.innerHTML = '';
+  } else {
+    caja.hidden = false;
+    caja.innerHTML = `<p><span>Servicio</span><span>${t.desde ? 'desde ' : ''}${gs(t.base)}</span></p>`
+      + (t.ondas ? `<p><span>Peinado en ondas (rulos)</span><span>+ ${gs(t.ondas)}</span></p>` : '')
+      + (t.recargo ? `<p><span>Domingo / feriado / fuera de horario</span><span>+ ${gs(t.recargo)}</span></p>` : '')
+      + `<p class="rt-total"><span>Total${t.desde ? ' estimado' : ''}</span><span>${gs(t.total)}</span></p>`;
+  }
+  const datos = reservas[$('#r-servicio').value];
+  if (datos && datos.sena && t && t.base) $('#r-pago-total').textContent = (t.ondas || t.recargo) ? gs(t.total) : (datos.precio || 'a confirmar');
 }
 
 function actualizarServicio() {
@@ -362,6 +424,9 @@ function actualizarServicio() {
     info.innerHTML = `${esc(info.textContent)} · <button type="button" class="btn-link" data-reservar="${esc(datos.id)}">Inscribite online y pagá por transferencia o QR</button>`;
   }
   $('#r-tocado-campo').hidden = !(datos && datos.permiteTocado);
+  $('#r-ondas-campo').hidden = !(datos && datos.categoria !== 'academia' && datos.id !== 'consulta');
+  $('#r-ondas-monto').textContent = gs(ONDAS_GS());
+  if ($('#r-ondas-campo').hidden) $('#r-ondas').checked = false;
   if ($('#r-tocado-campo').hidden) $('#r-tocado').checked = false;
   $('#r-personas-campo').hidden = !(datos && (datos.esEvento || /^maquillaje-(social|alta)/.test(datos.id)));
   const conSena = !!(datos && datos.sena);
@@ -400,6 +465,7 @@ function abrirReserva(idServicio, origen, { forzar = false } = {}) {
   const sel = $('#r-servicio');
   sel.value = idServicio && reservas[idServicio] ? idServicio : '';
   $('#r-fecha').min = hoyPY();
+  mesVisible = null;
   $('#r-enviar').disabled = false;
   aplicarModoReserva();
   actualizarServicio();
@@ -516,8 +582,11 @@ async function enviarReserva(e) {
   const horaTexto = aCoordinar ? 'A coordinar' : `${horaLocal} hs`;
   let servicio = datos.nombre;
   if (f.tocado.checked) servicio += ' + Añadir Tocado Exclusivo';
+  if (!$('#r-ondas-campo').hidden && f.ondas.checked) servicio += ' + Peinado en ondas';
   const personas = !$('#r-personas-campo').hidden && f.personas.value ? Number(f.personas.value) : null;
   const extra = esFueraDeHorario();
+  const totales = calcularTotal();
+  const ondas = !$('#r-ondas-campo').hidden && f.ondas.checked;
 
   const lineas = [
     '📱 *--- NUEVA SOLICITUD WEB ---*',
@@ -529,10 +598,12 @@ async function enviarReserva(e) {
   lineas.push(`📅 *Fecha preferida:* ${fechaTexto}`);
   lineas.push(`🕒 *Horario preferido:* ${horaTexto}`);
   if (personas) lineas.push(`👥 *Personas:* ${personas}`);
-  if (extra) lineas.push('⚠️ *Domingo / fuera de horario:* entiendo que tiene costo adicional.');
+  if (ondas) lineas.push(`💇‍♀️ *Peinado en ondas (rulos):* + ${gs(ONDAS_GS())}`);
+  if (extra && totales) lineas.push(`⚠️ *Domingo / feriado / fuera de horario:* + ${gs(RECARGO_GS())}`);
+  if (totales && totales.base && (totales.ondas || totales.recargo)) lineas.push(`🧾 *Total${totales.desde ? ' estimado' : ''}:* ${gs(totales.total)}`);
   if (f.notas.value.trim()) lineas.push(`📝 *Comentarios:* ${f.notas.value.trim()}`);
   if (datos.sena) {
-    const pago = f.pago.value === 'total' ? `Total (${datos.precio || 'a confirmar'})` : `Solo la seña (${datos.sena}); el saldo por transferencia o QR`;
+    const pago = f.pago.value === 'total' ? `Total (${totales && totales.base && (totales.ondas || totales.recargo) ? gs(totales.total) : datos.precio || 'a confirmar'})` : `Solo la seña (${datos.sena})`;
     lineas.push(`💳 *Forma de reserva:* ${pago}`);
   }
   lineas.push(datos.sena ? `✅ *Acepta política de seña previa (${datos.sena}).*` : '✅ *Consultas y diseño personalizado (Sin seña previa).*');
@@ -547,7 +618,7 @@ async function enviarReserva(e) {
 
   if (!modoSupabase) { mostrarReservaOk({ registrada: false, url, resumen, abrir: true }); return; }
 
-  const notas = [f.tocado.checked ? 'Quiere añadir Tocado Exclusivo.' : '', f.notas.value.trim()].filter(Boolean).join(' ');
+  const notas = [f.tocado.checked ? 'Quiere añadir Tocado Exclusivo.' : '', ondas ? 'Peinado en ondas (rulos).' : '', f.notas.value.trim()].filter(Boolean).join(' ');
   const args = {
     p_servicio: datos.id,
     p_nombre: f.nombre.value.trim(),
@@ -556,6 +627,7 @@ async function enviarReserva(e) {
     p_notas: notas || null,
     p_pago: f.pago.value === 'total' && datos.sena ? 'total' : 'sena',
     p_borrador: !!datos.sena,   // con seña: Tania recibe el aviso recién cuando se envía el comprobante
+    p_ondas: ondas,             // el servidor suma el adicional y el recargo (no se confía en el navegador)
     p_personas: personas,
     p_fecha_preferida: f.fecha.value,
     p_hora_preferida: aCoordinar ? 'a coordinar' : horaLocal,
@@ -596,6 +668,13 @@ function prepararReserva() {
   $('#r-fecha').addEventListener('change', generarHoras);
   $('#r-hora').addEventListener('change', () => { actualizarAvisoExtra(); refrescarHoras(); });
   $('#r-fecha').addEventListener('change', marcarDiaElegido);
+  $('#r-ondas').addEventListener('change', actualizarTotal);
+  $('#r-dias-tira-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('.mes-nav[data-mes]');
+    if (!b || b.disabled) return;
+    mesVisible = b.dataset.mes;
+    pintarTiraDias(reservas[$('#r-servicio').value]);
+  });
   new MutationObserver(refrescarHoras).observe($('#r-hora'), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   $('#r-horas-lista').addEventListener('click', (e) => {
     const b = e.target.closest('.hora-boton[data-valor]');

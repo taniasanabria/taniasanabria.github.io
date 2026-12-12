@@ -1,5 +1,5 @@
 // Extraído de taniasanabria/site/data/catalogo.json (sitio web de Tania Sanabria)
-window.NEGOCIO={nombre:"Tania Sanabria",sub:"Makeup Studio Professional",whatsapp:"595976122979",direccion:"Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora",
+window.NEGOCIO={nombre:"Tania Sanabria",sub:"Makeup Studio Professional",whatsapp:"595976122979",direccion:"Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora",mapa:"https://maps.app.goo.gl/jaAUj8b6NrXWj91Z7",
  horario:{1:["09:00","20:00"],2:["09:00","20:00"],3:["09:00","20:00"],4:["09:00","20:00"],5:["09:00","20:00"],6:["09:00","16:00"]},
  politicaSena:"Seña no reembolsable en caso de cancelación o inasistencia. El saldo se abona por transferencia o QR directamente a Tania."};
 window.CATEGORIAS=[
@@ -9,7 +9,7 @@ window.CATEGORIAS=[
  {id:"academia",titulo:"La Academia",desc:"Formación profesional, talleres y masterclasses",color:"#7a5b16",esCurso:true}];
 window.SERVICIOS=[
  {id:"maquillaje-social",cat:"maquillaje",nombre:"Maquillaje Social",precio:200000,sena:100000,dur:60,txt:"A partir de Gs. 200.000"},
- {id:"maquillaje-social-blindado",cat:"maquillaje",nombre:"Maquillaje Social Blindado",precio:350000,sena:100000,dur:60,txt:"Gs. 350.000"},
+ {id:"maquillaje-social-blindado",cat:"maquillaje",nombre:"Maquillaje Profesional Alta Gama Alta Resistencia",precio:350000,sena:100000,dur:60,txt:"Gs. 350.000"},
  {id:"maquillaje-alta-gama",cat:"maquillaje",nombre:"Maquillaje Social Alta Gama",precio:250000,sena:100000,dur:90,txt:"A partir de Gs. 250.000"},
  {id:"maquillaje-alta-gama-blindado",cat:"maquillaje",nombre:"Maquillaje Alta Gama Blindado",precio:380000,sena:100000,dur:90,txt:"Gs. 380.000"},
  {id:"maquillaje-aerografo",cat:"maquillaje",nombre:"Maquillaje HD con Aerógrafo",precio:500000,sena:100000,dur:120,txt:"Gs. 500.000"},
