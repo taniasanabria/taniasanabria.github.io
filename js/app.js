@@ -627,11 +627,13 @@ async function enviarReserva(e) {
     p_notas: notas || null,
     p_pago: f.pago.value === 'total' && datos.sena ? 'total' : 'sena',
     p_borrador: !!datos.sena,   // con seña: Tania recibe el aviso recién cuando se envía el comprobante
-    p_ondas: ondas,             // el servidor suma el adicional y el recargo (no se confía en el navegador)
     p_personas: personas,
     p_fecha_preferida: f.fecha.value,
     p_hora_preferida: aCoordinar ? 'a coordinar' : horaLocal,
   };
+  // p_ondas solo si se eligió: así las reservas sin peinado funcionan aunque la base todavía no tenga el parámetro.
+  // El servidor suma el adicional y el recargo (no se confía en el navegador).
+  if (ondas) args.p_ondas = true;
   if (!aCoordinar) {
     args.p_inicio = datos.usaTurno ? f.hora.value : `${f.fecha.value}T${horaLocal}:00${desfaseZona(catalogo.negocio.zonaHoraria || 'Etc/GMT+3', f.fecha.value)}`;
   }
