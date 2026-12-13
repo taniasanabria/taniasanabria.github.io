@@ -100,9 +100,28 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
     log('::warning::' + msg); return { error: msg };
   }
   const desde = new Date(env.IG_DESDE || cfg.desde).getTime();
-  log('Instagram: ' + (jIg.data || []).length + ' publicaciones recientes leidas (desde ' + new Date(desde).toISOString() + ').');
+  // Paginas siguientes (paging.next) mientras la pagina tenga alguna publicacion posterior a "desde":
+  // asi una fecha mas vieja elegida en el panel trae tambien las fotos anteriores. Tope: IG_MAX_PUBLICACIONES (500).
+  const publicaciones = [...(jIg.data || [])];
+  const tope = Math.max(1, Number(env.IG_MAX_PUBLICACIONES || 500));
+  const vistas = new Set(publicaciones.map((m) => m.id));
+  let siguiente = jIg.paging && jIg.paging.next, paginas = 1, ultimaPagina = jIg.data || [];
+  // Se sigue mientras la pagina tenga alguna publicacion posterior a "desde" (una publicacion fijada vieja al principio no corta la lectura).
+  const masNuevaDe = (lista) => Math.max(...lista.map((m) => new Date(m.timestamp).getTime()));
+  while (siguiente && paginas < 40 && publicaciones.length < tope && ultimaPagina.length && masNuevaDe(ultimaPagina) >= desde) {
+    let u; try { u = new URL(siguiente); } catch { break; }
+    if (u.protocol !== 'https:' || !['graph.facebook.com', 'graph.instagram.com'].includes(u.hostname)) break; // la URL siguiente trae el token: solo a Meta
+    const { r: rSig, j: jSig } = await pedir(siguiente);
+    if (!rSig.ok) { log('aviso: no se pudo leer la pagina siguiente de Instagram (' + rSig.status + ': ' + ((jSig.error && jSig.error.message) || 'error') + '). Se sigue con lo ya leido.'); break; }
+    paginas++;
+    ultimaPagina = jSig.data || [];
+    for (const m of ultimaPagina) if (!vistas.has(m.id)) { vistas.add(m.id); publicaciones.push(m); }
+    siguiente = jSig.paging && jSig.paging.next;
+  }
+  if (publicaciones.length > tope) publicaciones.length = tope;
+  log('Instagram: ' + publicaciones.length + ' publicaciones leidas en ' + paginas + (paginas === 1 ? ' pagina' : ' paginas') + ' (desde ' + new Date(desde).toISOString() + ').');
   const items = [];
-  for (const m of (jIg.data || []).slice().reverse()) {          // de la mas vieja a la mas nueva
+  for (const m of publicaciones.slice().reverse()) {          // de la mas vieja a la mas nueva
     if (new Date(m.timestamp).getTime() < desde) continue;
     const base = { publicacion_id: m.id, permalink: m.permalink, publicado: m.timestamp, leyenda: m.caption || '' };
     if (m.media_type === 'IMAGE') items.push({ ...base, media_id: m.id, url: m.media_url });

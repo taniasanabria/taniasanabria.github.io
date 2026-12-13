@@ -4,6 +4,9 @@ Cada 30 minutos el workflow `.github/workflows/instagram-galeria.yml` corre `imp
 
 1. Lee las ultimas 25 publicaciones de la cuenta profesional de Instagram (Instagram API with Instagram Login, o Graph API con token de sistema de Meta).
    Solo fotos (IMAGE y las fotos de un carrusel). Videos/reels se saltean. Solo publicaciones posteriores a `ig_estado.desde`.
+   Si la fecha es mas vieja, sigue las paginas siguientes (`paging.next`) hasta pasar esa fecha (tope 500 publicaciones / 40 paginas).
+   La fecha se cambia en el panel: Fotos -> Instagram automatico -> "Importar desde" (se guarda como las 00:00 de ese dia, hora de Paraguay).
+   Cada corrida procesa hasta IG_MAX_POR_CORRIDA fotos (12); si hay muchas o Gemini llega a su limite, la corrida siguiente continua.
 2. No repite: cada foto queda registrada en `ig_importados` (media_id unico).
 3. Gemini (vision) mira la foto + el logo de referencia + la leyenda y responde: si es un trabajo, el servicio/album, la confianza y si ya tiene el logo.
 4. Si no tiene el logo, se aplica `img/logo-marca.png` abajo a la derecha (22% del ancho, 90% opacidad: lo mismo que el editor del panel).

@@ -14,6 +14,10 @@ const ALBUM_DE_CATEGORIA = { maquillaje: 'social', estetica: 'cejas-hair', event
 const OTROS = 'instagram';
 const ESTADOS = { importada: 'Importada', revisar: 'Para revisar', omitida: 'No importada', error: 'Con error (se reintenta)', eliminada: 'Quitada', forzar: 'Se importa en la próxima revisión' };
 const fecha = (ts) => ts ? new Intl.DateTimeFormat('es-PY', { timeZone: 'America/Asuncion', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts)) : '—';
+// Fecha "Importar desde": se guarda en ig_estado.desde como las 00:00 de ese dia en Paraguay (UTC-3 todo el ano).
+const TZ_PY = 'America/Asuncion';
+const diaPY = (ts) => ts ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ_PY, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)) : '';
+const fechaLarga = (ts) => ts ? new Intl.DateTimeFormat('es-PY', { timeZone: TZ_PY, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts)) : '-';
 const faltaTabla = (e) => e && /does not exist|schema cache|PGRST20|42P01/.test((e.message || '') + (e.code || ''));
 let filas = [], filtro = 'todas', cfg = null;
 
@@ -35,6 +39,7 @@ function estilos() {
   const st = document.createElement('style'); st.id = 'ig-estilos';
   st.textContent = '#ig-auto summary{cursor:pointer;font-weight:600}#ig-auto .ig-cab{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.6rem 0}#ig-auto .ig-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.8rem;margin-top:.6rem}'
     + '#ig-auto .ig-item{border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:.6rem;display:flex;flex-direction:column;gap:.4rem}#ig-auto .ig-item img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#f3eee9}'
+    + '#ig-auto .ig-desde{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .6rem;margin:.2rem 0 .8rem;padding:.6rem .8rem;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:rgba(201,162,74,.06)}#ig-auto .ig-desde label{margin:0}#ig-auto .ig-desde input[type=date]{width:auto;min-width:170px;margin-top:.3rem}#ig-auto .ig-desde .ig-ayuda{flex-basis:100%;margin:0}'
     + '#ig-auto .ig-sin{aspect-ratio:4/5;display:grid;place-items:center;border-radius:8px;background:#f3eee9;color:#7a6a60;text-align:center;padding:1rem}#ig-auto .ig-acc{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros [aria-pressed="true"]{font-weight:700;outline:2px solid currentColor}#ig-auto .ig-err{color:#a33}';
   document.head.append(st);
 }
@@ -70,8 +75,39 @@ function pintar() {
     + '<span class="suave">Última revisión: ' + esc(fecha(cfg && cfg.ultima_ejecucion)) + (cfg && cfg.ultimo_resultado ? ' · ' + esc(cfg.ultimo_resultado) : '') + '</span>'
     + (cfg && cfg.ultimo_error ? '<span class="ig-err">⚠ ' + esc(cfg.ultimo_error) + '</span>' : '')
     + (cfg && cfg.token_expira && new Date(cfg.token_expira) - Date.now() < 10 * 864e5 ? '<span class="ig-err">⚠ La conexión con Instagram vence el ' + esc(fecha(cfg.token_expira)) + '. Avisale a Harold.</span>' : '') + '</div>'
+    + bloqueDesde()
     + '<div class="ig-filtros">' + [['todas', 'Todas'], ['revisar', 'Para revisar (' + cuenta('revisar') + ')'], ['importada', 'Importadas'], ['omitida', 'No importadas (' + cuenta('omitida') + ')'], ['eliminada', 'Quitadas']].map(([k, t]) => '<button type="button" class="btn btn-chico btn-borde" data-ig-filtro="' + k + '" aria-pressed="' + (filtro === k) + '">' + esc(t) + '</button>').join('') + '</div>'
     + (vis.length ? '<div class="ig-lista">' + vis.map(tarjeta).join('') + '</div>' : '<p class="vacio">' + (filas.length ? 'No hay fotos en esta lista.' : 'Todavía no se importó ninguna foto. Aparecen acá después de publicar en Instagram.') + '</p>');
+}
+
+function bloqueDesde() {
+  const { esc } = B();
+  if (!cfg) return '';
+  return '<div class="ig-desde"><label for="ig-desde">Importar desde<input type="date" id="ig-desde" value="' + esc(diaPY(cfg.desde)) + '" max="' + esc(diaPY(Date.now())) + '"></label>'
+    + '<button type="button" class="btn btn-chico" data-ig-desde-guardar>Guardar</button>'
+    + '<p class="suave ig-ayuda">' + esc(textoAyuda()) + '</p>'
+    + '<p class="suave ig-ayuda">Los cambios se aplican en la próxima revisión, dentro de 30 minutos. Si elegís una fecha anterior, las fotos viejas se van trayendo de a poco en las revisiones siguientes.</p></div>';
+}
+const textoAyuda = () => 'Se importan las fotos publicadas desde esta fecha (desde las 00:00, hora de Paraguay). Las que ya se importaron no se duplican. Ahora: desde el ' + fechaLarga(cfg && cfg.desde) + '.';
+
+async function guardarDesde() {
+  const { sb, toast } = B();
+  const inp = $('#ig-desde'); const v = inp && inp.value;
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Elegí una fecha', true); return; }
+  const t = new Date(v + 'T00:00:00-03:00').getTime();
+  if (!Number.isFinite(t)) { toast('La fecha no es válida', true); return; }
+  if (t > Date.now()) { toast('La fecha no puede ser futura', true); return; }
+  // Si elige el mismo dia que ya esta guardado, no se cambia nada (el corte actual puede ser a otra hora, ej. 13:54).
+  if (cfg && cfg.desde && diaPY(cfg.desde) === v) { toast('Ya se importan las fotos desde el ' + fechaLarga(cfg.desde)); return; }
+  const iso = new Date(t).toISOString();
+  const btn = $('[data-ig-desde-guardar]'); if (btn) btn.disabled = true;
+  const { data, error } = await sb.from('ig_estado').update({ desde: iso, actualizado: new Date().toISOString() }).eq('id', 1).select('desde').maybeSingle();
+  if (btn) btn.disabled = false;
+  if (error) { toast(faltaTabla(error) || /column/i.test(error.message || '') ? 'No se pudo guardar la fecha: falta un paso de configuración que hace Harold.' : 'No se pudo guardar la fecha: ' + error.message, true); return; }
+  if (!data) { toast('No se pudo guardar la fecha: no hay permiso o falta la configuración.', true); return; }
+  cfg.desde = data.desde || iso;
+  const ayuda = $('.ig-desde .ig-ayuda'); if (ayuda) ayuda.textContent = textoAyuda();
+  toast('Fecha guardada ✓ Se aplica en la próxima revisión (hasta 30 min)');
 }
 
 function tarjeta(x) {
@@ -97,6 +133,7 @@ function tarjeta(x) {
 }
 
 async function clic(ev) {
+  if (ev.target.closest('[data-ig-desde-guardar]')) return guardarDesde();
   const f = ev.target.closest('[data-ig-filtro]'); if (f) { filtro = f.dataset.igFiltro; pintar(); return; }
   const ok = ev.target.closest('[data-ig-ok]'); if (ok) return aprobar(ok.dataset.igOk);
   const q = ev.target.closest('[data-ig-quitar]'); if (q) return quitar(q.dataset.igQuitar);
