@@ -260,60 +260,6 @@
       ]
     },
     {
-      "id": "maquillaje-social-blindado",
-      "categoria": "maquillaje",
-      "nombre": "Maquillaje Profesional Alta Gama Alta Resistencia",
-      "resumen": "Piel blindada a prueba de roces y sudor, con productos renombrados (MAC, Chanel, Kiko, YSL, Dior, Estée Lauder, Charlotte Tilbury, Hoshi Makeup, Kryolan y otros) y fijador a prueba de agua.",
-      "precio": "Gs. 350.000",
-      "duracion": "1 hora",
-      "sena": "Gs. 100.000",
-      "accion": "agendar un turno para este servicio",
-      "cta": "Agendar cita",
-      "detallesTitulo": "Detalles del Servicio",
-      "detalles": [
-        {
-          "icono": "clock",
-          "etiqueta": "Duración estimada",
-          "texto": "1 hora."
-        },
-        {
-          "icono": "wand-magic-sparkles",
-          "etiqueta": "Incluye",
-          "texto": "Productos renombrados (MAC, Chanel, Kiko, YSL, Dior, Estée Lauder, Charlotte Tilbury, Hoshi Makeup, Kryolan y otros) · Limpieza facial · Perfilado de cejas · Sombreado a elección · Preparación blindada a prueba de roces y sudor · Fijador de maquillaje a prueba de agua."
-        },
-        {
-          "icono": "droplet",
-          "etiqueta": "Requisito",
-          "texto": "Acudir con el rostro limpio, sin cremas ni maquillaje previo."
-        },
-        {
-          "icono": "house-chimney",
-          "etiqueta": "Logística",
-          "texto": "En Studio. A domicilio a partir de 4 personas (con viático adicional)."
-        }
-      ],
-      "normas": [
-        {
-          "icono": "hand-holding-dollar",
-          "etiqueta": "Métodos de Pago",
-          "texto": "Desde la web podés abonar el total o solo la seña. El saldo se abona por transferencia o QR directamente a Tania."
-        },
-        {
-          "icono": "clock-rotate-left",
-          "etiqueta": "Puntualidad",
-          "texto": "10 minutos de tolerancia. Desde el minuto 11 aplica recargo de Gs. 30.000. Cumplidos los 25 minutos de retraso, el turno queda cancelado sin excepción para no afectar a la siguiente clienta."
-        }
-      ],
-      "fotos": [
-        "social-1",
-        "social-2",
-        "social-3",
-        "social-4",
-        "social-5",
-        "social-6"
-      ]
-    },
-    {
       "id": "maquillaje-alta-gama",
       "categoria": "maquillaje",
       "nombre": "Maquillaje Social Alta Gama",
@@ -370,7 +316,7 @@
     {
       "id": "maquillaje-alta-gama-blindado",
       "categoria": "maquillaje",
-      "nombre": "Maquillaje Alta Gama Blindado",
+      "nombre": "Maquillaje Profesional Gama Alta - Resistencia Blindado",
       "resumen": "Maquillaje alta gama con acabado blindado: larga duración y resistencia al sudor y a las lágrimas, pensado para eventos largos.",
       "precio": "Gs. 380.000",
       "duracion": "1.5 horas aprox.",
@@ -381,35 +327,66 @@
       "detalles": [
         {
           "icono": "clock",
-          "etiqueta": "Duración estimada",
-          "texto": "1.5 horas aprox."
+          "texto": "1.5 horas aprox.",
+          "etiqueta": "Duración estimada"
         },
         {
-          "icono": "wand-magic-sparkles",
-          "etiqueta": "Técnica Exclusiva",
-          "texto": "Skincare premium, visagismo avanzado, sellado impermeable \"Piel Blindada\" y pestañas en tira incluidas."
+          "icono": "check",
+          "texto": "Técnica Exclusiva:"
+        },
+        {
+          "icono": "check",
+          "texto": "Maquillaje Profesional Alta Gama Alta Resistencia"
+        },
+        {
+          "icono": "check",
+          "texto": "•Productos renombrados ( mac , chanel , kiko , YSL , Dior , Estee Lauder, Charlotte Tilbury , Hoshi Makeup ,Kryolan y otros )"
+        },
+        {
+          "icono": "check",
+          "texto": "•Limpieza facial"
+        },
+        {
+          "icono": "check",
+          "texto": "•perfilado de cejas"
+        },
+        {
+          "icono": "check",
+          "texto": "•Sombreado a Elección"
+        },
+        {
+          "icono": "check",
+          "texto": "•Preparación Blindado a prueba de roses y sudor"
+        },
+        {
+          "icono": "check",
+          "texto": "•Fijador de Maquillaje a prueba de agua"
+        },
+        {
+          "icono": "check",
+          "texto": "• Visagismo avanzado."
         },
         {
           "icono": "droplet",
-          "etiqueta": "Requisito",
-          "texto": "Acudir con el rostro limpio e hidratado."
+          "texto": "Acudir con el rostro limpio e hidratado.",
+          "etiqueta": "Requisito"
         },
         {
           "icono": "house-chimney",
-          "etiqueta": "Logística",
-          "texto": "En Studio. A domicilio desde 4 personas (viático extra por persona)."
+          "texto": "En Studio. A domicilio desde 4 personas (viático extra por persona).",
+          "etiqueta": "Logística"
         }
       ],
       "normas": [
         {
           "icono": "hand-holding-dollar",
-          "etiqueta": "Métodos de Pago",
-          "texto": "Desde la web podés abonar el total o solo la seña. El saldo se abona por transferencia o QR directamente a Tania."
+          "texto": "Desde la web podés abonar el total o solo la seña. El saldo se abona por transferencia o QR directamente a Tania.",
+          "etiqueta": "Métodos de Pago"
         },
         {
           "icono": "clock-rotate-left",
-          "etiqueta": "Puntualidad",
-          "texto": "10 minutos de tolerancia. A partir del minuto 11 aplica recargo de Gs. 30.000. Cancelación automática a los 25 minutos de retraso."
+          "texto": "10 minutos de tolerancia. A partir del minuto 11 aplica recargo de Gs. 30.000. Cancelación automática a los 25 minutos de retraso.",
+          "etiqueta": "Puntualidad"
         }
       ],
       "fotos": [

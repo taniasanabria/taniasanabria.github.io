@@ -88,8 +88,7 @@ const DECORATIVAS = new Set(['estacion', 'premium', 'experiencia', 'diseno', 'ex
 const SINONIMOS = {
   'maquillaje-social': ['social', 'graduacion', 'egreso', 'cena', 'casual', 'invitada'],
   'maquillaje-alta-gama': ['alta gama', 'gama', 'lujo', 'semi blindado', 'semiblindado'],
-  'maquillaje-alta-gama-blindado': ['alta gama blindado', 'gama alta blindado'],
-  'maquillaje-social-blindado': ['blindado', 'piel blindada', 'alta resistencia', 'resistencia', 'a prueba de agua', 'mac', 'chanel', 'dior'],
+  'maquillaje-alta-gama-blindado': ['alta gama blindado', 'gama alta blindado', 'blindado', 'piel blindada', 'alta resistencia', 'resistencia', 'a prueba de agua', 'mac', 'chanel', 'dior'],
   'maquillaje-aerografo': ['aerografo', 'airbrush', 'hd'],
   'maquillaje-novias': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'golden', 'dorado'],
   'maquillaje-novia-plata': ['novia', 'novias', 'boda', 'casamiento', 'nupcial', 'civil', 'plata'],

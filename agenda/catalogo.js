@@ -9,9 +9,8 @@ window.CATEGORIAS=[
  {id:"academia",titulo:"La Academia",desc:"Formación profesional, talleres y masterclasses",color:"#7a5b16",esCurso:true}];
 window.SERVICIOS=[
  {id:"maquillaje-social",cat:"maquillaje",nombre:"Maquillaje Social",precio:200000,sena:100000,dur:60,txt:"A partir de Gs. 200.000"},
- {id:"maquillaje-social-blindado",cat:"maquillaje",nombre:"Maquillaje Profesional Alta Gama Alta Resistencia",precio:350000,sena:100000,dur:60,txt:"Gs. 350.000"},
  {id:"maquillaje-alta-gama",cat:"maquillaje",nombre:"Maquillaje Social Alta Gama",precio:250000,sena:100000,dur:90,txt:"A partir de Gs. 250.000"},
- {id:"maquillaje-alta-gama-blindado",cat:"maquillaje",nombre:"Maquillaje Alta Gama Blindado",precio:380000,sena:100000,dur:90,txt:"Gs. 380.000"},
+ {id:"maquillaje-alta-gama-blindado",cat:"maquillaje",nombre:"Maquillaje Profesional Gama Alta - Resistencia Blindado",precio:380000,sena:100000,dur:90,txt:"Gs. 380.000"},
  {id:"maquillaje-aerografo",cat:"maquillaje",nombre:"Maquillaje HD con Aerógrafo",precio:500000,sena:100000,dur:120,txt:"Gs. 500.000"},
  {id:"maquillaje-novias",cat:"maquillaje",nombre:"Novia Golden",precio:1200000,sena:200000,dur:150,txt:"Gs. 1.200.000",extra:"Tocado artesanal opcional (Gs. 300.000 a 500.000)"},
  {id:"maquillaje-novia-plata",cat:"maquillaje",nombre:"Novia Plata",precio:800000,sena:200000,dur:150,txt:"Gs. 800.000"},
