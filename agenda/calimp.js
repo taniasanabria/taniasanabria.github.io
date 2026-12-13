@@ -305,6 +305,48 @@ document.addEventListener('click',e=>{const dl=e.target.closest&&e.target.closes
  const id=x.dataset&&x.dataset.cisena;if(id){const t=DB.turnos.find(y=>y.id===id);if(t)hoja(t)}},true);
 document.addEventListener('change',e=>{const x=e.target;if(x&&x.dataset&&x.dataset.cisvc){e.stopPropagation();cambiarSvc(x.dataset.cisvc,x.value)}},true);
 
+/* ----- 1.15.0 · Concluido: un toque cierra el turno y cobra solo el saldo pendiente (sin mensajes al cliente) ----- */
+const cardPrev=cardT;cardT=function(t,sd){let h=cardPrev(t,sd);
+ if(t.estado==='cancelada')return h;
+ const fin=t.estado==='realizada'
+  ?'<div class="ci-fin"><button class="ci-reabrir" data-cireabrir="'+t.id+'" aria-label="Reabrir turno">↩ Reabrir</button></div>'
+  :'<div class="ci-fin"><button class="ci-conc" data-ciconc="'+t.id+'" aria-label="Marcar turno como concluido">✓ Concluido'+(saldoT(t)?' · cobrar '+gs(saldoT(t)):'')+'</button></div>';
+ return h.replace('</div>\n <div class="rt">',fin+'</div>\n <div class="rt">')};
+function hojaConcluido(t){const sal=saldoT(t),pg=pagadoT(t),sinPrecio=!num(t.precio),s=svc(t.servicio);
+ const extra=(t.ondas?'<div><span>💇‍♀️ Peinado en ondas</span><span>+ '+gs(t.ondas)+'</span></div>':'')+(t.recargo?'<div><span>⏰ Recargo horario/feriado</span><span>+ '+gs(t.recargo)+'</span></div>':'');
+ const cuando=fLarga(t.fecha)+(t.hora&&!(typeof sinHora==='function'&&sinHora(t))?' · '+t.hora:'');
+ sheet('✓ Concluir turno',
+  '<p style="font-size:13px;color:var(--suave);margin:0 0 8px"><b style="color:var(--tinta)">'+esc(t.nombre)+'</b><br>'+esc(t.servicioNombre||s.nombre)+' · '+cuando+'</p>'
+  +'<div class="sum ci-resumen">'+extra+'<div><span>Total</span><span>'+(sinPrecio?'sin precio':gs(t.precio))+'</span></div><div><span>Ya pagado</span><span style="color:var(--ok)">'+gs(pg)+'</span></div><div class="tot"><span>Saldo pendiente</span><span>'+gs(sal)+'</span></div></div>'
+  +'<label class="f">'+(sal?'Saldo que cobrás ahora (Gs.)':'Monto cobrado ahora (Gs.) · opcional')+'</label>'
+  +'<input id="ciConcMonto" class="ci-bigin" inputmode="numeric" value="'+(sal?num(sal).toLocaleString('es-PY'):'')+'" placeholder="0">'
+  +'<p class="ci-hint" id="ciConcHint"></p>'
+  +'<label class="f">Medio</label><div class="seg" id="ciConcMed"><button data-med="Efectivo" class="on">Efectivo</button><button data-med="Transferencia">Transferencia</button><button data-med="QR">QR</button></div>'
+  +'<button class="btn gold" id="ciConcOk">Concluido ✓</button><button class="btn ghost" id="ciConcNo">Cancelar</button>',b=>{
+  let med='Efectivo';const inp=b.querySelector('#ciConcMonto'),hint=b.querySelector('#ciConcHint');
+  const pinta=()=>{const m=num(inp.value),rest=Math.max(0,sal-m);
+   hint.textContent=sinPrecio?(m?'El turno no tenía precio: se registra '+gs(m)+' como total cobrado.':'Sin monto: solo se marca como concluido.')
+    :!sal?(m?'El turno ya estaba pago; este monto se suma como cobro extra.':'Ya está todo pago: solo se marca como concluido.')
+    :!m?'Sin cobro: queda concluido y el saldo sigue pendiente ('+gs(sal)+').'
+    :rest>0?'Queda un saldo de '+gs(rest)+' por cobrar.':m>sal?'Es '+gs(m-sal)+' más que el saldo.':'✓ Queda pagado por completo.';
+   hint.className='ci-hint'+(m&&!rest&&!sinPrecio&&sal&&m===sal?' ok':'')};
+  inp.oninput=e=>{const v=num(e.target.value);e.target.value=v?v.toLocaleString('es-PY'):'';pinta()};pinta();
+  b.querySelectorAll('[data-med]').forEach(x=>x.onclick=()=>{med=x.dataset.med;b.querySelectorAll('[data-med]').forEach(y=>y.classList.toggle('on',y===x))});
+  b.querySelector('#ciConcNo').onclick=()=>close();
+  b.querySelector('#ciConcOk').onclick=()=>{const x=DB.turnos.find(y=>y.id===t.id);if(!x){close();return}
+   if(x.estado==='realizada'){close();return}
+   const m=num(inp.value);x.pagos=x.pagos||[];
+   if(m>0){x.pagos.push({monto:m,tipo:'Saldo',metodo:med,fecha:today(),conc:1});if(!num(x.precio))x.precio=pagadoT(x)}
+   x.estado='realizada';x.concluidoEn=today();save();close();
+   toast('Concluido ✓'+(m?' · cobrado '+gs(m):'')+(saldoT(x)?' · saldo '+gs(saldoT(x)):''))}})}
+CIX.hojaConcluido=hojaConcluido;
+function reabrirTurno(id){const t=DB.turnos.find(y=>y.id===id);if(!t||t.estado!=='realizada')return;
+ const cob=(t.pagos||[]).filter(p=>p.conc);
+ if(!confirm('¿Reabrir el turno de '+t.nombre+'?'+(cob.length?'\n\nSe quita el cobro de '+gs(cob.reduce((a,p)=>a+num(p.monto),0))+' que se registró al concluir.':'')))return;
+ t.pagos=(t.pagos||[]).filter(p=>!p.conc);t.estado='confirmada';delete t.concluidoEn;save();render();toast('Turno reabierto')}
+document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('[data-ciconc],[data-cireabrir]');if(!c)return;e.stopPropagation();e.preventDefault();
+ if(c.dataset.ciconc){const t=DB.turnos.find(y=>y.id===c.dataset.ciconc);if(t)hojaConcluido(t)}else reabrirTurno(c.dataset.cireabrir)},true);
+
 /* ----- Ajustes ----- */
 function bloque(){if(!hayN())return '';const c=cfg(),ok=permOk();let cals=[];if(ok)try{cals=JSON.parse(N.calImpCals())}catch(e){}
  const sel=new Set(c.cals.map(String));

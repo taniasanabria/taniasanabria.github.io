@@ -65,7 +65,7 @@ const nom1=n=>String(n||'').trim().split(/\s+/)[0];
 const pagadoT=t=>(t.pagos||[]).reduce((a,p)=>a+num(p.monto),0);
 const saldoT=t=>Math.max(0,num(t.precio)-pagadoT(t));
 function estadoPago(t){const p=pagadoT(t);if(p>=num(t.precio)&&num(t.precio)>0)return['Pagado','ok'];if(p>=num(t.sena)&&p>0)return['Seña ok','warn'];if(p>0)return['Seña parcial','warn'];return['Sin seña','bad']}
-const ESTT={pendiente:['Pendiente','warn'],confirmada:['Confirmada','ok'],realizada:['Realizada','mut'],cancelada:['Cancelada','bad']};
+const ESTT={pendiente:['Pendiente','warn'],confirmada:['Confirmada','ok'],realizada:['Concluido','ok'],cancelada:['Cancelada','bad']};
 const activos=()=>DB.turnos.filter(t=>t.estado!=='cancelada');
 function conflictos(t){const a=mins(t.hora),b=a+num(t.dur);return activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&mins(o.hora)<b&&a<mins(o.hora)+num(o.dur))}
 /** t135u · Clases presenciales que chocan con [hora, hora+dur) ese día (las virtuales no ocupan horario). */
