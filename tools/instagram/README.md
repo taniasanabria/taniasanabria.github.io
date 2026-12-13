@@ -2,7 +2,7 @@
 
 Cada 30 minutos el workflow `.github/workflows/instagram-galeria.yml` corre `importar.mjs`:
 
-1. Lee las ultimas 25 publicaciones de la cuenta profesional de Instagram (Instagram API with Instagram Login).
+1. Lee las ultimas 25 publicaciones de la cuenta profesional de Instagram (Instagram API with Instagram Login, o Graph API con token de sistema de Meta).
    Solo fotos (IMAGE y las fotos de un carrusel). Videos/reels se saltean. Solo publicaciones posteriores a `ig_estado.desde`.
 2. No repite: cada foto queda registrada en `ig_importados` (media_id unico).
 3. Gemini (vision) mira la foto + el logo de referencia + la leyenda y responde: si es un trabajo, el servicio/album, la confianza y si ya tiene el logo.
@@ -11,6 +11,8 @@ Cada 30 minutos el workflow `.github/workflows/instagram-galeria.yml` corre `imp
    Confianza >= 0.75: galeria + servicio. Entre 0.45 y 0.75: solo galeria, "Para revisar". Menos: album "Otros", "Para revisar".
    Flyers / placas de texto: no se importan ("No importada"), pero se pueden importar igual desde el panel.
 6. El token de Instagram se renueva solo (cada 7 dias) y se guarda en `ig_privado` (sin acceso desde el navegador).
+   Si IG_ACCESS_TOKEN es un token de usuario del sistema de Meta (empieza con EAA, "API setup with Unified login"),
+   se usa graph.facebook.com/v21.0/{IG_USER_ID}/media (IG_USER_ID opcional, por defecto 17841402634977109) y no se renueva (no vence).
 
 Panel: Fotos -> "Instagram automatico" (encender/apagar, ultima revision, mover, aprobar, quitar, importar igual).
 

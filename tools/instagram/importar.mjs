@@ -2,10 +2,11 @@
 // Corre en GitHub Actions (.github/workflows/instagram-galeria.yml). Sin secretos no hace nada y termina bien.
 //
 // Secretos (GitHub -> Settings -> Secrets and variables -> Actions):
-//   IG_ACCESS_TOKEN            token de larga duracion de "Instagram API with Instagram Login" (cuenta profesional)
+//   IG_ACCESS_TOKEN            token de "Instagram API with Instagram Login" (IGAA..., se renueva solo) o token de usuario
+//                              del sistema de Meta "API setup with Unified login" (EAA..., no vence, usa graph.facebook.com)
 //   GEMINI_API_KEY             clave de Google AI Studio (modelo de vision)
 //   SUPABASE_SERVICE_ROLE_KEY  clave secreta/service_role del proyecto de Tania
-// Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_DESDE (ISO, solo prueba manual).
+// Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_DESDE (ISO, solo prueba manual), IG_USER_ID (ID de la cuenta profesional de Instagram, solo token EAA).
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -53,12 +54,14 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   const semilla = createHash('sha256').update(IG0).digest('hex');
   let priv = null;
   try { priv = (await rest('GET', 'ig_privado?id=eq.1&select=*'))[0] || null; } catch (e) { log('aviso: ' + e.message); }
-  let token = priv && priv.semilla === semilla && priv.token ? priv.token : IG0;
+  // Token de usuario del sistema de Meta (empieza con EAA): no vence, no se renueva y se usa tal cual.
+  const esSistema = String(IG0).startsWith('EAA');
+  let token = !esSistema && priv && priv.semilla === semilla && priv.token ? priv.token : IG0;
   if (!priv || priv.semilla !== semilla) {
     priv = { id: 1, token: IG0, semilla, renovado: null, expira: null };
     await rest('POST', 'ig_privado?on_conflict=id', priv, 'resolution=merge-duplicates,return=minimal').catch((e) => log('aviso: ' + e.message));
   }
-  if (!priv.renovado || Date.now() - new Date(priv.renovado).getTime() > 7 * DIA) {
+  if (!esSistema && (!priv.renovado || Date.now() - new Date(priv.renovado).getTime() > 7 * DIA)) {
     try {
       const r = await fetch('https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=' + encodeURIComponent(token));
       const j = await r.json().catch(() => ({}));
@@ -73,9 +76,24 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   }
 
   // 3) Publicaciones recientes
+  // Con token IGAA: graph.instagram.com/me/media. Con token EAA: graph.facebook.com/v21.0/{IG_USER_ID}/media.
+  const GFB = 'https://graph.facebook.com/v21.0';
   const campos = 'id,caption,media_type,media_url,permalink,timestamp,children{id,media_type,media_url}';
-  const rIg = await fetch('https://graph.instagram.com/me/media?fields=' + encodeURIComponent(campos) + '&limit=25&access_token=' + encodeURIComponent(token));
-  const jIg = await rIg.json().catch(() => ({}));
+  const pedir = async (url) => { const r = await fetch(url); return { r, j: await r.json().catch(() => ({})) }; };
+  let rIg, jIg;
+  if (esSistema) {
+    const q = '&limit=25&access_token=' + encodeURIComponent(token);
+    let igUser = String(env.IG_USER_ID || '17841402634977109').trim();
+    ({ r: rIg, j: jIg } = await pedir(GFB + '/' + encodeURIComponent(igUser) + '/media?fields=' + encodeURIComponent(campos) + q));
+    if (!rIg.ok) { // respaldo: buscar la cuenta de Instagram en las paginas de Facebook vinculadas
+      const { r: rAcc, j: jAcc } = await pedir(GFB + '/me/accounts?fields=instagram_business_account&access_token=' + encodeURIComponent(token));
+      const hallado = rAcc.ok ? ((jAcc.data || []).map((p) => p.instagram_business_account && p.instagram_business_account.id).find(Boolean)) : null;
+      if (hallado && String(hallado) !== igUser) {
+        log('Cuenta de Instagram encontrada desde las paginas vinculadas: ' + hallado);
+        ({ r: rIg, j: jIg } = await pedir(GFB + '/' + encodeURIComponent(hallado) + '/media?fields=' + encodeURIComponent(campos) + q));
+      }
+    }
+  } else ({ r: rIg, j: jIg } = await pedir('https://graph.instagram.com/me/media?fields=' + encodeURIComponent(campos) + '&limit=25&access_token=' + encodeURIComponent(token)));
   if (!rIg.ok) {
     const msg = 'Instagram respondio ' + rIg.status + ': ' + ((jIg.error && jIg.error.message) || 'error');
     await estadoUpd({ ultima_ejecucion: inicio, ultimo_error: msg.slice(0, 400) });
@@ -143,8 +161,12 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
     try {
       let url = it.url;
       if (!url) { // forzado desde el panel: se pide la URL de nuevo (las URL de Instagram vencen)
-        const r = await fetch('https://graph.instagram.com/' + encodeURIComponent(it.media_id) + '?fields=media_type,media_url&access_token=' + encodeURIComponent(token));
-        const j = await r.json(); if (!r.ok || !j.media_url) throw new Error('Instagram ya no entrega esta foto'); url = j.media_url;
+        const tok = '&access_token=' + encodeURIComponent(token);
+        let { r, j } = await pedir(esSistema
+          ? GFB + '/' + encodeURIComponent(it.media_id) + '?fields=' + encodeURIComponent('media_type,media_url,children{id,media_type,media_url}') + tok
+          : 'https://graph.instagram.com/' + encodeURIComponent(it.media_id) + '?fields=media_type,media_url' + tok);
+        if (esSistema && !r.ok) ({ r, j } = await pedir(GFB + '/' + encodeURIComponent(it.media_id) + '?fields=media_type,media_url' + tok)); // por si la foto no admite children
+        if (!r.ok || !j.media_url) throw new Error('Instagram ya no entrega esta foto'); url = j.media_url;
       }
       const rImg = await fetch(url); if (!rImg.ok) throw new Error('descarga ' + rImg.status);
       const original = Buffer.from(await rImg.arrayBuffer());
