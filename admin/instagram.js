@@ -66,7 +66,7 @@ async function cargar() {
   const { sb, esc } = B();
   const [e, l] = await Promise.all([sb.from('ig_estado').select('*').eq('id', 1).maybeSingle(), sb.from('ig_importados').select('*').order('publicado', { ascending: false, nullsFirst: false }).order('creado', { ascending: false }).limit(120)]);
   const c = $('#ig-cuerpo');
-  if (faltaTabla(e.error) || faltaTabla(l.error)) { c.innerHTML = '<p class="vacio">Todavía no está activado: falta un paso de configuración que hace Harold.</p>'; return; }
+  if (faltaTabla(e.error) || faltaTabla(l.error)) { c.innerHTML = '<p class="vacio">Todavía no está activado: Probá de nuevo más tarde.</p>'; return; }
   if (e.error || l.error) { c.innerHTML = '<p class="vacio">' + esc((e.error || l.error).message) + '</p>'; return; }
   cfg = e.data; filas = l.data || [];
   if (cfg && cfg.manual_desde && !rango.desde) rango = { desde: diaPY(cfg.manual_desde), hasta: diaPY(cfg.manual_hasta || cfg.manual_desde) };
@@ -90,7 +90,7 @@ function pintar() {
 function bloqueManual() {
   const { esc } = B();
   if (!cfg) return '';
-  if (!('manual_estado' in cfg)) return '<div class="ig-manual"><h4>Importar fotos anteriores</h4><p class="suave">Todavía no está activado: falta un paso de configuración que hace Harold.</p></div>';
+  if (!('manual_estado' in cfg)) return '<div class="ig-manual"><h4>Importar fotos anteriores</h4><p class="suave">Todavía no está activado: Probá de nuevo más tarde.</p></div>';
   const hoy = diaPY(Date.now());
   const ocupado = enMarcha(cfg) || iniciando;
   return '<div class="ig-manual"><h4>Importar fotos anteriores</h4>'
@@ -169,7 +169,7 @@ async function importarAhora() {
       const st = error.context && error.context.status;
       if (cuerpo && cuerpo.error === 'en_curso') toast('Ya hay una importación en marcha', true);
       else if (cuerpo && cuerpo.mensaje) toast(cuerpo.mensaje, true);
-      else if (st === 404 || /Failed to send|fetch/i.test(error.message || '')) toast('El botón todavía no está listo. Avisale a Harold.', true);
+      else if (st === 404 || /Failed to send|fetch/i.test(error.message || '')) toast('El botón todavía no está listo. Probá de nuevo más tarde.', true);
       else toast('No se pudo iniciar la importación. Probá de nuevo en un momento.', true);
       return;
     }
