@@ -12,8 +12,8 @@
  * Pago con tarjeta: queda listo para enchufar con config.js → PAGOS.tarjeta (ver supabase/PASOS.md).
  */
 import { SUPABASE, PAGOS, URL_SITIO } from './config.js';
-import { rpc } from './datos.js?v=20261213a';
-import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso, esPerf, fechaPerf, horaPerf, duracionPerf } from './render.js?v=20261213a';
+import { rpc } from './datos.js?v=20261213b';
+import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso, esPerf, fechaPerf, horaPerf, duracionPerf } from './render.js?v=20261213b';
 import { botonesCopiar, activarCopiar } from './copiar.js';
 import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261210a';
 import { pagoConSelector } from './qr.js?v=20261205b';

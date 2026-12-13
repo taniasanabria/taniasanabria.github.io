@@ -33,7 +33,7 @@
     if (o.mapa) t += `\n\n📍 *Ubicación del estudio:* ${o.direccion ? o.direccion + '\n' : ''}${o.mapa}`;
     return t;
   }
-  function mensajeAprobacion(o) { return mensajeBase(o) + extrasTurno(o); }
+  function mensajeAprobacion(o) { return mensajeBase(o) + extrasTurno(o) + (o.cert && o.tipo === 'r' ? '\n\n🎓 Al finalizar el curso recibís tu certificado.' : ''); }
   function mensajeBase(o) {
     const n = String(o.nombre || '').trim().split(/\s+/)[0] || '';
     const monto = o.monto || 'a coordinar';

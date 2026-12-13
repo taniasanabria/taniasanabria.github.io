@@ -153,7 +153,7 @@ function tieneComprobante(x) { return !!(x && (x.comprobante_ruta || x.comproban
 
 function mensajeAprobacionReserva(r) {
   const v = {}; rellenar('{fecha}|{hora}|{monto}|{pago}', r).split('|').forEach((x, k) => { v[['fecha', 'hora', 'monto', 'pago'][k]] = x; });
-  return window.mensajeAprobacion({ mapa: 'https://maps.app.goo.gl/jaAUj8b6NrXWj91Z7', direccion: 'Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora', tipo: 'r', nombre: r.cliente_nombre, servicio: r.servicio_nombre, fecha: v.fecha, hora: v.hora, monto: v.monto, pago: v.pago,
+  return window.mensajeAprobacion({ cert: esPerfServ(estado.servicios.find((s) => s.id === r.servicio_id)), mapa: 'https://maps.app.goo.gl/jaAUj8b6NrXWj91Z7', direccion: 'Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora', tipo: 'r', nombre: r.cliente_nombre, servicio: r.servicio_nombre, fecha: v.fecha, hora: v.hora, monto: v.monto, pago: v.pago,
     comprobante_estado: r.comprobante_estado, comprobante_ruta: r.comprobante_ruta, plantilla: estado.privados.mensaje_aprobacion, datos_pago: estado.privados.datos_pago });
 }
 function mensajeAprobacionInscripcion(i) {
@@ -579,7 +579,9 @@ function abrirNuevaCita() {
   f.reset();
   $('#cita-error').textContent = '';
   $('#n-servicio').innerHTML = Object.entries(CATEGORIAS).map(([id, t]) => `<optgroup label="${esc(t)}">${estado.servicios.filter((s) => s.categoria === id)
-    .map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}${s.activo ? '' : ' (inactivo)'}</option>`).join('')}</optgroup>`).join('');
+    .map((s) => (s.extra?.modo === 'a_coordinar' && Array.isArray(s.extra.variantes) && s.extra.variantes.length
+      ? s.extra.variantes.map((v) => `<option value="${esc(v.id)}">${esc(s.nombre)}: ${esc(v.etiqueta)} (${esc(v.precio)} · ${Number(v.duracion_min) / 60} h)${s.activo ? '' : ' (inactivo)'}</option>`).join('')
+      : `<option value="${esc(s.id)}">${esc(s.nombre)}${s.activo ? '' : ' (inactivo)'}</option>`)).join('')}</optgroup>`).join('');
   f.fecha.value = estado.fechaAgenda || hoyISO();
   $('#dlg-cita').showModal();
 }
@@ -594,19 +596,24 @@ const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + 
 async function guardarNuevaCita(e) {
   e.preventDefault();
   const f = e.target;
-  const s = estado.servicios.find((x) => x.id === f.servicio.value);
+  let s = estado.servicios.find((x) => x.id === f.servicio.value); let op = null;
+  if (!s) {   // opción de un curso de un día "a coordinar": se agenda con la duración, el precio y la seña de esa opción
+    for (const x of estado.servicios) { const v = ((x.extra && x.extra.variantes) || []).find((y) => y.id === f.servicio.value); if (v) { s = x; op = v; break; } }
+  }
+  const durMin = (op && Number(op.duracion_min)) || (s && s.duracion_min) || 60;
   if (!s || !f.fecha.value || !f.hora.value || f.nombre.value.trim().length < 2 || f.telefono.value.replace(/\D/g, '').length < 6) {
     $('#cita-error').textContent = 'Completá servicio, fecha, hora, nombre y teléfono.'; return;
   }
   { const ini = instante(f.fecha.value, f.hora.value);
-    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + (s.duracion_min || 60) * 6e4)))) return; }
+    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + durMin * 6e4)))) return; }
   const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
   const fila = {
-    servicio_id: s.id, servicio_nombre: s.extra?.nombreReserva || s.nombre, precio_ref: s.precio_reserva_texto || s.precio_texto,
-    sena_ref: s.sena_gs ? gs(s.sena_gs) : null, inicio: instante(f.fecha.value, f.hora.value).toISOString(),
+    servicio_id: s.id, servicio_nombre: (op && op.nombreReserva) || s.extra?.nombreReserva || s.nombre, precio_ref: (op && op.precio) || s.precio_reserva_texto || s.precio_texto,
+    sena_ref: op ? (op.sena || (s.sena_gs ? gs(s.sena_gs) : null)) : s.sena_gs ? gs(s.sena_gs) : null, inicio: instante(f.fecha.value, f.hora.value).toISOString(),
+    ...(op ? { variante_id: op.id, fin: new Date(instante(f.fecha.value, f.hora.value).getTime() + durMin * 6e4).toISOString() } : {}),
     cliente_nombre: f.nombre.value.trim(), cliente_telefono: f.telefono.value.trim(), notas: f.notas.value.trim() || null,
     pago: f.pago.value, estado: f.estado.value, origen: 'admin',
-    costo_extra: f.costo_extra.checked || fueraDeHorario(f.fecha.value, f.hora.value, s.duracion_min),
+    costo_extra: f.costo_extra.checked || fueraDeHorario(f.fecha.value, f.hora.value, durMin),
   };
   const { error } = await sb.from('reservas').insert(fila);
   btn.disabled = false;

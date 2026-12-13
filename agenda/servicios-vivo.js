@@ -14,6 +14,9 @@
     if(!Array.isArray(lista)||!lista.length) return false;
     const m=lista.map(s=>{const f=FIJOS.find(x=>x.id===s.id)||{};const o=Object.assign({},s);
       if(f.porHora&&o.porHora===undefined)o.porHora=true; if(typeof f.extra==='string'&&!o.extra)o.extra=f.extra; if(f.evento&&s.cat==='eventos')o.evento=true; return o});
+    // Cursos de un día a coordinar: categoría propia en el selector de turnos + ids para que no se mezclen con las alumnas de cursos
+    if(m.some(s=>s.cat==='perfeccionamiento')&&window.CATEGORIAS&&!CATEGORIAS.some(c=>c.id==='perfeccionamiento')) CATEGORIAS.push({id:'perfeccionamiento',titulo:'Perfeccionamiento',desc:'Cursos de un día con certificado (fecha a coordinar)',color:'#7a5b16'});
+    window.PERF_COORD_IDS=m.filter(s=>s.cat==='perfeccionamiento').flatMap(s=>[s.id,s.curso1d]).filter(Boolean);
     const h=JSON.stringify(m); if(h===ultimo) return false; ultimo=h;
     window.SERVICIOS=m; window.SERVICIOS_FUENTE=desde;
     if(desde==='vivo') try{localStorage.setItem(CACHE,h)}catch(e){}

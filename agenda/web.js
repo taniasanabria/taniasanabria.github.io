@@ -32,7 +32,7 @@ function cuandoWeb(r){if(r.inicio){const l=localPY(r.inicio);return{...l,coord:f
  return{fecha:r.fecha_preferida||localPY(r.creado).fecha,hora:h||'09:00',coord:!h}}
 function webTurno(r,eco){if(borrado('r:'+r.id)||(r.app_id&&DB.borradosApp&&DB.borradosApp[r.app_id]))return false;let t=DB.turnos.find(x=>x.webId===r.id)||(r.app_id?DB.turnos.find(x=>x.id===r.app_id):null);
  /* eco = respuesta a un envío de la app: solo se vincula */if(eco){if(t){t.webId=r.id;t.web=snapT(r)}return false}
-const s=SERVICIOS.find(x=>x.id===r.servicio_id)||(window.svcFijo&&svcFijo(r.servicio_id)),w=cuandoWeb(r),prev=t&&t.web||{};const nuevo=!t;
+const s=SERVICIOS.find(x=>x.id===r.variante_id&&x.cat==='perfeccionamiento')||SERVICIOS.find(x=>x.id===r.servicio_id)||SERVICIOS.find(x=>x.cat==='perfeccionamiento'&&x.nombre===r.servicio_nombre)||(window.svcFijo&&svcFijo(r.servicio_id)),w=cuandoWeb(r),prev=t&&t.web||{};const nuevo=!t;
  if(nuevo){t={id:r.app_id||('w-'+r.id),webId:r.id,nombre:r.cliente_nombre,tel:r.cliente_telefono,email:r.cliente_email||'',servicio:s?s.id:(r.servicio_id||''),servicioNombre:r.servicio_nombre,
    personas:r.personas||1,pagoOp:r.pago||'sena',pagos:[],precio:r.total_gs!=null?num(r.total_gs):precio1(r.precio_ref)||(s?s.precio:0),sena:precio1(r.sena_ref)||(s?s.sena:0),
    dur:r.inicio&&r.fin?Math.round((new Date(r.fin)-new Date(r.inicio))/6e4):(s?s.dur:60),
@@ -143,7 +143,7 @@ function syncMarcar(){if(!N||!N.webPush)return 0;const L=[],now=Date.now();
   L.push({tipo:tp,app_id:x.id,web_id:x.webId||null,mod:x._mod,d})}
  if(L.length){try{N.webPush(JSON.stringify(L))}catch(e){}clearTimeout(syncMarcar.t);syncMarcar.t=setTimeout(()=>{_syncT=0;syncYa()},1500)}return L.length}
 /** Horarios/cupos que Tania carga en el editor de cursos del panel. */
-function cursosWeb(lista){const m={},din=[];for(const c of lista||[]){for(const id of c.ids||[c.id])m[id]={horarios:c.horarios||[],cupo:c.cupo,clases:c.clases||1,curso:c.id};
+function cursosWeb(lista){const m={},din=[];const coord=new Set(window.PERF_COORD_IDS||[]);for(const c of lista||[]){if(coord.has(c.id)||c.modo==='a_coordinar'||(c.extra&&c.extra.modo==='a_coordinar'))continue;for(const id of c.ids||[c.id])m[id]={horarios:c.horarios||[],cupo:c.cupo,clases:c.clases||1,curso:c.id};
   // 1.11.0 · cursos nuevos del panel (los que no están en catalogo.js): nombre, cuota mensual, matrícula y meses
   const monto=t=>{const x=/(\d{1,3}(?:\.\d{3})+|\d{4,})/.exec(String(t||''));return x?parseInt(x[1].replace(/\./g,''),10):0};
   const mk=(id,nombre,precioTxt,mat)=>{const mens=/mes/i.test(precioTxt||'')||num(c.meses)>1;let n=num(c.meses);if(!n){const d=/(\d+)\s*mes/i.exec(c.duracion||'');n=d?+d[1]:1}if(!mens)n=1;
@@ -183,7 +183,7 @@ async function horariosLibresDe(x){const k=(x.servicio||'')+'|'+(x.fecha||'');if
 function libresCache(x){const k=(x.servicio||'')+'|'+(x.fecha||'');return LIBRES[k]?LIBRES[k].v:null}
 function msgAprobacion(tipo,x){const c=x.comp||{},P=pagoCfg();
  if(tipo==='r'){const s=svc(x.servicio),total=x.pagoOp==='total',m=total?num(x.precio):(num(x.sena)||num(x.precio));
-  return mensajeAprobacion({horariosLibres:sinHora(x)?libresCache(x):null,recargo:gs(RECARGO_GS),mapa:NEGOCIO.mapa||'',direccion:NEGOCIO.direccion||'',tipo:'r',nombre:x.nombre,servicio:(x.servicioNombre||s.nombre)+(x.ondas?' + peinado en ondas (rulos)':''),fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,
+  return mensajeAprobacion({cert:s.cat==='perfeccionamiento',horariosLibres:sinHora(x)?libresCache(x):null,recargo:gs(RECARGO_GS),mapa:NEGOCIO.mapa||'',direccion:NEGOCIO.direccion||'',tipo:'r',nombre:x.nombre,servicio:(x.servicioNombre||s.nombre)+(x.ondas?' + peinado en ondas (rulos)':''),fecha:x.fecha?fLarga(x.fecha):'a coordinar',hora:sinHora(x)?'a coordinar':x.hora,
    monto:m?gs(m):'a coordinar',pago:total?'el total':'la seña',comprobante_estado:c.estado,comprobante_ruta:c.ruta,plantilla:P.mensaje_aprobacion,datos_pago:P.datos_pago})}
  const cu=cur(x.curso),pf=window.datosCurso1Dia&&datosCurso1Dia(x.curso);return mensajeAprobacion({tipo:'i',nombre:x.nombre,curso:x.cursoNombre||cu.nombre,horario:x.horario||'',monto:num(x.matricula)?gs(num(x.matricula)):'a coordinar',pago:pf?'la reserva del cupo':'la matrícula',
   ...(pf?{perf:pf,mapa:NEGOCIO.mapa||'',direccion:NEGOCIO.direccion||''}:{}),

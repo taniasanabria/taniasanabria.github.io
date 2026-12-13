@@ -8,7 +8,7 @@
  *   chips: [{ etiqueta, tipo: 'preguntar'|'reservar'|'whatsapp'|'enlace', valor }]
  *   estado: objeto que el motor actualiza entre mensajes ({ ultimoServicio, fallos }).
  */
-import { opcionesCurso, formatoGs, esPerf, perfVigente, fechaPerf, horaPerf, duracionPerf, reservaPerf } from './render.js?v=20261213a';
+import { opcionesCurso, formatoGs, esPerf, esPerfAgenda, opcionesPerf, senaPerf, perfVigente, fechaPerf, horaPerf, duracionPerf, reservaPerf } from './render.js?v=20261213b';
 
 // ------------------------------------------------------------------ texto
 export const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -175,6 +175,14 @@ function lineaCurso(o) {
 }
 // Cursos de un día (Perfeccionamiento y Actualización): fecha, horario, certificado y reserva de cupo (sin "matrícula" ni saldo).
 function precioPerf(s) {
+  if (esPerfAgenda(s)) {
+    // Curso a coordinar: opciones con precio, duración e inclusiones (datos en vivo), seña y calendario. Sin "saldo".
+    const sena = senaPerf(s);
+    return ['Fecha: **a coordinar**, elegís el día y la hora que mejor te queden en el calendario (con los horarios libres de Tania).',
+      ...opcionesPerf(s).map((o) => `• **${o.etiqueta}:** ${o.precio}${o.duracion ? ` · ${o.duracion}` : ''}${o.incluye ? ` · ${sinPunto(o.incluye)}` : ''}.`),
+      sena ? `Reservás tu fecha con una seña de **${sena}**, por transferencia o QR (los datos te aparecen al confirmar la reserva).` : 'La reserva se coordina con Tania.',
+      '🎓 Incluye certificado.'].join('\n');
+  }
   const f = fechaPerf(s); const dur = duracionPerf(s); const r = reservaPerf(s);
   return [f ? `Fecha: **${f.completo}**${horaPerf(s) ? `, de ${horaPerf(s)}` : ''}${dur ? ` (${dur})` : ''}.` : '',
     `Valor del curso: **${s.precio || 'a confirmar'}**.`,
@@ -182,7 +190,7 @@ function precioPerf(s) {
     '🎓 Incluye certificado.'].filter(Boolean).join('\n');
 }
 function perfVigentes(catalogo) {
-  return catalogo.servicios.filter((s) => perfVigente(s)).sort((a, b) => (a.fecha + (a.hora_inicio || '')).localeCompare(b.fecha + (b.hora_inicio || '')));
+  return catalogo.servicios.filter((s) => perfVigente(s)).sort((a, b) => ((a.fecha || '9999-12-31') + (a.hora_inicio || '')).localeCompare((b.fecha || '9999-12-31') + (b.hora_inicio || '')));
 }
 function precioCurso(s) {
   if (esPerf(s)) return precioPerf(s);
@@ -208,7 +216,7 @@ function senaDe(s) {
   return s.sena ? `Seña para reservar: **${s.sena}** (se descuenta del total).` : 'La seña de este servicio te la confirma Tania.';
 }
 function chipsReserva(s) {
-  const verbo = esPerf(s) ? 'Reservar mi cupo' : s.categoria === 'academia' ? 'Inscribirme' : 'Reservar';
+  const verbo = esPerfAgenda(s) ? 'Reservar mi fecha' : esPerf(s) ? 'Reservar mi cupo' : s.categoria === 'academia' ? 'Inscribirme' : 'Reservar';
   if (s.variantes && s.variantes.length) return s.variantes.map((v) => ({ ...chip(`📅 ${verbo}: ${v.etiqueta}`, 'reservar', v.id), principal: true }));
   return [{ ...chip(`📅 ${verbo}`, 'reservar', s.id), principal: true }];
 }
@@ -360,8 +368,8 @@ export function responder(textoOriginal, catalogo, estado = {}) {
   if ((quiere.perfeccionamiento || (pideCertificado && cursosDia.length)) && !(s && esPerf(s))) {
     const intro = 'Los cursos de **Perfeccionamiento y Actualización** son jornadas de **un solo día** (suelen durar entre 2 y 5 horas) y **incluyen certificado**. 🎓' + (pideCertificado && !quiere.perfeccionamiento ? ' Para el certificado de los otros cursos consultale a Tania.' : '');
     if (!cursosDia.length) return fin({ texto: `${intro}\nPor ahora no hay fechas cargadas: ¡pronto vas a ver las próximas! Si querés, escribile a Tania y te avisa apenas haya fecha.`, chips: [pedirTania(waConsulta)] });
-    const lineaDia = (c) => { const f = fechaPerf(c); return `${c.nombre}: ${f ? f.largo : ''}${horaPerf(c) ? `, ${horaPerf(c)}` : ''}${duracionPerf(c) ? ` (${duracionPerf(c)})` : ''} · ${c.precio || 'precio a confirmar'}`; };
-    return fin({ texto: `${intro}\nPróximas fechas:\n${lista(cursosDia.map(lineaDia))}\nTe abro la reserva del cupo cuando elijas uno.`, chips: cursosDia.slice(0, 6).map((c) => chip(c.nombre, 'reservar', c.id)) });
+    const lineaDia = (c) => { if (esPerfAgenda(c)) return `${c.nombre}: fecha a coordinar · ${opcionesPerf(c).map((o) => `${o.etiqueta} ${o.precio}${o.duracion ? ` (${o.duracion})` : ''}`).join(' / ')}${senaPerf(c) ? ` · seña ${senaPerf(c)}` : ''}`; const f = fechaPerf(c); return `${c.nombre}: ${f ? f.largo : ''}${horaPerf(c) ? `, ${horaPerf(c)}` : ''}${duracionPerf(c) ? ` (${duracionPerf(c)})` : ''} · ${c.precio || 'precio a confirmar'}`; };
+    return fin({ texto: `${intro}\n${cursosDia.some((c) => !esPerfAgenda(c)) ? 'Próximas fechas' : 'Cursos disponibles'}:\n${lista(cursosDia.map(lineaDia))}\nTe abro la reserva cuando elijas uno.`, chips: cursosDia.slice(0, 6).flatMap((c) => (esPerfAgenda(c) ? chipsReserva(c) : [chip(c.nombre, 'reservar', c.id)])) });
   }
 
   // 2. Varios servicios posibles → que elija
@@ -376,6 +384,7 @@ export function responder(textoOriginal, catalogo, estado = {}) {
   // 3. Reservar
   if (quiere.reservar && !quiere.cancelar) {
     if (s && esPerf(s)) {
+      if (esPerfAgenda(s)) return fin({ texto: `¡Genial! 🥰 Te abro la **reserva** de **${s.nombre}**: elegís la opción, el día y la hora en el calendario y ves la seña a pagar.\n${precioPerf(s)}`, chips: [...chipsReserva(s), chipServicio(s, 'incluye', 'Ver detalles')] });
       return fin({ texto: perfVigente(s) ? `¡Genial! 🥰 Te abro la **reserva de cupo** de **${s.nombre}**. Completás nombre, teléfono y email y al instante ves cuánto pagás y los datos para transferencia o QR.\n${precioPerf(s)}` : `**${s.nombre}** ya se realizó. Mirá las próximas fechas de Perfeccionamiento y Actualización o consultale a Tania.`, chips: perfVigente(s) ? [...chipsReserva(s), chipServicio(s, 'incluye', 'Ver detalles')] : [chip('Ver próximas fechas', 'preguntar', 'perfeccionamiento'), pedirTania(waConsulta)] });
     }
     if (s && s.categoria === 'academia') {

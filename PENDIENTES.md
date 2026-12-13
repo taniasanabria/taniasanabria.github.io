@@ -133,3 +133,12 @@ No se inventó ningún dato. Donde había contradicciones se mantuvo el texto ac
 - Para publicar uno: Panel → Cursos → "＋ Nuevo curso de un día" (también desde la agenda: ☰ Menú → Cursos).
 - Falta aplicar en Supabase `supabase/migracion-perfeccionamiento-2026-12-13.sql` (validación del curso, bloqueo de horarios, asistencia y certificado).
 - A confirmar con Harold/Tania: nombres, fechas, precios, si se paga seña (reserva del cupo) o el total al reservar, cupos, modalidad/lugar y el texto del certificado (hoy: "participó y completó el curso…", firma "Tania Sanabria · Instructora").
+
+### Cursos de un día "a coordinar" con opciones (13/12/2026)
+- Primer curso real: **Perfeccionamiento de un día: Maquillaje Social Alta Gama Piel Blindada** — *Solo demostración* Gs. 500.000 (3 h, modelo incluida) y *Demostración + Práctica* Gs. 850.000 (5 h, materiales y modelo incluidos). Seña Gs. 100.000 en ambas. Fecha a coordinar.
+- Falta aplicar en Supabase `supabase/migracion-perfeccionamiento-a-coordinar-2026-12-13.sql` (crea el curso, duración por opción, recargo, asistencia/certificado de reservas). Copia en `/workspace/sql-tania/migracion-perfeccionamiento-a-coordinar-2026-12-13.txt`.
+- Cómo funciona: la alumna elige opción + día + hora en el calendario de reservas (mismos horarios libres, tachados, domingo/feriado/fuera de horario con recargo Gs. 50.000). Queda como reserva con seña y comprobante; pendiente/aprobada ocupa el horario en la agenda. Tania aprueba/rechaza como cualquier turno.
+- Tania puede crear/editar estos cursos (opciones, precio, duración, qué incluye, seña, fecha fija o a coordinar) en Panel → Cursos (o ☰ Menú de la agenda → Cursos), y agendar a mano una alumna desde la agenda (Nuevo turno → categoría "Perfeccionamiento") o desde Reservas del panel.
+- Duraciones elegidas (editables en el panel): 3 h solo demostración, 5 h demostración + práctica.
+- Los cursos de fecha fija con cupos siguen igual (inscripción). Si el celular tiene la app de la agenda instalada, las reservas de estos cursos se ven igual que cualquier turno; el APK no necesita recompilarse.
+

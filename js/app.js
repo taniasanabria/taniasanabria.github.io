@@ -2,12 +2,12 @@
  * app.js: interacción del sitio (menú, detalles, visor de fotos, formulario de reserva, compartir).
  * El contenido principal ya viene en el HTML; aquí solo se agrega comportamiento.
  */
-import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261213a';
-import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261213a';
+import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261213b';
+import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261213b';
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
 import { crearVisor } from './visor.js?v=20261107c';
 import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
-import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261213a';
+import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261213b';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -213,7 +213,7 @@ async function generarHorasLibres(datos, silencioso = false) {
     else libres = await rpc('horarios_libres', { p_fecha: fecha, p_servicio: datos.id });
     // Clases presenciales de alumnas: también ocupan (si la base todavía no las cuenta, se suman acá).
     const sv = (catalogo.servicios || []).find((x) => x.id === (datos.servicioId || datos.id));
-    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, (sv && sv.duracionMin) || 60));
+    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, datos.duracionMin || (sv && sv.duracionMin) || 60));
   } catch (err) {
     if (n !== pedidoHoras) return;
     if (silencioso) return;
@@ -384,7 +384,7 @@ function esFueraDeHorario() {
 
 function actualizarAvisoExtra() {
   const datos = reservas[$('#r-servicio').value];
-  const aplica = !!(datos && datos.categoria !== 'academia' && datos.id !== 'consulta');
+  const aplica = !!(datos && (datos.categoria !== 'academia' || datos.perfAgenda) && datos.id !== 'consulta');
   $('#r-extra-monto').textContent = gs(RECARGO_GS());
   $('#r-extra').hidden = !(aplica && esFueraDeHorario());
   actualizarTotal();
@@ -393,7 +393,7 @@ function actualizarAvisoExtra() {
 /** Precio base + peinado en ondas + recargo (domingo/feriado/fuera de horario). El servidor lo vuelve a calcular. */
 function calcularTotal() {
   const datos = reservas[$('#r-servicio').value];
-  if (!datos || datos.categoria === 'academia' || datos.id === 'consulta') return null;
+  if (!datos || (datos.categoria === 'academia' && !datos.perfAgenda) || datos.id === 'consulta') return null;
   const base = numGs(datos.precio);
   const ondas = $('#r-ondas').checked ? ONDAS_GS() : 0;
   const recargo = esFueraDeHorario() ? RECARGO_GS() : 0;
@@ -420,7 +420,11 @@ function actualizarServicio() {
   const datos = reservas[$('#r-servicio').value];
   const info = $('#r-servicio-info');
   info.textContent = datos && datos.precio ? `Valor de referencia: ${datos.precio}` : '';
-  if (datos && datos.categoria === 'academia') {
+  if (datos && datos.perfAgenda) {
+    // Curso de un día a coordinar: opción elegida, qué incluye y cuánto dura (el horario libre ya considera esa duración).
+    const dur = datos.duracionMin ? `${Math.floor(datos.duracionMin / 60) ? Math.floor(datos.duracionMin / 60) + (Math.floor(datos.duracionMin / 60) === 1 ? ' hora' : ' horas') : ''}${datos.duracionMin % 60 ? ` ${datos.duracionMin % 60} min` : ''}`.trim() : '';
+    info.textContent = [datos.precio ? `Valor: ${datos.precio}` : '', datos.incluye, dur ? `Duración: ${dur}` : '', 'Incluye certificado'].filter(Boolean).join(' · ');
+  } else if (datos && datos.categoria === 'academia') {
     info.innerHTML = `${esc(info.textContent)} · <button type="button" class="btn-link" data-reservar="${esc(datos.id)}">Inscribite online y pagá por transferencia o QR</button>`;
   }
   $('#r-tocado-campo').hidden = !(datos && datos.permiteTocado);
@@ -456,7 +460,7 @@ async function abrirCurso(id, origen) {
 }
 
 function abrirReserva(idServicio, origen, { forzar = false } = {}) {
-  if (!forzar && reservas[idServicio] && reservas[idServicio].categoria === 'academia') { abrirCurso(idServicio, origen); return; }
+  if (!forzar && reservas[idServicio] && reservas[idServicio].categoria === 'academia' && !reservas[idServicio].perfAgenda) { abrirCurso(idServicio, origen); return; }
   const form = $('#form-reserva');
   form.hidden = false;
   $('#reserva-ok').hidden = true;

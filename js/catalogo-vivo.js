@@ -6,7 +6,7 @@
  *   CatalogoVivo.cargar().then(lista => { window.SERVICIOS = lista; (repintar los selectores) });
  *   CatalogoVivo.vigilar(lista => {...}, 60000)   // vuelve a leer cada 60 s y avisa solo si cambió algo
  * Solo lee servicios activos (la política pública ya los filtra). Los cursos (categoria 'academia') se omiten:
- * la agenda los maneja con su propio catálogo de cursos.
+ * la agenda los maneja con su propio catálogo de cursos. Excepción: las opciones de los cursos de un día "a coordinar" se agregan como servicios (cat 'perfeccionamiento').
  */
 (function (g) {
   const U = 'https://wfngdgqihtiqkokhxjqv.supabase.co';
@@ -24,7 +24,23 @@
       const r = await fetch(`${U}/rest/v1/servicios?select=id,categoria,nombre,precio_texto,precio_gs,sena_gs,duracion_min,orden,extra&categoria=neq.academia&order=orden.asc,nombre.asc`,
         { headers: { apikey: k, Authorization: 'Bearer ' + k } });
       if (!r.ok) throw new Error('No se pudo leer el catálogo (' + r.status + ')');
-      return (await r.json()).map(aForma);
+      const lista = (await r.json()).map(aForma);
+      // Cursos de un día "a coordinar": cada opción (precio, seña y duración propios) se ofrece como un servicio más para agendar a mano.
+      try {
+        const q = await fetch(`${U}/rest/v1/servicios?select=id,nombre,sena_gs,orden,extra&categoria=eq.academia&order=orden.asc`, { headers: { apikey: k, Authorization: 'Bearer ' + k } });
+        if (q.ok) {
+          for (const c of await q.json()) {
+            const ex = c.extra || {};
+            if (ex.tipo !== 'perfeccionamiento' || ex.modo !== 'a_coordinar' || !Array.isArray(ex.variantes)) continue;
+            for (const v of ex.variantes) {
+              if (!v || !v.id) continue;
+              lista.push({ id: v.id, cat: 'perfeccionamiento', nombre: v.nombreReserva || `${c.nombre} · ${v.etiqueta}`, precio: enNumero(v.precio), sena: enNumero(v.sena) || c.sena_gs || 0,
+                dur: Number(v.duracion_min) || 180, txt: `${v.precio || ''}${v.duracion_min ? ' · ' + v.duracion_min / 60 + ' h' : ''}`, curso1d: c.id });
+            }
+          }
+        }
+      } catch (e) { /* sin cursos a coordinar: la lista de servicios sigue igual */ }
+      return lista;
     },
     vigilar(cb, cadaMs) {
       let ultimo = null;

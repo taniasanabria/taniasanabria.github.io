@@ -211,7 +211,19 @@ export function textoMatricula(s) {
 }
 
 /** Ficha de un curso de un día: fecha, horario, certificado y lo que se paga para reservar el cupo. */
+function fichaPerfAgenda(s) {
+  const filas = [['Fecha', '<strong>A coordinar</strong>: elegís el día y la hora que preferís en el calendario, con los horarios libres de Tania.']];
+  for (const o of opcionesPerf(s)) {
+    filas.push([esc(o.etiqueta), `<strong>${esc(o.precio)}</strong>${o.duracion ? ` · ${esc(o.duracion)} de duración` : ''}${o.incluye ? `<br><small>${esc(o.incluye)}</small>` : ''}`]);
+  }
+  const sena = senaPerf(s);
+  filas.push(['Reserva', sena ? `Reservás tu fecha con una seña de <strong>${esc(sena)}</strong>, por transferencia o QR: los datos aparecen al confirmar tu reserva.` : 'Se coordina con Tania al confirmar tu reserva.']);
+  filas.push(['Certificado', `${icono('graduation-cap')} <strong>Incluye certificado</strong> a tu nombre, con el curso, la fecha y las horas`]);
+  return `<dl class="ficha-curso ficha-perf">${filas.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+}
+
 function fichaPerf(s) {
+  if (esPerfAgenda(s)) return fichaPerfAgenda(s);
   const f = fechaPerf(s); const dur = duracionPerf(s); const r = reservaPerf(s);
   const filas = [];
   if (f) filas.push(['Fecha', `<strong>${esc(f.completo)}</strong>`]);
@@ -256,7 +268,25 @@ const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio'
 export const esPerf = (s) => !!s && s.categoria === 'academia' && s.tipo === 'perfeccionamiento';
 export const hoyParaguay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Asuncion' }).format(new Date());
 /** Curso de un día con fecha válida que todavía no pasó (los que ya se dieron no se ofrecen). */
-export const perfVigente = (s, hoy = hoyParaguay()) => esPerf(s) && /^\d{4}-\d{2}-\d{2}$/.test(s.fecha || '') && s.fecha >= hoy;
+/** Curso "a coordinar": sin fecha fija. La alumna elige opción, día y hora en el calendario de reservas (se reserva con una seña). */
+export const esPerfAgenda = (s) => esPerf(s) && s.modo === 'a_coordinar' && Array.isArray(s.variantes) && s.variantes.length > 0;
+/** Curso de un día que se puede reservar: a coordinar (siempre), o con fecha válida que todavía no pasó. */
+export const perfVigente = (s, hoy = hoyParaguay()) => esPerf(s) && (esPerfAgenda(s) || (/^\d{4}-\d{2}-\d{2}$/.test(s.fecha || '') && s.fecha >= hoy));
+/** "180" → "3 horas"; "150" → "2 h 30 min". */
+export function horasTexto(min) {
+  const m = Number(min); if (!m || m < 1) return '';
+  const h = Math.floor(m / 60); const r = m % 60;
+  return h ? (r ? `${h} h ${r} min` : `${h} ${h === 1 ? 'hora' : 'horas'}`) : `${r} min`;
+}
+/** Opciones de un curso a coordinar: nombre, precio, seña, duración y qué incluye. */
+export function opcionesPerf(s) {
+  return (s.variantes || []).map((v) => ({ id: v.id, etiqueta: v.etiqueta, precio: v.precio, sena: v.sena || '', min: Number(v.duracion_min) || 0, duracion: horasTexto(v.duracion_min), incluye: v.incluye || '' }));
+}
+/** Seña común de las opciones ("Gs. 100.000"), o '' si no hay o difiere. */
+export function senaPerf(s) {
+  const ss = [...new Set(opcionesPerf(s).map((o) => o.sena).filter(Boolean))];
+  return ss.length === 1 ? ss[0] : '';
+}
 export function fechaPerf(s) {
   const d = new Date((s.fecha || '') + 'T12:00:00Z');
   if (Number.isNaN(d.getTime())) return null;
@@ -280,6 +310,7 @@ export function reservaPerf(s) {
 
 /** Tarjeta de un curso de un día. */
 export function tarjetaPerf(s, manifiesto) {
+  if (esPerfAgenda(s)) return tarjetaPerfAgenda(s, manifiesto);
   const fotos = fotosDisponibles(s.fotos, manifiesto);
   const f = fechaPerf(s);
   const tamano = '(min-width: 1100px) 340px, (min-width: 700px) 45vw, 92vw';
@@ -303,10 +334,36 @@ export function tarjetaPerf(s, manifiesto) {
 </article>`;
 }
 
+/** Tarjeta de un curso a coordinar: sus opciones (precio, duración, qué incluye), la seña y un botón por opción. */
+function tarjetaPerfAgenda(s, manifiesto) {
+  const fotos = fotosDisponibles(s.fotos, manifiesto);
+  const tamano = '(min-width: 1100px) 340px, (min-width: 700px) 45vw, 92vw';
+  const media = fotos.length ? imagen(fotos[0], manifiesto, { alt: `${s.nombre}`, sizes: tamano, anchoMax: 960 }) : marcador();
+  const ops = opcionesPerf(s); const sena = senaPerf(s);
+  return `
+<article class="tarjeta tarjeta-perf tarjeta-perf-coord" id="servicio-${esc(s.id)}">
+  <button type="button" class="tarjeta-media" data-detalle="${esc(s.id)}"><span class="solo-lector">Ver detalles de ${esc(s.nombre)}</span>${media}<span class="perf-fecha perf-coord" aria-hidden="true">${icono('calendar-check')}<i>A coordinar</i></span></button>
+  <div class="tarjeta-cuerpo">
+    <p class="perf-etiqueta">Curso de un día · fecha a coordinar</p>
+    <h3 class="tarjeta-titulo">${esc(s.nombre)}</h3>
+    <p class="tarjeta-resumen">${esc(s.resumen)}</p>
+    <ul class="perf-opciones">${ops.map((o) => `<li>
+      <div><strong>${esc(o.etiqueta)}</strong><span class="perf-op-precio">${esc(o.precio)}</span>${o.duracion ? `<small>${icono('clock')} ${esc(o.duracion)}</small>` : ''}${o.incluye ? `<small>${esc(o.incluye)}</small>` : ''}</div>
+      <button type="button" class="btn btn-secundario" data-reservar="${esc(o.id)}" aria-label="${esc(s.cta || 'Reservar mi fecha')}: ${esc(o.etiqueta)}">Elegir</button></li>`).join('')}</ul>
+    <p class="perf-cert">${icono('graduation-cap')} Incluye certificado</p>
+    ${sena ? `<p class="perf-sena">Reservás tu fecha con una seña de <strong>${esc(sena)}</strong>.</p>` : ''}
+    <div class="tarjeta-acciones">
+      <button type="button" class="btn btn-primario" data-reservar="${esc(ops[0].id)}">${esc(s.cta || 'Reservar mi fecha')}</button>
+      <button type="button" class="btn btn-texto" data-detalle="${esc(s.id)}">Ver detalles ${icono('chevron-right')}</button>
+    </div>
+  </div>
+</article>`;
+}
+
 /** Bloque "Perfeccionamiento y Actualización" de la sección Academia (sin cursos cargados: aviso de próximas fechas). */
 export function bloquePerf(servicios, manifiesto) {
   const hoy = hoyParaguay();
-  const lista = servicios.filter((s) => perfVigente(s, hoy)).sort((a, b) => (a.fecha + (a.hora_inicio || '')).localeCompare(b.fecha + (b.hora_inicio || '')));
+  const lista = servicios.filter((s) => perfVigente(s, hoy)).sort((a, b) => ((a.fecha || '9999-12-31') + (a.hora_inicio || '')).localeCompare((b.fecha || '9999-12-31') + (b.hora_inicio || '')));
   return `<section class="perf-bloque" id="perfeccionamiento" aria-labelledby="titulo-perf">
     <header class="perf-cab">
       <p class="sobretitulo">Cursos de un solo día</p>
@@ -346,14 +403,14 @@ export function detalleServicio(s, manifiesto) {
     ? `<p class="descarga-pdf"><a class="btn btn-secundario" href="${esc(s.pdf.url)}" download rel="noopener">${icono('file-pdf')} Descargar PDF${s.pdf.tam ? ` <small>(${s.pdf.tam >= 1048576 ? (s.pdf.tam / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(s.pdf.tam / 1024)) + ' KB'})</small>` : ''}</a></p>`
     : '';
 
-  const perfPie = esPerf(s)
+  const perfPie = esPerf(s) && !esPerfAgenda(s)
     ? (perfVigente(s)
       ? `<div class="pie-opcion"><div><span class="pie-etiqueta">${icono('graduation-cap')} Curso de un día · con certificado</span><span class="pie-precio">${esc(s.precio)}</span></div><button type="button" class="btn btn-primario" data-reservar="${esc(s.id)}">${esc(s.cta || 'Reservar mi cupo')}</button></div>`
       : `<div class="pie-opcion"><div><span class="pie-etiqueta">Este curso ya se realizó</span><span class="pie-precio"><a href="#perfeccionamiento">Ver próximas fechas</a></span></div></div>`)
     : '';
   const pie = perfPie ? perfPie : s.variantes
     ? s.variantes
-        .map((v) => `<div class="pie-opcion"><div><span class="pie-etiqueta">${esc(v.etiqueta)}</span><span class="pie-precio">${esc(v.precio)}</span></div><button type="button" class="btn btn-primario" data-reservar="${esc(v.id)}">${esc(s.cta || 'Reservar')}</button></div>`)
+        .map((v) => `<div class="pie-opcion"><div><span class="pie-etiqueta">${esc(v.etiqueta)}${esPerfAgenda(s) && v.duracion_min ? ` · ${esc(horasTexto(v.duracion_min))}` : ''}</span><span class="pie-precio">${esc(v.precio)}</span></div><button type="button" class="btn btn-primario" data-reservar="${esc(v.id)}">${esc(s.cta || 'Reservar')}</button></div>`)
         .join('')
     : `<div class="pie-opcion"><div><span class="pie-etiqueta">${s.categoria === 'academia' ? esc(textoMatricula(s)) : s.sena ? `Seña ${esc(s.sena)}` : 'Valor de referencia'}</span><span class="pie-precio">${esc(s.precio)}${s.categoria === 'academia' ? ' <small>el curso, aparte</small>' : s.precioNota ? ` <small>${esc(s.precioNota)}</small>` : ''}</span></div><button type="button" class="btn btn-primario" data-reservar="${esc(s.id)}">${esc(s.cta || 'Reservar')}</button></div>`;
 
@@ -450,7 +507,7 @@ export function indiceReservas(servicios) {
   for (const s of servicios) {
     if (s.variantes) {
       for (const v of s.variantes) {
-        mapa[v.id] = { id: v.id, servicioId: s.id, nombre: v.nombreReserva || s.nombre, precio: v.precioReserva || v.precio, sena: v.sena ?? '', accion: v.accion || s.accion, categoria: s.categoria, usaTurno: s.usaTurno === true };
+        mapa[v.id] = { id: v.id, servicioId: s.id, nombre: v.nombreReserva || s.nombre, precio: v.precioReserva || v.precio, sena: v.sena ?? '', accion: v.accion || s.accion, categoria: s.categoria, usaTurno: s.usaTurno === true, ...(esPerfAgenda(s) ? { perfAgenda: true, duracionMin: Number(v.duracion_min) || 0, incluye: v.incluye || '', etiqueta: v.etiqueta } : {}) };
       }
     } else {
       mapa[s.id] = { id: s.id, servicioId: s.id, nombre: s.nombreReserva || s.nombre, precio: s.precioReserva || s.precio, sena: s.sena ?? '', accion: s.accion, categoria: s.categoria, permiteTocado: !!s.permiteTocado, esEvento: !!s.esEvento, usaTurno: s.usaTurno === true };
