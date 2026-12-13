@@ -1,0 +1,59 @@
+# Instagram automatico: cada 30 minutos importa a la galeria las fotos NUEVAS de @taniasanabria__
+# (reconoce el tipo de maquillaje con Gemini, pone el logo si no lo tiene y la sube al album que corresponde).
+# Sin estos secretos no hace nada (termina bien). GitHub -> Settings -> Secrets and variables -> Actions:
+#   IG_ACCESS_TOKEN, GEMINI_API_KEY, SUPABASE_SERVICE_ROLE_KEY
+# Encender/apagar y revisar lo importado: panel de Tania -> Fotos -> "Instagram automatico".
+name: Instagram a la galeria
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      desde:
+        description: 'Opcional (prueba): importar publicaciones desde esta fecha ISO, ej. 2026-12-13T00:00:00-03:00'
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: instagram-galeria
+  cancel-in-progress: false
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verificar secretos
+        id: s
+        env:
+          A: ${{ secrets.IG_ACCESS_TOKEN }}
+          B: ${{ secrets.GEMINI_API_KEY }}
+          C: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -n "$A" ] && [ -n "$B" ] && [ -n "$C" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Instagram automatico sin configurar (faltan secretos). No se hace nada."; fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == '1'
+        with:
+          sparse-checkout: |
+            tools/instagram
+            img/logo-marca.png
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        if: steps.s.outputs.ok == '1'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/instagram/package-lock.json
+      - name: Instalar
+        if: steps.s.outputs.ok == '1'
+        working-directory: tools/instagram
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Importar
+        if: steps.s.outputs.ok == '1'
+        working-directory: tools/instagram
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          IG_DESDE: ${{ github.event.inputs.desde }}
+        run: node importar.mjs

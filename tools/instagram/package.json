@@ -1,0 +1,16 @@
+{
+  "name": "importador-instagram",
+  "private": true,
+  "type": "module",
+  "description": "Importa fotos nuevas del Instagram de Tania a la galeria (GitHub Actions).",
+  "scripts": {
+    "importar": "node importar.mjs",
+    "probar": "node probar.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "sharp": "^0.34.0"
+  }
+}

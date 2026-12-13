@@ -269,7 +269,7 @@ async function cargarBase() {
 }
 
 // ------------------------------------------------------------------ pestañas
-const cargadores = { citas: cargarCitas, horarios: cargarHorarios, fotos: cargarFotos, cursos: cargarCursos, servicios: pintarServicios, ajustes: pintarAjustes, resumen: () => window.panelExtras && window.panelExtras.cargar() };
+const cargadores = { citas: cargarCitas, horarios: cargarHorarios, fotos: () => { cargarFotos(); window.panelIG && window.panelIG.cargar(); }, cursos: cargarCursos, servicios: pintarServicios, ajustes: pintarAjustes, resumen: () => window.panelExtras && window.panelExtras.cargar() };
 // Módulo extras.js (Resumen: métricas, recordatorios, lista de espera, certificados) usa lo mismo que el panel.
 window.panelBase = { sb, estado, toast: (...a) => toast(...a), urlWhatsApp: (...a) => urlWhatsApp(...a), esc: (...a) => esc(...a) };
 function elegirTab(nombre, foco = true) {
