@@ -1,6 +1,8 @@
 // Fotos -> "Instagram automatico": lo que el importador (GitHub Actions, tools/instagram) trajo de @taniasanabria__.
 // Tania puede encenderlo/apagarlo, ver la ultima revision, mover una foto a otro album, aprobarla o quitarla.
 // Requiere supabase/migracion-instagram-galeria-2026-12-13.sql (si falta, la seccion lo avisa y no molesta).
+// Dos cosas separadas: (1) importacion AUTOMATICA (solo lo nuevo, interruptor) y (2) "Importar fotos anteriores": rango Desde/Hasta + boton
+// "Importar ahora" (Edge Function ig-importar -> GitHub Actions) con el avance en vivo desde ig_estado.manual_* (supabase/migracion-instagram-importar-manual-2026-12-13.sql).
 const B = () => window.panelBase;
 const $ = (s, r = document) => r.querySelector(s);
 // Mismo mapa que tools/instagram/lib.mjs (album de la galeria que recibe cada servicio).
@@ -17,9 +19,13 @@ const fecha = (ts) => ts ? new Intl.DateTimeFormat('es-PY', { timeZone: 'America
 // Fecha "Importar desde": se guarda en ig_estado.desde como las 00:00 de ese dia en Paraguay (UTC-3 todo el ano).
 const TZ_PY = 'America/Asuncion';
 const diaPY = (ts) => ts ? new Intl.DateTimeFormat('en-CA', { timeZone: TZ_PY, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)) : '';
-const fechaLarga = (ts) => ts ? new Intl.DateTimeFormat('es-PY', { timeZone: TZ_PY, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts)) : '-';
 const faltaTabla = (e) => e && /does not exist|schema cache|PGRST20|42P01/.test((e.message || '') + (e.code || ''));
-let filas = [], filtro = 'todas', cfg = null;
+// "YYYY-MM-DD" -> "1 de noviembre de 2026"
+const diaLargo = (d) => d ? new Intl.DateTimeFormat('es-PY', { timeZone: TZ_PY, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d + 'T12:00:00-03:00')) : '';
+const CORTE_MIN = 10 * 60000; // una importacion sin señales de vida por 10 minutos se considera interrumpida
+const enMarcha = (c) => !!c && ['pendiente', 'en_curso'].includes(c.manual_estado) && Date.now() - new Date(c.manual_actualizado || 0).getTime() < CORTE_MIN;
+const interrumpida = (c) => !!c && ['pendiente', 'en_curso'].includes(c.manual_estado) && !enMarcha(c);
+let filas = [], filtro = 'todas', cfg = null, rango = { desde: '', hasta: '' }, temporizador = null, iniciando = false;
 
 function destinos() {
   const { estado } = B();
@@ -39,7 +45,7 @@ function estilos() {
   const st = document.createElement('style'); st.id = 'ig-estilos';
   st.textContent = '#ig-auto summary{cursor:pointer;font-weight:600}#ig-auto .ig-cab{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.6rem 0}#ig-auto .ig-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.8rem;margin-top:.6rem}'
     + '#ig-auto .ig-item{border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:.6rem;display:flex;flex-direction:column;gap:.4rem}#ig-auto .ig-item img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#f3eee9}'
-    + '#ig-auto .ig-desde{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .6rem;margin:.2rem 0 .8rem;padding:.6rem .8rem;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:rgba(201,162,74,.06)}#ig-auto .ig-desde label{margin:0}#ig-auto .ig-desde input[type=date]{width:auto;min-width:170px;margin-top:.3rem}#ig-auto .ig-desde .ig-ayuda{flex-basis:100%;margin:0}'
+    + '#ig-auto .ig-tit{margin:.9rem 0 .2rem;font-size:1rem}#ig-auto .ig-manual{margin:.9rem 0;padding:.8rem 1rem;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:rgba(201,162,74,.06)}#ig-auto .ig-manual h4{margin:0 0 .3rem;font-size:1rem}#ig-auto .ig-rango{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .8rem;margin:.4rem 0}#ig-auto .ig-rango label{margin:0}#ig-auto .ig-rango input[type=date]{width:auto;min-width:160px;margin-top:.3rem}#ig-auto .ig-estado-manual{margin-top:.6rem}#ig-auto .ig-estado-manual progress{width:100%;height:12px;accent-color:#a8832e}#ig-auto .ig-ok{color:#2f6b3a}'
     + '#ig-auto .ig-sin{aspect-ratio:4/5;display:grid;place-items:center;border-radius:8px;background:#f3eee9;color:#7a6a60;text-align:center;padding:1rem}#ig-auto .ig-acc{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros [aria-pressed="true"]{font-weight:700;outline:2px solid currentColor}#ig-auto .ig-err{color:#a33}';
   document.head.append(st);
 }
@@ -63,51 +69,115 @@ async function cargar() {
   if (faltaTabla(e.error) || faltaTabla(l.error)) { c.innerHTML = '<p class="vacio">Todavía no está activado: falta un paso de configuración que hace Harold.</p>'; return; }
   if (e.error || l.error) { c.innerHTML = '<p class="vacio">' + esc((e.error || l.error).message) + '</p>'; return; }
   cfg = e.data; filas = l.data || [];
-  pintar();
+  if (cfg && cfg.manual_desde && !rango.desde) rango = { desde: diaPY(cfg.manual_desde), hasta: diaPY(cfg.manual_hasta || cfg.manual_desde) };
+  pintar(); vigilar();
 }
 
 function pintar() {
   const { esc } = B();
   const cuenta = (k) => filas.filter((x) => x.estado === k).length;
   const vis = filas.filter((x) => filtro === 'todas' ? x.estado !== 'eliminada' : x.estado === filtro);
-  $('#ig-cuerpo').innerHTML = '<p class="suave">Cada 30 minutos se revisan las publicaciones nuevas de Instagram. Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
+  $('#ig-cuerpo').innerHTML = '<h4 class="ig-tit">Importación automática</h4><p class="suave">Cada 30 minutos se revisan las publicaciones nuevas de Instagram (solo lo que se publique de ahora en adelante). Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
     + '<div class="ig-cab"><label class="check"><input type="checkbox" id="ig-activo"' + (cfg && cfg.activo ? ' checked' : '') + '> Importar automáticamente</label>'
     + '<span class="suave">Última revisión: ' + esc(fecha(cfg && cfg.ultima_ejecucion)) + (cfg && cfg.ultimo_resultado ? ' · ' + esc(cfg.ultimo_resultado) : '') + '</span>'
     + (cfg && cfg.ultimo_error ? '<span class="ig-err">⚠ ' + esc(cfg.ultimo_error) + '</span>' : '')
     + (cfg && cfg.token_expira && new Date(cfg.token_expira) - Date.now() < 10 * 864e5 ? '<span class="ig-err">⚠ La conexión con Instagram vence el ' + esc(fecha(cfg.token_expira)) + '. Avisale a Harold.</span>' : '') + '</div>'
-    + bloqueDesde()
+    + bloqueManual()
     + '<div class="ig-filtros">' + [['todas', 'Todas'], ['revisar', 'Para revisar (' + cuenta('revisar') + ')'], ['importada', 'Importadas'], ['omitida', 'No importadas (' + cuenta('omitida') + ')'], ['eliminada', 'Quitadas']].map(([k, t]) => '<button type="button" class="btn btn-chico btn-borde" data-ig-filtro="' + k + '" aria-pressed="' + (filtro === k) + '">' + esc(t) + '</button>').join('') + '</div>'
     + (vis.length ? '<div class="ig-lista">' + vis.map(tarjeta).join('') + '</div>' : '<p class="vacio">' + (filas.length ? 'No hay fotos en esta lista.' : 'Todavía no se importó ninguna foto. Aparecen acá después de publicar en Instagram.') + '</p>');
 }
 
-function bloqueDesde() {
+function bloqueManual() {
   const { esc } = B();
   if (!cfg) return '';
-  return '<div class="ig-desde"><label for="ig-desde">Importar desde<input type="date" id="ig-desde" value="' + esc(diaPY(cfg.desde)) + '" max="' + esc(diaPY(Date.now())) + '"></label>'
-    + '<button type="button" class="btn btn-chico" data-ig-desde-guardar>Guardar</button>'
-    + '<p class="suave ig-ayuda">' + esc(textoAyuda()) + '</p>'
-    + '<p class="suave ig-ayuda">Los cambios se aplican en la próxima revisión, dentro de 30 minutos. Si elegís una fecha anterior, las fotos viejas se van trayendo de a poco en las revisiones siguientes.</p></div>';
+  if (!('manual_estado' in cfg)) return '<div class="ig-manual"><h4>Importar fotos anteriores</h4><p class="suave">Todavía no está activado: falta un paso de configuración que hace Harold.</p></div>';
+  const hoy = diaPY(Date.now());
+  const ocupado = enMarcha(cfg) || iniciando;
+  return '<div class="ig-manual"><h4>Importar fotos anteriores</h4>'
+    + '<p class="suave">Elegí un período y se importan las fotos que publicaste en Instagram entre esas dos fechas (desde las 00:00 del primer día hasta las 23:59 del último, hora de Paraguay). Las que ya están importadas no se repiten; los videos y los flyers se saltean. Empieza enseguida y sigue solo: no hace falta volver a tocar el botón.</p>'
+    + '<div class="ig-rango"><label for="ig-desde">Desde<input type="date" id="ig-desde" value="' + esc(rango.desde) + '" max="' + esc(hoy) + '"></label>'
+    + '<label for="ig-hasta">Hasta<input type="date" id="ig-hasta" value="' + esc(rango.hasta) + '" max="' + esc(hoy) + '"></label>'
+    + '<button type="button" class="btn" data-ig-importar-ahora' + (ocupado ? ' disabled' : '') + '>Importar ahora</button></div>'
+    + '<div class="ig-estado-manual" id="ig-estado-manual" role="status" aria-live="polite">' + estadoManual() + '</div></div>';
 }
-const textoAyuda = () => 'Se importan las fotos publicadas desde esta fecha (desde las 00:00, hora de Paraguay). Las que ya se importaron no se duplican. Ahora: desde el ' + fechaLarga(cfg && cfg.desde) + '.';
 
-async function guardarDesde() {
+function estadoManual() {
+  const { esc } = B();
+  if (iniciando) return '<span class="suave">⏳ Iniciando la importación…</span>';
+  const c = cfg; if (!c || !c.manual_estado || c.manual_estado === 'inactivo') return '';
+  const per = c.manual_desde ? 'del ' + diaLargo(diaPY(c.manual_desde)) + ' al ' + diaLargo(diaPY(c.manual_hasta || c.manual_desde)) : '';
+  const n = (v) => Number(v) || 0;
+  if (interrumpida(c)) return '<span class="ig-err">⚠ La importación ' + esc(per) + ' se interrumpió. Podés volver a intentarlo: sigue con lo que faltó y no repite nada.</span>';
+  if (c.manual_estado === 'pendiente') return '<span class="suave">⏳ Iniciando la importación ' + esc(per) + '…</span>';
+  if (c.manual_estado === 'en_curso') {
+    const t = c.manual_total;
+    return '<div><strong>Importando ' + esc(per) + '…</strong> ' + (t == null ? 'Leyendo Instagram…' : n(c.manual_hechas) + ' de ' + t + (t === 1 ? ' foto' : ' fotos')) + '</div>'
+      + (t ? '<progress max="' + t + '" value="' + Math.min(n(c.manual_hechas), t) + '"></progress>' : '<progress></progress>')
+      + (c.manual_mensaje ? '<div class="suave">' + esc(c.manual_mensaje) + '</div>' : '')
+      + '<div class="suave">Podés seguir usando el panel: la importación sigue sola.</div>';
+  }
+  if (c.manual_estado === 'listo') {
+    if (c.manual_total === 0 || (c.manual_total == null && !n(c.manual_hechas))) return '<span class="ig-ok">✓ Listo: ' + esc(c.manual_mensaje && /contaron/.test(c.manual_mensaje) ? c.manual_mensaje : 'no había fotos nuevas para importar ' + per + '.') + '</span>';
+    const extra = [n(c.manual_revisar) ? n(c.manual_revisar) + ' para revisar' : '', n(c.manual_omitidas) ? n(c.manual_omitidas) + ' no importadas (flyers u otros)' : '', n(c.manual_errores) ? n(c.manual_errores) + ' con error' : ''].filter(Boolean);
+    const imp = n(c.manual_importadas) + n(c.manual_revisar);
+    return '<div class="ig-ok"><strong>✓ Listo: ' + imp + (imp === 1 ? ' foto importada' : ' fotos importadas') + ' ' + esc(per) + '.</strong></div>'
+      + (extra.length ? '<div class="suave">' + esc(extra.join(' · ')) + '</div>' : '') + (c.manual_mensaje ? '<div class="suave">' + esc(c.manual_mensaje) + '</div>' : '');
+  }
+  if (c.manual_estado === 'error') return '<span class="ig-err">⚠ No se pudo completar la importación ' + esc(per) + '. ' + esc(c.manual_mensaje || 'Volvé a intentarlo.') + '</span>' + (n(c.manual_hechas) ? '<div class="suave">Se alcanzaron a importar ' + (n(c.manual_importadas) + n(c.manual_revisar)) + ' fotos.</div>' : '');
+  return '';
+}
+
+// Muestra el avance en vivo: vuelve a leer el estado cada pocos segundos mientras la sección está abierta.
+function vigilar() {
+  if (temporizador) return;
+  const paso = async () => {
+    temporizador = null;
+    const d = $('#ig-auto'); if (!d || !d.open) return;
+    try {
+      const { data } = await B().sb.from('ig_estado').select('*').eq('id', 1).maybeSingle();
+      if (data && cfg) {
+        const estaba = enMarcha(cfg) || cfg.manual_estado === 'en_curso' || cfg.manual_estado === 'pendiente';
+        cfg = { ...cfg, ...data };
+        refrescarManual();
+        if (estaba && !['pendiente', 'en_curso'].includes(cfg.manual_estado)) cargar(); // terminó: se actualiza la lista de fotos
+      }
+    } catch { /* se reintenta */ }
+    temporizador = setTimeout(paso, enMarcha(cfg) || iniciando ? 4000 : 20000);
+  };
+  temporizador = setTimeout(paso, 1500);
+}
+function refrescarManual() {
+  const e = $('#ig-estado-manual'); if (e) e.innerHTML = estadoManual();
+  const b = $('[data-ig-importar-ahora]'); if (b) b.disabled = enMarcha(cfg) || iniciando;
+}
+
+async function importarAhora() {
   const { sb, toast } = B();
-  const inp = $('#ig-desde'); const v = inp && inp.value;
-  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Elegí una fecha', true); return; }
-  const t = new Date(v + 'T00:00:00-03:00').getTime();
-  if (!Number.isFinite(t)) { toast('La fecha no es válida', true); return; }
-  if (t > Date.now()) { toast('La fecha no puede ser futura', true); return; }
-  // Si elige el mismo dia que ya esta guardado, no se cambia nada (el corte actual puede ser a otra hora, ej. 13:54).
-  if (cfg && cfg.desde && diaPY(cfg.desde) === v) { toast('Ya se importan las fotos desde el ' + fechaLarga(cfg.desde)); return; }
-  const iso = new Date(t).toISOString();
-  const btn = $('[data-ig-desde-guardar]'); if (btn) btn.disabled = true;
-  const { data, error } = await sb.from('ig_estado').update({ desde: iso, actualizado: new Date().toISOString() }).eq('id', 1).select('desde').maybeSingle();
-  if (btn) btn.disabled = false;
-  if (error) { toast(faltaTabla(error) || /column/i.test(error.message || '') ? 'No se pudo guardar la fecha: falta un paso de configuración que hace Harold.' : 'No se pudo guardar la fecha: ' + error.message, true); return; }
-  if (!data) { toast('No se pudo guardar la fecha: no hay permiso o falta la configuración.', true); return; }
-  cfg.desde = data.desde || iso;
-  const ayuda = $('.ig-desde .ig-ayuda'); if (ayuda) ayuda.textContent = textoAyuda();
-  toast('Fecha guardada ✓ Se aplica en la próxima revisión (hasta 30 min)');
+  const hoy = diaPY(Date.now());
+  const d = ($('#ig-desde') || {}).value || '', h = ($('#ig-hasta') || {}).value || '';
+  rango = { desde: d, hasta: h };
+  if (!d || !h) { toast('Elegí las dos fechas: Desde y Hasta', true); return; }
+  if (d > hoy || h > hoy) { toast('Las fechas no pueden ser futuras', true); return; }
+  if (h < d) { toast('“Hasta” no puede ser anterior a “Desde”', true); return; }
+  if (enMarcha(cfg) || iniciando) { toast('Ya hay una importación en marcha', true); return; }
+  if (!confirm('¿Importar las fotos de Instagram publicadas del ' + diaLargo(d) + ' al ' + diaLargo(h) + '?\n\nSe agregan a la galería y empieza ahora.')) return;
+  iniciando = true; refrescarManual();
+  try {
+    const { data, error } = await sb.functions.invoke('ig-importar', { body: { desde: d, hasta: h } });
+    if (error) {
+      let cuerpo = null; try { cuerpo = error.context && (await error.context.json()); } catch { /* sin detalle */ }
+      const st = error.context && error.context.status;
+      if (cuerpo && cuerpo.error === 'en_curso') toast('Ya hay una importación en marcha', true);
+      else if (cuerpo && cuerpo.mensaje) toast(cuerpo.mensaje, true);
+      else if (st === 404 || /Failed to send|fetch/i.test(error.message || '')) toast('El botón todavía no está listo. Avisale a Harold.', true);
+      else toast('No se pudo iniciar la importación. Probá de nuevo en un momento.', true);
+      return;
+    }
+    toast(data && data.inmediato === false ? 'Quedó en cola: empieza en la próxima revisión (hasta 30 minutos)' : 'Importación iniciada ✓');
+    const r = await sb.from('ig_estado').select('*').eq('id', 1).maybeSingle();
+    if (r.data) cfg = { ...cfg, ...r.data };
+  } catch (e) { toast('No se pudo iniciar la importación. Probá de nuevo en un momento.', true); }
+  finally { iniciando = false; refrescarManual(); vigilar(); }
 }
 
 function tarjeta(x) {
@@ -133,13 +203,15 @@ function tarjeta(x) {
 }
 
 async function clic(ev) {
-  if (ev.target.closest('[data-ig-desde-guardar]')) return guardarDesde();
+  if (ev.target.closest('[data-ig-importar-ahora]')) return importarAhora();
   const f = ev.target.closest('[data-ig-filtro]'); if (f) { filtro = f.dataset.igFiltro; pintar(); return; }
   const ok = ev.target.closest('[data-ig-ok]'); if (ok) return aprobar(ok.dataset.igOk);
   const q = ev.target.closest('[data-ig-quitar]'); if (q) return quitar(q.dataset.igQuitar);
 }
 async function cambio(ev) {
   const { sb, toast } = B();
+  if (ev.target.id === 'ig-desde') { rango.desde = ev.target.value; if (rango.hasta && rango.hasta < rango.desde) { rango.hasta = rango.desde; const h = $('#ig-hasta'); if (h) h.value = rango.hasta; } return; }
+  if (ev.target.id === 'ig-hasta') { rango.hasta = ev.target.value; return; }
   if (ev.target.id === 'ig-activo') {
     const v = ev.target.checked; const { error } = await sb.from('ig_estado').update({ activo: v, actualizado: new Date().toISOString() }).eq('id', 1);
     if (error) { ev.target.checked = !v; toast(error.message, true); return; }

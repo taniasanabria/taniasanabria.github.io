@@ -91,3 +91,13 @@ Requiere SMTP propio (el correo integrado de Supabase solo envía a miembros del
 
 ## Volver a cargar el catálogo inicial
 `node tools/generar-seed.mjs` regenera `supabase/seed.sql` desde `data/catalogo.json`. Solo agrega lo que falta; no pisa nada.
+
+## Instagram: importar fotos anteriores (boton "Importar ahora")
+Panel: Fotos -> "Instagram automatico" -> tarjeta "Importar fotos anteriores" (Desde / Hasta / Importar ahora). La importacion automatica sigue aparte y solo trae lo nuevo.
+
+Una sola vez (o con un comando: `SUPABASE_ACCESS_TOKEN=sbp_xxx IG_GITHUB_TOKEN=github_pat_xxx bash tools/instalar-importar-ig.sh`):
+1. **SQL Editor:** pegar `supabase/migracion-instagram-importar-manual-2026-12-13.sql` y **Run** (agrega las columnas manual_* a ig_estado).
+2. **Token de GitHub** (cuenta taniasanabria): Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate. Solo el repositorio `taniasanabria.github.io`, permiso **Actions: Read and write** y nada mas. Vencimiento: el maximo.
+3. **Edge Functions -> Secrets:** agregar `IG_GITHUB_TOKEN` con ese token (no guardarlo en ningun otro lado).
+4. **Edge Functions -> Deploy a new function -> Via editor**, nombre `ig-importar`: pegar `supabase/functions/ig-importar/index.ts` y **desactivar "Verify JWT"** (la funcion verifica es_admin() por su cuenta).
+Sin los pasos 2-3 el boton igual funciona, pero empieza en la proxima revision (hasta 30 min) en vez de al instante.

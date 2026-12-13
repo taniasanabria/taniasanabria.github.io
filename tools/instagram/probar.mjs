@@ -39,7 +39,7 @@ const respuestasIA = {
 
 // Base simulada
 const db = {
-  ig_estado: [{ id: 1, activo: true, desde: iso(60 * 24), umbral: 0.75 }], ig_privado: [], ig_importados: [{ media_id: '9001', estado: 'importada', intentos: 0 }],
+  ig_estado: [{ id: 1, activo: true, desde: iso(60 * 24), umbral: 0.75, manual_estado: 'inactivo', manual_desde: null, manual_hasta: null, manual_actualizado: null }], ig_privado: [], ig_importados: [{ media_id: '9001', estado: 'importada', intentos: 0 }],
   servicios: [['maquillaje-social', 'maquillaje', 'Maquillaje Social'], ['maquillaje-alta-gama', 'maquillaje', 'Maquillaje Social Gama Media Alta'], ['maquillaje-novias', 'maquillaje', 'Novia Golden'], ['cejas', 'estetica', 'Cejas'], ['curso-x', 'academia', 'Curso']].map(([id, categoria, nombre]) => ({ id, categoria, nombre, descripcion: '', activo: true, extra: {} })),
   albumes: [['social', 'Social & Alta Gama'], ['novias', 'Novias'], ['cejas-hair', 'Cejas & Hair'], ['academia', 'Academia'], ['piel-madura', 'Piel Madura'], ['instagram', 'Otros']].map(([id, titulo]) => ({ id, titulo, activo: true })),
   fotos: [{ id: 'f0', album_id: 'novias', servicio_id: null, orden: 40 }],
@@ -49,6 +49,9 @@ const dbInicial = structuredClone(db);
 const llamadas = []; // hosts/rutas pedidos a Instagram / Graph API (sin el token)
 const filtrar = (tabla, q) => db[tabla].filter((f) => [...q.entries()].every(([k, v]) => {
   if (['select', 'order', 'limit', 'on_conflict'].includes(k)) return true;
+  if (k === 'or') { const t = /manual_actualizado\.lt\.([^,)]+)\)$/.exec(v)[1]; return !['pendiente', 'en_curso'].includes(f.manual_estado) || (!!f.manual_actualizado && f.manual_actualizado < t); }
+  if (v.startsWith('lt.')) return String(f[k] || '') < v.slice(3);
+  if (v.startsWith('in.(') === false && v.startsWith('in.')) return true;
   if (v.startsWith('eq.')) return String(f[k]) === decodeURIComponent(v.slice(3));
   if (v.startsWith('in.(')) return v.slice(4, -1).split(',').map((x) => x.replace(/"/g, '')).includes(String(f[k]));
   return true;
@@ -103,7 +106,7 @@ async function fetchFalso(url, op = {}) {
       return resp(filas);
     }
     const cuerpo = JSON.parse(op.body);
-    if (m === 'PATCH') { for (const f of filtrar(tabla, q)) Object.assign(f, cuerpo); return resp(null, 204); }
+    if (m === 'PATCH') { const filas = filtrar(tabla, q); for (const f of filas) Object.assign(f, cuerpo); return /representation/.test(op.headers.Prefer || '') ? resp(filas.map((x) => ({ ...x }))) : resp(null, 204); }
     if (m === 'POST') {
       const clave = q.get('on_conflict');
       const existente = clave && db[tabla].find((f) => f[clave] === cuerpo[clave]);
@@ -120,7 +123,8 @@ ok(r0.omitido === 'sin-secretos', 'sin secretos termina sin hacer nada');
 
 // 2) Corrida completa simulada
 const conLogo = [];
-const env = { IG_ACCESS_TOKEN: 'TOKEN-PRUEBA', GEMINI_API_KEY: 'GEMINI-PRUEBA', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_prueba', SUPABASE_URL: 'https://sb.test' };
+const envBase = { IG_ACCESS_TOKEN: 'TOKEN-PRUEBA', GEMINI_API_KEY: 'GEMINI-PRUEBA', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_prueba', SUPABASE_URL: 'https://sb.test' };
+const env = { ...envBase, IG_DESDE_MINIMO_AUTO: '2020-01-01T00:00:00Z' }; // piso del automatico neutralizado en las pruebas (se prueba aparte)
 const r1 = await ejecutar({ env, fetch: fetchFalso, pausa: 0, log: (m) => console.log('   log: ' + m), alProcesar: async ({ item, ia, imagen }) => { conLogo.push({ id: item.media_id, logo: !ia.tiene_logo, imagen }); } });
 ok(r1.importadas === 1 && r1.revisar === 1 && r1.omitidas === 1 && r1.errores === 0, 'resultado: 1 importada, 1 para revisar, 1 omitida (flyer) - ' + JSON.stringify(r1));
 ok(reqGemini === 3, 'el video, la foto ya importada (dedupe) y la vieja no se mandan al modelo');
@@ -194,62 +198,114 @@ reiniciar();
 const r10 = await ejecutar({ env, fetch: fetchFalso, pausa: 0, log: () => {} });
 ok(r10.importadas === 1 && llamadas.some((l) => l.startsWith('graph.instagram.com/me/media')) && llamadas.some((l) => l.startsWith('graph.instagram.com/refresh_access_token')) && !llamadas.some((l) => l.startsWith('graph.facebook.com')), 'IGAA: sigue usando graph.instagram.com y renovando el token');
 
-// 11) Paginacion y fecha "Importar desde" (IGAA y EAA)
+// 11) Importacion AUTOMATICA: solo lo nuevo, de a 12, nunca antes de su piso; no obedece a fechas manuales
 const H = 3600000;
-const muchas = (n, horasAtras) => Array.from({ length: n }, (_, i) => ({ id: 'p' + (horasAtras + i), media_type: 'IMAGE', media_url: 'https://ig.test/a.jpg', caption: 'Maquillaje social', permalink: 'https://www.instagram.com/p/p' + i + '/', timestamp: new Date(ahora - (horasAtras + i) * H).toISOString() }));
+const peq = await sharp({ create: { width: 480, height: 600, channels: 3, background: { r: 200, g: 150, b: 140 } } }).jpeg().toBuffer();
+imagenes['https://ig.test/s.jpg'] = peq;
+respuestasIA['https://ig.test/s.jpg'] = { es_trabajo: true, destino: 's:maquillaje-social', confianza: 0.85, tiene_logo: false, motivo: 'Look social' };
+const muchas = (n, horasAtras) => Array.from({ length: n }, (_, i) => ({ id: 'p' + (horasAtras + i), media_type: 'IMAGE', media_url: 'https://ig.test/s.jpg', caption: 'Maquillaje social', permalink: 'https://www.instagram.com/p/p' + i + '/', timestamp: new Date(ahora - (horasAtras + i) * H).toISOString() }));
 const IG_ORIGINAL = IG;
+const idsP = () => db.ig_importados.filter((x) => x.media_id.startsWith('p')).map((x) => Number(x.media_id.slice(1))).sort((a, b) => a - b);
+const pedir = (extra = {}) => ({ ...extra });
+const pendiente = (desdeH, hastaH, extra = {}) => { Object.assign(db.ig_estado[0], { manual_estado: 'pendiente', manual_desde: new Date(ahora - desdeH * H).toISOString(), manual_hasta: new Date(ahora - hastaH * H).toISOString(), manual_actualizado: new Date().toISOString(), ...extra }); };
 for (const [nombre, tokenPrueba] of [['IGAA', 'TOKEN-PRUEBA'], ['EAA', 'EAA-TOKEN-SISTEMA-PRUEBA']]) {
-  // 60 publicaciones, una por hora hacia atras: 0..59 h
+  const E = { ...env, IG_ACCESS_TOKEN: tokenPrueba };
+  const EM = { ...E, IG_MODO: 'manual' };
   IG = { data: muchas(60, 0) };
   pag.tamano = 25;
-  // a) desde hace 24 h: se leen paginas hasta pasar el corte
-  reiniciar(); pag.pedidos = [];
-  db.ig_estado[0].desde = new Date(ahora - 24 * H).toISOString();
-  const ra = await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba, IG_MAX_POR_CORRIDA: '100' }, fetch: fetchFalso, pausa: 0, log: () => {} });
-  const idsA = db.ig_importados.map((x) => x.media_id).filter((x) => x.startsWith('p')).map((x) => Number(x.slice(1))).sort((a, b) => a - b);
-  ok(idsA.length === 25 && idsA[0] === 0 && idsA[24] === 24, nombre + ' paginacion: fecha de hace 24 h -> se importan las 25 publicaciones de esas 24 h (' + idsA.length + ') ' + JSON.stringify(ra));
-  ok(pag.pedidos.length === 2 && pag.pedidos[1] === 25, nombre + ' paginacion: pidio 2 paginas y paro al pasar el corte: ' + JSON.stringify(pag.pedidos));
 
-  // b) fecha mas vieja (hace 50 h): sigue paginando
-  reiniciar(); pag.pedidos = [];
-  db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
-  await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba, IG_MAX_POR_CORRIDA: '100' }, fetch: fetchFalso, pausa: 0, log: () => {} });
-  const idsB = db.ig_importados.filter((x) => x.media_id.startsWith('p'));
-  ok(idsB.length === 51 && pag.pedidos.length === 3, nombre + ' paginacion: fecha de hace 50 h -> 51 publicaciones, 3 paginas (' + idsB.length + ', ' + pag.pedidos.length + ')');
-
-  // c) tope de publicaciones
-  reiniciar(); pag.pedidos = [];
-  db.ig_estado[0].desde = new Date(ahora - 500 * H).toISOString();
-  await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba, IG_MAX_POR_CORRIDA: '100', IG_MAX_PUBLICACIONES: '30' }, fetch: fetchFalso, pausa: 0, log: () => {} });
-  ok(db.ig_importados.filter((x) => x.media_id.startsWith('p')).length === 30, nombre + ' paginacion: respeta el tope IG_MAX_PUBLICACIONES');
-
-  // d) lotes: 51 pendientes con maximo 12 por corrida -> varias corridas, sin duplicar, hasta terminar
-  reiniciar(); pag.pedidos = [];
-  db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
+  // a) automatico: corte de hace 50 h -> lee varias paginas, trae solo lo posterior, de a 12 por corrida y sin repetir
+  reiniciar(); pag.pedidos = []; db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
   const porCorrida = [];
-  for (let k = 0; k < 6; k++) { reqGemini = 0; await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba }, fetch: fetchFalso, pausa: 0, log: () => {} }); porCorrida.push(reqGemini); }
-  const idsD = db.ig_importados.filter((x) => x.media_id.startsWith('p')).map((x) => x.media_id);
-  ok(porCorrida.join(',') === '12,12,12,12,3,0' && idsD.length === 51 && new Set(idsD).size === 51, nombre + ' lotes: 12 por corrida y la siguiente sigue sin repetir: ' + porCorrida.join(','));
+  for (let k = 0; k < 6; k++) { reqGemini = 0; await ejecutar({ env: E, fetch: fetchFalso, pausa: 0, log: () => {} }); porCorrida.push(reqGemini); }
+  ok(porCorrida.join(',') === '12,12,12,12,3,0' && idsP().length === 51 && new Set(idsP()).size === 51 && pag.pedidos.includes(50), nombre + ' automatico: 51 publicaciones nuevas, 12 por corrida, varias paginas, sin repetir (' + porCorrida.join(',') + ')');
+  ok(db.ig_estado[0].manual_estado === 'inactivo' && /importadas|Sin/.test(db.ig_estado[0].ultimo_resultado), nombre + ' automatico: no toca el estado de la importacion manual');
 
-  // e) limite de Gemini (429): se corta la corrida y la siguiente continua
-  reiniciar();
-  db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
-  let nGem = 0;
-  const fetch429 = async (url, op) => { if (new URL(url).hostname === 'generativelanguage.googleapis.com' && ++nGem === 3) return resp({ error: { message: 'quota' } }, 429); return fetchFalso(url, op); };
-  const re = await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba }, fetch: fetch429, pausa: 0, log: () => {} });
-  const hechas1 = db.ig_importados.filter((x) => x.media_id.startsWith('p') && x.estado !== 'error').length;
-  let total = hechas1;
-  for (let k = 0; k < 6; k++) { await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba }, fetch: fetchFalso, pausa: 0, log: () => {} }); }
-  total = db.ig_importados.filter((x) => x.media_id.startsWith('p') && x.estado !== 'error').length;
-  ok(hechas1 === 2 && re.errores === 1 && total === 51, nombre + ' limite de Gemini: corta en la corrida (' + hechas1 + ' hechas) y las siguientes terminan (' + total + ')');
+  // b) automatico: el piso protege aunque el corte guardado sea viejo
+  reiniciar(); db.ig_estado[0].desde = new Date(ahora - 500 * H).toISOString();
+  const piso = { ...E, IG_DESDE_MINIMO_AUTO: new Date(ahora - 5 * H).toISOString() };
+  await ejecutar({ env: piso, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(idsP().length === 6 && idsP()[5] === 5, nombre + ' automatico: con corte viejo guardado no trae fotos anteriores al piso (' + idsP().length + ')');
 
-  // f) publicacion fijada vieja al principio no corta la paginacion
+  // c) MANUAL: rango Desde..Hasta (30 h .. 10 h atras): solo esas, todas en una corrida, aunque pasen de 12
+  reiniciar(); pag.pedidos = []; pendiente(30, 10); db.ig_estado[0].activo = false; reqGemini = 0;
+  const rc = await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  const ig = idsP();
+  ok(ig.length === 21 && ig[0] === 10 && ig[20] === 30 && reqGemini === 21 && rc.importadas === 21, nombre + ' manual: importa solo el rango (21 fotos, de 10 a 30 h), todas juntas y aunque el automatico este apagado (' + ig.length + ')');
+  const st = db.ig_estado[0];
+  ok(st.manual_estado === 'listo' && st.manual_total === 21 && st.manual_hechas === 21 && st.manual_importadas === 21 && st.manual_fin && !st.ultima_ejecucion, nombre + ' manual: queda "listo" con los numeros y no pisa la ultima revision del automatico');
+  ok(pag.pedidos.length === 3, nombre + ' manual: leyo las paginas necesarias hasta pasar el Desde: ' + JSON.stringify(pag.pedidos));
+
+  // d) manual: no repite lo ya importado (mismo rango otra vez) y respeta la fecha Hasta inclusive
+  pendiente(30, 10); reqGemini = 0;
+  const rd = await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(rd.importadas === 0 && reqGemini === 0 && db.ig_estado[0].manual_estado === 'listo' && db.ig_estado[0].manual_total === 0, nombre + ' manual: repetir el mismo rango no duplica nada');
+  pendiente(40, 9); reqGemini = 0;
+  await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(idsP().length === 32 && idsP()[0] === 9 && idsP()[31] === 40 && reqGemini === 11, nombre + ' manual: un rango mas grande solo suma lo que faltaba (11 nuevas)');
+
+  // e) manual sin pedido pendiente / ya tomado: no hace nada
+  reiniciar(); reqGemini = 0;
+  const re0 = await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(re0.omitido === 'manual-sin-pedido' && reqGemini === 0 && idsP().length === 0, nombre + ' manual: sin pedido pendiente no importa nada');
+  pendiente(30, 10);
+  const [ra, rb] = await Promise.all([ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} }), ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} })]);
+  ok([ra, rb].filter((x) => x.omitido === 'manual-sin-pedido').length === 1 && idsP().length === 21 && new Set(idsP()).size === 21, nombre + ' manual: dos corridas a la vez -> solo una toma el pedido y no hay duplicados');
+
+  // f) manual lanzado a mano desde GitHub con fechas propias (IG_DESDE / IG_HASTA) y solo conteo
+  reiniciar(); reqGemini = 0; subidos.length = 0;
+  const rf = await ejecutar({ env: { ...EM, IG_DESDE: new Date(ahora - 20 * H).toISOString(), IG_HASTA: new Date(ahora - 15 * H).toISOString(), IG_SOLO_CONTAR: '1' }, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(rf.contadas === 6 && reqGemini === 0 && subidos.length === 0 && idsP().length === 0 && db.ig_estado[0].manual_estado === 'listo' && /Solo se contaron/.test(db.ig_estado[0].manual_mensaje), nombre + ' manual: "solo contar" cuenta 6 y no importa nada');
+
+  // g) respaldo: pedido pendiente que nadie lanzo -> lo hace la corrida automatica (pasados 3 min); si es reciente, no
+  reiniciar(); pendiente(30, 10); reqGemini = 0; db.ig_estado[0].desde = new Date(ahora + H).toISOString(); // el automatico no tiene nada nuevo que hacer
+  await ejecutar({ env: E, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(db.ig_estado[0].manual_estado === 'pendiente' && idsP().length === 0, nombre + ' respaldo: un pedido recien hecho no lo toma el automatico (espera al lanzamiento inmediato)');
+  db.ig_estado[0].manual_actualizado = new Date(Date.now() - 5 * 60000).toISOString();
+  const ultAntes = db.ig_estado[0].ultima_ejecucion;
+  await ejecutar({ env: E, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(db.ig_estado[0].manual_estado === 'listo' && idsP().length === 21 && db.ig_estado[0].ultima_ejecucion === ultAntes, nombre + ' respaldo: pasados 3 min sin lanzarse, la corrida automatica hace la importacion manual');
+
+  // h) Gemini pide esperar: manual espera y sigue; sin cuota para siempre: queda en error y la proxima vez continua sin repetir
+  reiniciar(); pendiente(15, 10); let n429 = 0;
+  const fetchUnaVez = async (url, op) => { if (new URL(url).hostname === 'generativelanguage.googleapis.com' && ++n429 === 3) return resp({ error: { message: 'quota' } }, 429); return fetchFalso(url, op); };
+  const rh = await ejecutar({ env: EM, fetch: fetchUnaVez, pausa: 0, esperaLimite: 0, log: () => {} });
+  ok(rh.importadas === 6 && rh.errores === 0 && db.ig_estado[0].manual_estado === 'listo', nombre + ' manual: si Gemini pide esperar, espera y termina todo en la misma corrida');
+  reiniciar(); pendiente(15, 10); let k429 = 0;
+  const fetchSiempre = async (url, op) => { if (new URL(url).hostname === 'generativelanguage.googleapis.com' && ++k429 >= 3) return resp({ error: { message: 'quota' } }, 429); return fetchFalso(url, op); };
+  await ejecutar({ env: EM, fetch: fetchSiempre, pausa: 0, esperaLimite: 0, log: () => {} });
+  const hechasAntes = idsP().filter((x) => db.ig_importados.find((y) => y.media_id === 'p' + x).estado !== 'error').length;
+  ok(db.ig_estado[0].manual_estado === 'error' && /límite de uso/.test(db.ig_estado[0].manual_mensaje) && hechasAntes === 2, nombre + ' manual: sin cuota de Gemini -> avisa con claridad y guarda lo hecho (' + hechasAntes + ')');
+  pendiente(15, 10);
+  await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(db.ig_estado[0].manual_estado === 'listo' && idsP().length === 6 && db.ig_importados.filter((x) => x.media_id.startsWith('p') && x.estado === 'error').length === 0, nombre + ' manual: al volver a pedir sigue con las que faltaban, sin repetir (' + idsP().length + ')');
+
+  // i) error inesperado a mitad de camino: queda marcado, el panel no se queda "importando"
+  reiniciar(); pendiente(15, 10);
+  const fetchRoto = async (url, op) => { if (new URL(url).hostname.startsWith('graph.')) throw new Error('sin red'); return fetchFalso(url, op); };
+  let cayo = false; try { await ejecutar({ env: EM, fetch: fetchRoto, pausa: 0, log: () => {} }); } catch { cayo = true; }
+  ok(cayo && db.ig_estado[0].manual_estado === 'error' && !!db.ig_estado[0].manual_mensaje, nombre + ' manual: un fallo inesperado queda marcado como error');
+
+  // j) fotos viejas y futuras fuera del rango, publicacion fijada vieja al principio, videos y flyers
   IG = { data: [{ ...muchas(1, 400)[0], id: 'fijada' }, ...muchas(60, 0)] };
-  reiniciar(); pag.pedidos = [];
-  db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
-  await ejecutar({ env: { ...env, IG_ACCESS_TOKEN: tokenPrueba, IG_MAX_POR_CORRIDA: '100' }, fetch: fetchFalso, pausa: 0, log: () => {} });
-  ok(db.ig_importados.filter((x) => x.media_id.startsWith('p')).length === 51 && !db.ig_importados.some((x) => x.media_id === 'fijada'), nombre + ' paginacion: una fijada vieja al principio no corta la lectura ni se importa');
+  reiniciar(); pendiente(30, 10);
+  await ejecutar({ env: EM, fetch: fetchFalso, pausa: 0, log: () => {} });
+  ok(idsP().length === 21 && !db.ig_importados.some((x) => x.media_id === 'fijada'), nombre + ' manual: una publicacion fijada vieja no corta la lectura ni se importa fuera del rango');
 }
+
+// k) piso del automatico con la configuracion real (sin neutralizar): no trae nada anterior al 13/12/2026 13:54
+reiniciar(); IG = { data: [{ id: 'q1', media_type: 'IMAGE', media_url: 'https://ig.test/s.jpg', caption: 'vieja', permalink: 'x', timestamp: '2026-12-01T12:00:00Z' }] };
+db.ig_estado[0].desde = '2026-11-01T00:00:00Z'; reqGemini = 0; pag.tamano = 0;
+await ejecutar({ env: envBase, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(reqGemini === 0 && db.ig_importados.every((x) => x.media_id !== 'q1'), 'automatico: aunque el corte guardado sea viejo, no importa nada anterior al 13/12/2026 13:54 (hora de Paraguay)');
+
+// l) sin la migracion de la importacion manual: el automatico sigue como antes y el manual avisa
+reiniciar(); IG = IG_ORIGINAL; for (const k of Object.keys(db.ig_estado[0])) if (k.startsWith('manual_')) delete db.ig_estado[0][k];
+const rl = await ejecutar({ env: { ...env, IG_MODO: 'manual' }, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(rl.omitido === 'sin-migracion-manual', 'manual sin migracion: avisa y no hace nada');
+const rl2 = await ejecutar({ env, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(rl2.importadas === 1, 'automatico sin la migracion manual: sigue funcionando como antes');
+pag.tamano = 0;
 pag.tamano = 0; IG = IG_ORIGINAL;
 
 // Guardar fotos con logo para mirarlas

@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.clasificar-evento]
 # La app manda el JWT de Tania; la función verifica es_admin() por su cuenta.
 verify_jwt = false
+
+[functions.ig-importar]
+# El panel manda el JWT de Tania; la funcion verifica es_admin() por su cuenta.
+verify_jwt = false

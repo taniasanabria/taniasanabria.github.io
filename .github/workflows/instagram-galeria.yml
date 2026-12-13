@@ -1,5 +1,7 @@
 # Instagram automatico: cada 30 minutos importa a la galeria las fotos NUEVAS de @taniasanabria__
 # (reconoce el tipo de maquillaje con Gemini, pone el logo si no lo tiene y la sube al album que corresponde).
+# Importacion MANUAL por rango de fechas (boton "Importar ahora" del panel): la lanza la Edge Function ig-importar con modo=manual;
+# el rango y el avance viven en ig_estado (manual_*). Puede tardar horas si hay muchas fotos (espera los limites de Gemini).
 # Sin estos secretos no hace nada (termina bien). GitHub -> Settings -> Secrets and variables -> Actions:
 #   IG_ACCESS_TOKEN, GEMINI_API_KEY, SUPABASE_SERVICE_ROLE_KEY
 # Encender/apagar y revisar lo importado: panel de Tania -> Fotos -> "Instagram automatico".
@@ -9,8 +11,17 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
+      modo:
+        description: 'manual = importar el rango pedido desde el panel (o con desde/hasta de abajo). Vacio = revision automatica'
+        required: false
       desde:
-        description: 'Opcional (prueba): importar publicaciones desde esta fecha ISO, ej. 2026-12-13T00:00:00-03:00'
+        description: 'Solo modo manual, prueba directa: inicio ISO, ej. 2026-12-01T00:00:00-03:00'
+        required: false
+      hasta:
+        description: 'Solo modo manual, prueba directa: fin ISO, ej. 2026-12-13T23:59:59-03:00'
+        required: false
+      solo_contar:
+        description: 'Solo modo manual, prueba directa: poner 1 para contar las fotos sin importar nada'
         required: false
 permissions:
   contents: read
@@ -20,7 +31,7 @@ concurrency:
 jobs:
   importar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 350 # la importacion manual de un rango grande puede tardar (maximo de GitHub: 360)
     steps:
       - name: Verificar secretos
         id: s
@@ -55,5 +66,14 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          IG_MODO: ${{ github.event.inputs.modo }}
           IG_DESDE: ${{ github.event.inputs.desde }}
+          IG_HASTA: ${{ github.event.inputs.hasta }}
+          IG_SOLO_CONTAR: ${{ github.event.inputs.solo_contar }}
         run: node importar.mjs
+      - name: Marcar importacion manual interrumpida
+        if: (failure() || cancelled()) && steps.s.outputs.ok == '1' && github.event.inputs.modo == 'manual'
+        working-directory: tools/instagram
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node marcar-fallo.mjs

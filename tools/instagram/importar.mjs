@@ -6,10 +6,19 @@
 //                              del sistema de Meta "API setup with Unified login" (EAA..., no vence, usa graph.facebook.com)
 //   GEMINI_API_KEY             clave de Google AI Studio (modelo de vision)
 //   SUPABASE_SERVICE_ROLE_KEY  clave secreta/service_role del proyecto de Tania
-// Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_DESDE (ISO, solo prueba manual), IG_USER_ID (ID de la cuenta profesional de Instagram, solo token EAA).
+// Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_USER_ID (ID de la cuenta profesional de Instagram, solo token EAA).
+//
+// Dos modos independientes:
+//  * AUTOMATICO (cada 30 min): solo publicaciones NUEVAS (desde ig_estado.desde, nunca antes de DESDE_MINIMO_AUTO). De a 12 por corrida.
+//  * MANUAL (boton "Importar ahora" del panel -> Edge Function ig-importar -> workflow_dispatch con IG_MODO=manual):
+//    importa SOLO las publicaciones entre ig_estado.manual_desde y ig_estado.manual_hasta, todas en la misma corrida,
+//    esperando si Gemini pide pausa, y deja el avance en ig_estado.manual_* para que el panel lo muestre.
+//    Si el workflow no pudo lanzarse, la corrida automatica siguiente toma el pedido pendiente.
+//    Prueba directa desde GitHub (sin panel): IG_MODO=manual + IG_DESDE / IG_HASTA (ISO) + opcional IG_SOLO_CONTAR=1 (solo cuenta, no importa).
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { marcarFalloManual } from './marcar-fallo.mjs';
 import { destinos, textoPrompt, esquemaRespuesta, decidir, pistaLeyenda, aplicarLogo, optimizar, paraModelo, ALBUM_OTROS } from './lib.mjs';
 
 const URL_POR_DEFECTO = 'https://wfngdgqihtiqkokhxjqv.supabase.co';
@@ -17,9 +26,11 @@ const LOGO = fileURLToPath(new URL('../../img/logo-marca.png', import.meta.url))
 const MODELOS = ['gemini-flash-latest', 'gemini-3.5-flash-lite'];
 const MAX_INTENTOS = 5;
 const DIA = 864e5;
+// El importador automatico nunca mira publicaciones anteriores a esta fecha (momento en que se activo); lo anterior es solo manual.
+const DESDE_MINIMO_AUTO = '2026-12-13T16:54:18.440Z';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function ejecutar({ env = process.env, fetch = globalThis.fetch, log = console.log, logoPath = LOGO, alProcesar = null, pausa = 4000 } = {}) {
+async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, log = console.log, logoPath = LOGO, alProcesar = null, pausa = 4000, esperaLimite = 65000, ctx = { manual: false } } = {}) {
   const KEY = env.SUPABASE_SERVICE_ROLE_KEY, IG0 = env.IG_ACCESS_TOKEN, GKEY = env.GEMINI_API_KEY;
   const faltan = [['SUPABASE_SERVICE_ROLE_KEY', KEY], ['IG_ACCESS_TOKEN', IG0], ['GEMINI_API_KEY', GKEY]].filter(([, v]) => !v).map(([n]) => n);
   if (faltan.length) { log('Importador de Instagram sin configurar (faltan: ' + faltan.join(', ') + '). No se hace nada.'); return { omitido: 'sin-secretos', faltan }; }
@@ -48,7 +59,41 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   catch (e) { if (e.status === 404 || /PGRST205|does not exist|schema cache/.test(e.cuerpo || '')) { log('Falta aplicar la migracion supabase/migracion-instagram-galeria-2026-12-13.sql. No se hace nada.'); return { omitido: 'sin-migracion' }; } throw e; }
   if (!cfg) { log('Falta la fila de ig_estado. No se hace nada.'); return { omitido: 'sin-config' }; }
   const inicio = new Date().toISOString();
-  if (!cfg.activo) { await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Apagado desde el panel: no se importo nada.' }); log('Importacion apagada desde el panel.'); return { omitido: 'apagado' }; }
+  const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const pideManual = String(env.IG_MODO || '') === 'manual';
+  let manual = null; // { desde, hasta } en ms: solo si esta corrida hace la importacion manual
+  if ('manual_estado' in cfg) {
+    const arranque = { manual_estado: 'en_curso', manual_inicio: inicio, manual_fin: null, manual_actualizado: inicio, manual_total: null, manual_hechas: 0, manual_importadas: 0, manual_revisar: 0, manual_omitidas: 0, manual_errores: 0, manual_mensaje: null };
+    // Toma el pedido de forma atomica: si dos corridas llegan a la vez, solo una lo consigue.
+    const reclamar = async (filtro, extra = {}) => {
+      try { const r = await rest('PATCH', 'ig_estado?id=eq.1&' + filtro, { ...arranque, ...extra }, 'return=representation'); return (r && r[0]) || null; }
+      catch (e) { log('aviso: ' + e.message); return null; }
+    };
+    let fila = null;
+    if (pideManual) {
+      fila = await reclamar('manual_estado=eq.pendiente');
+      if (!fila && env.IG_DESDE) { // lanzada a mano desde GitHub con sus propias fechas
+        const d0 = Date.parse(env.IG_DESDE), h0 = Date.parse(env.IG_HASTA || '');
+        if (Number.isFinite(d0)) fila = await reclamar('or=(manual_estado.not.in.(pendiente,en_curso),manual_actualizado.lt.' + hace(10) + ')', { manual_desde: new Date(d0).toISOString(), manual_hasta: new Date(Number.isFinite(h0) ? h0 : Date.now()).toISOString() });
+      }
+      if (!fila) { log('No hay una importacion manual pendiente (ya la tomo otra corrida o no se pidio). No se hace nada.'); return { omitido: 'manual-sin-pedido' }; }
+    } else if (cfg.manual_estado === 'pendiente' && Date.now() - new Date(cfg.manual_actualizado || 0).getTime() > 3 * 60000) {
+      // Respaldo: el pedido quedo sin lanzarse (por ejemplo, GitHub no respondio). La corrida automatica lo hace.
+      fila = await reclamar('manual_estado=eq.pendiente&manual_actualizado=lt.' + hace(3));
+      if (fila) log('Habia una importacion manual pendiente: se hace ahora.');
+    }
+    if (fila) {
+      ctx.manual = true;
+      const d = Date.parse(fila.manual_desde), h = fila.manual_hasta ? Date.parse(fila.manual_hasta) : Date.now();
+      if (!Number.isFinite(d) || !Number.isFinite(h) || h < d) {
+        await rest('PATCH', 'ig_estado?id=eq.1', { manual_estado: 'error', manual_fin: new Date().toISOString(), manual_actualizado: new Date().toISOString(), manual_mensaje: 'Las fechas pedidas no son válidas.' }).catch(() => {});
+        return { error: 'fechas-invalidas' };
+      }
+      manual = { desde: d, hasta: h };
+    }
+  } else if (pideManual) { log('Falta aplicar la migracion supabase/migracion-instagram-importar-manual-2026-12-13.sql. No se hace nada.'); return { omitido: 'sin-migracion-manual' }; }
+  const mUpd = (campos) => rest('PATCH', 'ig_estado?id=eq.1', { ...campos, manual_actualizado: new Date().toISOString() }).catch((e) => log('aviso: ' + e.message));
+  if (!manual && !cfg.activo) { await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Apagado desde el panel: no se importo nada.' }); log('Importacion apagada desde el panel.'); return { omitido: 'apagado' }; }
 
   // 2) Token de Instagram: el ultimo renovado se guarda en ig_privado (solo lo lee el servicio).
   const semilla = createHash('sha256').update(IG0).digest('hex');
@@ -96,19 +141,22 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   } else ({ r: rIg, j: jIg } = await pedir('https://graph.instagram.com/me/media?fields=' + encodeURIComponent(campos) + '&limit=25&access_token=' + encodeURIComponent(token)));
   if (!rIg.ok) {
     const msg = 'Instagram respondio ' + rIg.status + ': ' + ((jIg.error && jIg.error.message) || 'error');
-    await estadoUpd({ ultima_ejecucion: inicio, ultimo_error: msg.slice(0, 400) });
+    if (manual) await mUpd({ manual_estado: 'error', manual_fin: new Date().toISOString(), manual_mensaje: msg.slice(0, 300) });
+    else await estadoUpd({ ultima_ejecucion: inicio, ultimo_error: msg.slice(0, 400) });
     log('::warning::' + msg); return { error: msg };
   }
-  const desde = new Date(env.IG_DESDE || cfg.desde).getTime();
+  // Automatico: solo lo nuevo (corte guardado, nunca antes del minimo). Manual: exactamente el rango pedido.
+  const desde = manual ? manual.desde : Math.max(new Date(cfg.desde).getTime(), Date.parse(env.IG_DESDE_MINIMO_AUTO || DESDE_MINIMO_AUTO));
+  const hasta = manual ? manual.hasta : Infinity;
   // Paginas siguientes (paging.next) mientras la pagina tenga alguna publicacion posterior a "desde":
   // asi una fecha mas vieja elegida en el panel trae tambien las fotos anteriores. Tope: IG_MAX_PUBLICACIONES (500).
   const publicaciones = [...(jIg.data || [])];
-  const tope = Math.max(1, Number(env.IG_MAX_PUBLICACIONES || 500));
+  const tope = Math.max(1, Number(env.IG_MAX_PUBLICACIONES || (manual ? 1000 : 500)));
   const vistas = new Set(publicaciones.map((m) => m.id));
   let siguiente = jIg.paging && jIg.paging.next, paginas = 1, ultimaPagina = jIg.data || [];
   // Se sigue mientras la pagina tenga alguna publicacion posterior a "desde" (una publicacion fijada vieja al principio no corta la lectura).
   const masNuevaDe = (lista) => Math.max(...lista.map((m) => new Date(m.timestamp).getTime()));
-  while (siguiente && paginas < 40 && publicaciones.length < tope && ultimaPagina.length && masNuevaDe(ultimaPagina) >= desde) {
+  while (siguiente && paginas < (manual ? 80 : 40) && publicaciones.length < tope && ultimaPagina.length && masNuevaDe(ultimaPagina) >= desde) {
     let u; try { u = new URL(siguiente); } catch { break; }
     if (u.protocol !== 'https:' || !['graph.facebook.com', 'graph.instagram.com'].includes(u.hostname)) break; // la URL siguiente trae el token: solo a Meta
     const { r: rSig, j: jSig } = await pedir(siguiente);
@@ -119,10 +167,11 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
     siguiente = jSig.paging && jSig.paging.next;
   }
   if (publicaciones.length > tope) publicaciones.length = tope;
-  log('Instagram: ' + publicaciones.length + ' publicaciones leidas en ' + paginas + (paginas === 1 ? ' pagina' : ' paginas') + ' (desde ' + new Date(desde).toISOString() + ').');
+  log('Instagram: ' + publicaciones.length + ' publicaciones leidas en ' + paginas + (paginas === 1 ? ' pagina' : ' paginas') + ' (desde ' + new Date(desde).toISOString() + (manual ? ' hasta ' + new Date(hasta).toISOString() : '') + ').');
   const items = [];
   for (const m of publicaciones.slice().reverse()) {          // de la mas vieja a la mas nueva
-    if (new Date(m.timestamp).getTime() < desde) continue;
+    const tm = new Date(m.timestamp).getTime();
+    if (tm < desde || tm > hasta) continue;
     const base = { publicacion_id: m.id, permalink: m.permalink, publicado: m.timestamp, leyenda: m.caption || '' };
     if (m.media_type === 'IMAGE') items.push({ ...base, media_id: m.id, url: m.media_url });
     else if (m.media_type === 'CAROUSEL_ALBUM') for (const c of (m.children && m.children.data) || []) { if (c.media_type === 'IMAGE') items.push({ ...base, media_id: c.id, url: c.media_url }); }
@@ -133,12 +182,21 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   const ids = items.map((i) => i.media_id);
   const previos = ids.length ? await rest('GET', 'ig_importados?select=media_id,estado,intentos&media_id=in.(' + ids.map((x) => '"' + x + '"').join(',') + ')') : [];
   const prev = new Map(previos.map((p) => [p.media_id, p]));
-  const forzados = await rest('GET', 'ig_importados?select=*&estado=eq.forzar&order=creado');
+  const forzados = manual ? [] : await rest('GET', 'ig_importados?select=*&estado=eq.forzar&order=creado');
   const cola = [];
   for (const f of forzados) cola.push({ media_id: f.media_id, publicacion_id: f.publicacion_id, permalink: f.permalink, publicado: f.publicado, leyenda: f.leyenda, forzado: f });
   for (const it of items) { const p = prev.get(it.media_id); if (!p || (p.estado === 'error' && (p.intentos || 0) < MAX_INTENTOS)) cola.push({ ...it, intentos: p ? p.intentos || 0 : 0 }); }
-  const max = Number(env.IG_MAX_POR_CORRIDA || 12);
-  if (!cola.length) { await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Sin publicaciones nuevas.', ultimo_error: null }); log('Sin publicaciones nuevas.'); return { importadas: 0 }; }
+  const max = manual ? Infinity : Number(env.IG_MAX_POR_CORRIDA || 12);
+  if (!cola.length) {
+    if (manual) await mUpd({ manual_estado: 'listo', manual_fin: new Date().toISOString(), manual_total: 0, manual_hechas: 0, manual_mensaje: 'No había fotos nuevas para importar en ese período.' });
+    else await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Sin publicaciones nuevas.', ultimo_error: null });
+    log('Sin publicaciones nuevas.'); return { importadas: 0 };
+  }
+  if (manual && String(env.IG_SOLO_CONTAR || '') === '1') {
+    await mUpd({ manual_estado: 'listo', manual_fin: new Date().toISOString(), manual_total: cola.length, manual_hechas: 0, manual_mensaje: 'Solo se contaron: hay ' + cola.length + ' fotos para importar en ese período (no se importó nada).' });
+    log('Solo conteo: ' + cola.length + ' fotos para importar.'); return { contadas: cola.length };
+  }
+  if (manual) await mUpd({ manual_total: cola.length, manual_mensaje: null });
 
   const [servicios, albumes] = await Promise.all([rest('GET', 'servicios?select=id,categoria,nombre,descripcion,activo,extra'), rest('GET', 'albumes?select=id,titulo,activo')]);
   const lista = destinos(servicios, albumes);
@@ -146,7 +204,19 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   const logoChico = await paraModelo(logo, 400);
   const nombreDe = (d) => (d.servicio_id ? (servicios.find((s) => s.id === d.servicio_id) || {}).nombre : (albumes.find((a) => a.id === d.album_id) || {}).titulo) || 'Galeria';
 
+  // Manual: si Gemini pide esperar (limite por minuto), se espera y se reintenta la misma foto (hasta 6 veces).
   async function preguntarModelo(fotoChica, leyenda) {
+    for (let intento = 0; ; intento++) {
+      try { return await preguntarUnaVez(fotoChica, leyenda); }
+      catch (e) {
+        if (!(manual && /Gemini 429/.test(e.message) && intento < 6)) throw e;
+        log('Gemini pide esperar: se reintenta en un momento (' + (intento + 1) + '/6).');
+        await mUpd({ manual_mensaje: 'Esperando a la IA (límite de uso)…' });
+        await espera(esperaLimite);
+      }
+    }
+  }
+  async function preguntarUnaVez(fotoChica, leyenda) {
     const cuerpo = {
       contents: [{ role: 'user', parts: [
         { text: textoPrompt(lista, leyenda) },
@@ -175,6 +245,8 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   }
 
   const res = { importadas: 0, revisar: 0, omitidas: 0, errores: 0 };
+  let cortadoPorCuota = false;
+  const avance = () => manual ? mUpd({ manual_hechas: res.importadas + res.revisar + res.omitidas + res.errores, manual_importadas: res.importadas, manual_revisar: res.revisar, manual_omitidas: res.omitidas, manual_errores: res.errores, manual_mensaje: null }) : null;
   for (const it of cola.slice(0, max)) {
     const subidos = [];
     const fila = { media_id: it.media_id, publicacion_id: it.publicacion_id, permalink: it.permalink, publicado: it.publicado, leyenda: (it.leyenda || '').slice(0, 2000), actualizado: new Date().toISOString() };
@@ -200,7 +272,7 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
         fila.motivo = 'Importada a pedido desde el panel. ' + fila.motivo;
       } else if (!ia.es_trabajo) {
         await rest('POST', 'ig_importados?on_conflict=media_id', { ...fila, estado: 'omitida', confianza: Number(ia.confianza) || 0, intentos: 0, error: null }, 'resolution=merge-duplicates,return=minimal');
-        res.omitidas++; log('omitida (no es un trabajo): ' + it.media_id); continue;
+        res.omitidas++; log('omitida (no es un trabajo): ' + it.media_id); await avance(); continue;
       } else dest = decidir(lista, ia, { umbral: Number(cfg.umbral) || 0.75, albumes });
       if (!dest.album_id) throw new Error('no hay album de destino');
 
@@ -221,12 +293,14 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
       await rest('POST', 'ig_importados?on_conflict=media_id', { ...fila, estado: dest.estado, ruta, foto_galeria_id: g.id, foto_servicio_id: sId, album_id: dest.album_id, servicio_id: dest.servicio_id, sugerido_servicio_id: dest.sugerido || null, confianza: dest.confianza, intentos: 0, error: null }, 'resolution=merge-duplicates,return=minimal');
       if (dest.estado === 'revisar') res.revisar++; else res.importadas++;
       log((dest.estado === 'revisar' ? 'para revisar' : 'importada') + ': ' + it.media_id + ' -> ' + dest.album_id + (dest.servicio_id ? ' + ' + dest.servicio_id : '') + (fila.logo_aplicado ? ' (logo aplicado)' : ' (ya tenia logo)'));
+      await avance();
     } catch (e) {
       await borrarArchivos(subidos);
       res.errores++;
       log('error con ' + it.media_id + ': ' + e.message);
       await rest('POST', 'ig_importados?on_conflict=media_id', { ...fila, estado: it.forzado ? 'forzar' : 'error', intentos: (it.intentos || 0) + 1, error: String(e.message).slice(0, 400) }, 'resolution=merge-duplicates,return=minimal').catch(() => {});
-      if (/Gemini 429/.test(e.message)) break;
+      await avance();
+      if (/Gemini 429/.test(e.message)) { cortadoPorCuota = true; break; }
     }
   }
   const partes = [];
@@ -234,9 +308,22 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
   if (res.revisar) partes.push(res.revisar + ' para revisar');
   if (res.omitidas) partes.push(res.omitidas + ' omitidas (no eran trabajos)');
   if (res.errores) partes.push(res.errores + ' con error (se reintenta)');
-  await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: partes.join(', ') || 'Sin cambios.', ultimo_error: res.errores ? 'Hubo fotos con error; se reintentan solas.' : null });
+  if (manual) {
+    await mUpd({ manual_estado: cortadoPorCuota ? 'error' : 'listo', manual_fin: new Date().toISOString(), manual_hechas: res.importadas + res.revisar + res.omitidas + res.errores, manual_importadas: res.importadas, manual_revisar: res.revisar, manual_omitidas: res.omitidas, manual_errores: res.errores,
+      manual_mensaje: cortadoPorCuota ? 'Se alcanzó el límite de uso de la IA. Volvé a tocar «Importar ahora» más tarde: sigue con las fotos que faltan y no repite ninguna.' : res.errores ? res.errores + (res.errores === 1 ? ' foto tuvo un error' : ' fotos tuvieron un error') + '; se reintentan al volver a importar.' : null });
+  } else await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: partes.join(', ') || 'Sin cambios.', ultimo_error: res.errores ? 'Hubo fotos con error; se reintentan solas.' : null });
   log('Resultado: ' + (partes.join(', ') || 'sin cambios'));
   return res;
+}
+
+/** Punto de entrada: si una importacion manual se cae por un error inesperado, queda marcada para que el panel no se quede "importando". */
+export async function ejecutar(op = {}) {
+  const ctx = { manual: false };
+  try { return await ejecutarInterno({ ...op, ctx }); }
+  catch (e) {
+    if (ctx.manual) await marcarFalloManual({ env: op.env || process.env, fetch: op.fetch || globalThis.fetch, mensaje: 'La importación se interrumpió por un error. Volvé a intentarlo.' }).catch(() => {});
+    throw e;
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
