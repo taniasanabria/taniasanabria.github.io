@@ -147,7 +147,7 @@ export async function cargarDesdeSupabase(base, manifiestoBase) {
       usaTurno: r.usa_turno,
       fotos: fotosDe('servicio_id', r.id),
       pdf: pdfDe(r.nombre, extra.pdf),
-      ...(r.categoria === 'academia' ? { matricula: r.sena_gs || 0, flyer: claveFlyer(r.id, extra.flyer) } : {}),
+      ...(r.categoria === 'academia' ? { matricula: (extra.tipo === 'perfeccionamiento' ? (r.sena_gs || r.precio_gs) : r.sena_gs) || 0, flyer: claveFlyer(r.id, extra.flyer) } : {}),
     };
   });
   const galerias = albumes.map((a) => ({ id: a.id, titulo: a.titulo, fotos: fotosDe('album_id', a.id) }));

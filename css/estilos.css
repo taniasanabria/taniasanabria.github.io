@@ -162,6 +162,28 @@ button { font: inherit; }
 .tarjeta-precio small { font-weight: 500; font-size: .75rem; color: var(--texto-suave); }
 .tarjeta-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: auto; padding-top: .8rem; }
 
+/* ---------- Perfeccionamiento y Actualización (cursos de un día, con certificado) ---------- */
+.perf-atajo { text-align: center; margin: -1rem 0 1.6rem; }
+.perf-atajo a { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem 1rem; border: 1px solid var(--oro-claro); border-radius: 999px; font-size: .86rem; font-weight: 600; text-decoration: none; color: var(--oro); background: rgba(201, 162, 74, .08); }
+.perf-atajo a:hover { background: rgba(201, 162, 74, .18); }
+.perf-bloque { margin-top: clamp(2.4rem, 6vw, 4rem); padding-top: clamp(2rem, 5vw, 3rem); border-top: 1px solid var(--linea); scroll-margin-top: 90px; }
+.perf-cab { text-align: center; max-width: 680px; margin: 0 auto 1.8rem; }
+.perf-cab h3 { font-size: clamp(1.4rem, 2.8vw, 2rem); margin: 0 0 .5rem; }
+.perf-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.4rem; }
+.tarjeta-perf { border-color: rgba(201, 162, 74, .5); }
+.perf-etiqueta { align-self: flex-start; margin: 0 0 .2rem; padding: .15rem .6rem; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--oro); border: 1px solid var(--oro-claro); border-radius: 999px; }
+.perf-fecha { position: absolute; left: .7rem; top: .7rem; display: flex; flex-direction: column; align-items: center; min-width: 3.1rem; padding: .35rem .55rem; border-radius: 12px; background: rgba(27, 22, 16, .86); color: #fff; line-height: 1.05; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+.perf-fecha b { font-size: 1.35rem; font-weight: 700; }
+.perf-fecha i { font-style: normal; font-size: .68rem; letter-spacing: .14em; color: var(--oro-brillo); }
+.perf-cert { display: inline-flex; align-items: center; gap: .4rem; margin: .4rem 0 0; font-size: .85rem; font-weight: 700; color: var(--oro); }
+.perf-cert .ic { width: 1.15em; height: 1.15em; }
+.perf-vacio { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem 1.4rem; max-width: 720px; margin: 0 auto; padding: 1.4rem 1.6rem; text-align: left; background: var(--blanco); border: 1px dashed var(--oro-claro); border-radius: var(--radio); }
+.perf-vacio > .ic { width: 2.2rem; height: 2.2rem; color: var(--oro); flex: none; }
+.perf-vacio > div { flex: 1 1 260px; }
+.perf-vacio strong { display: block; font-size: 1.05rem; color: var(--tinta); }
+.perf-vacio p { margin: .25rem 0 0; font-size: .9rem; color: var(--texto-suave); }
+.ficha-perf dd .ic { width: 1.1em; height: 1.1em; vertical-align: -.15em; color: var(--oro); }
+
 /* ---------- Marcador para fotos pendientes ---------- */
 .marcador {
   width: 100%; height: 100%; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem;

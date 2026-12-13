@@ -62,7 +62,7 @@ export async function sumarClases(rpc, fecha, libres, ocupados, dur) {
 /** Llama a `alCambiar` cuando cambia la ocupación (tiempo real) y cada `cadaMs` como respaldo. */
 export function escucharOcupacion(alCambiar, cadaMs = 45000) {
   let ws = null; let hb = null; let ref = 0; let reintento = 0; let t = null;
-  const avisar = () => { clearTimeout(t); t = setTimeout(alCambiar, 300); };
+  const avisar = () => { clearTimeout(t); t = setTimeout(() => alCambiar('tiempo-real'), 300); };
   const conectar = () => {
     if (!SUPABASE || !SUPABASE.url || !SUPABASE.anonKey || !window.WebSocket) return;
     try { ws = new WebSocket(`${SUPABASE.url.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE.anonKey)}&vsn=1.0.0`); } catch { return; }
@@ -76,6 +76,6 @@ export function escucharOcupacion(alCambiar, cadaMs = 45000) {
     ws.onclose = () => { clearInterval(hb); ws = null; setTimeout(conectar, Math.min(60000, 2000 * 2 ** reintento++)); };
   };
   conectar();
-  setInterval(() => { if (!document.hidden) alCambiar(); }, cadaMs);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) alCambiar(); });
+  setInterval(() => { if (!document.hidden) alCambiar('sondeo'); }, cadaMs);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) alCambiar('visible'); });
 }

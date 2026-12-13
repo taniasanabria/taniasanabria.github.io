@@ -8,7 +8,7 @@
  *   chips: [{ etiqueta, tipo: 'preguntar'|'reservar'|'whatsapp'|'enlace', valor }]
  *   estado: objeto que el motor actualiza entre mensajes ({ ultimoServicio, fallos }).
  */
-import { opcionesCurso, formatoGs } from './render.js';
+import { opcionesCurso, formatoGs, esPerf, perfVigente, fechaPerf, horaPerf, duracionPerf, reservaPerf } from './render.js?v=20261213a';
 
 // ------------------------------------------------------------------ texto
 export const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -66,6 +66,7 @@ const INTENCIONES = {
   ubicacion: ['donde', 'direccion', 'ubicacion', 'ubicad*', 'quedan', 'queda', 'llegar', 'llego', 'mapa', 'local', 'barrio', 'maps', 'como llego', 'studio queda'],
   cursos: ['curso', 'cursos', 'academia', 'clase', 'clases', 'aprender', 'taller', 'talleres', 'masterclass', 'formacion', 'capacitacion', 'alumna*', 'estudiar', 'ensenan', 'matricula*', 'inscripcion'],
   matricula: ['matricula*', 'inscripcion'],
+  perfeccionamiento: ['perfeccionamiento*', 'perfeccionar*', 'actualizacion*', 'actualizar*', 'actualizarme', 'un dia', 'un solo dia', 'jornada*', 'intensivo*', 'workshop*'],
   duracion: ['dura', 'duracion', 'demora', 'tarda', 'cuanto tiempo', 'tiempo'],
   domicilio: ['domicilio', 'a mi casa', 'en mi casa', 'a casa', 'vienen', 'venis', 'traslado', 'viatico', 'movil'],
   puntualidad: ['tolerancia', 'retraso', 'atraso', 'puntual*', 'llego tarde', 'llegar tarde', 'llegue tarde', 'me atraso'],
@@ -104,7 +105,7 @@ const SINONIMOS = {
   'caritas-pintadas': ['carita', 'caritas', 'infantil', 'nino', 'ninos', 'nenes', 'pintacaritas', 'chicos'],
   'curso-automaquillaje': ['automaquillaje', 'auto maquillaje', 'maquillarme yo', 'maquillarme sola'],
   'curso-maquillador-inicial': ['inicial', 'principiante', 'desde cero', 'basico'],
-  'curso-maquillador-avanzado': ['avanzado', 'perfeccionamiento'],
+  'curso-maquillador-avanzado': ['avanzado'],
   'curso-maquillaje-artistico': ['masterclass'],
   'curso-fotografia-beauty': ['fotografia', 'foto', 'fotos', 'fotografo'],
 };
@@ -172,7 +173,19 @@ function duracionDe(s) { return sinPunto(s.duracion || detalle(s, /duracion|carg
 function lineaCurso(o) {
   return `${o.matricula ? `matrícula **${formatoGs(o.matricula)}** para inscribirte` : '**sin matrícula** para inscribirte'}; el curso (${o.precioVisible || 'a confirmar'}) se abona aparte, durante el curso`;
 }
+// Cursos de un día (Perfeccionamiento y Actualización): fecha, horario, certificado y reserva de cupo (sin "matrícula" ni saldo).
+function precioPerf(s) {
+  const f = fechaPerf(s); const dur = duracionPerf(s); const r = reservaPerf(s);
+  return [f ? `Fecha: **${f.completo}**${horaPerf(s) ? `, de ${horaPerf(s)}` : ''}${dur ? ` (${dur})` : ''}.` : '',
+    `Valor del curso: **${s.precio || 'a confirmar'}**.`,
+    r.monto ? `Para reservar tu cupo pagás **${formatoGs(r.monto)}**${r.precio && r.monto < r.precio ? ', que se descuentan del valor del curso' : ''}, por transferencia o QR (los datos te aparecen al confirmar la inscripción).` : 'No pagás nada para reservar: Tania te confirma el cupo por WhatsApp.',
+    '🎓 Incluye certificado.'].filter(Boolean).join('\n');
+}
+function perfVigentes(catalogo) {
+  return catalogo.servicios.filter((s) => perfVigente(s)).sort((a, b) => (a.fecha + (a.hora_inicio || '')).localeCompare(b.fecha + (b.hora_inicio || '')));
+}
 function precioCurso(s) {
+  if (esPerf(s)) return precioPerf(s);
   const ops = opcionesCurso(s);
   if (ops.length > 1) return ops.map((o) => `**${o.etiqueta}:** ${lineaCurso(o)}.`).join('\n');
   const o = ops[0];
@@ -195,7 +208,7 @@ function senaDe(s) {
   return s.sena ? `Seña para reservar: **${s.sena}** (se descuenta del total).` : 'La seña de este servicio te la confirma Tania.';
 }
 function chipsReserva(s) {
-  const verbo = s.categoria === 'academia' ? 'Inscribirme' : 'Reservar';
+  const verbo = esPerf(s) ? 'Reservar mi cupo' : s.categoria === 'academia' ? 'Inscribirme' : 'Reservar';
   if (s.variantes && s.variantes.length) return s.variantes.map((v) => ({ ...chip(`📅 ${verbo}: ${v.etiqueta}`, 'reservar', v.id), principal: true }));
   return [{ ...chip(`📅 ${verbo}`, 'reservar', s.id), principal: true }];
 }
@@ -228,7 +241,7 @@ function buscarEnTextos(palabras, servicios) {
   }
   return hallados;
 }
-function serviciosDeCategoria(catalogo, id) { return catalogo.servicios.filter((s) => s.categoria === id); }
+function serviciosDeCategoria(catalogo, id) { return catalogo.servicios.filter((s) => s.categoria === id && !esPerf(s)); }
 function tituloCategoria(c) { return [c.tituloSeccion, c.resaltado].filter(Boolean).join(' ') || c.titulo; }
 
 function respuestaCategoria(catalogo, cat, modo) {
@@ -341,6 +354,16 @@ export function responder(textoOriginal, catalogo, estado = {}) {
     return fin({ texto: `¡Claro! Escribile directo a Tania por WhatsApp al **${neg.telefonoVisible}** y te responde personalmente. 💬`, chips: [pedirTania('¡Hola Tania! Te escribo desde la web.')] });
   }
 
+  // 1b. Perfeccionamiento y Actualización: cursos de un día con certificado (siempre con los datos en vivo del catálogo)
+  const cursosDia = perfVigentes(catalogo);
+  const pideCertificado = /certific/.test(norm);
+  if ((quiere.perfeccionamiento || (pideCertificado && cursosDia.length)) && !(s && esPerf(s))) {
+    const intro = 'Los cursos de **Perfeccionamiento y Actualización** son jornadas de **un solo día** (suelen durar entre 2 y 5 horas) y **incluyen certificado**. 🎓' + (pideCertificado && !quiere.perfeccionamiento ? ' Para el certificado de los otros cursos consultale a Tania.' : '');
+    if (!cursosDia.length) return fin({ texto: `${intro}\nPor ahora no hay fechas cargadas: ¡pronto vas a ver las próximas! Si querés, escribile a Tania y te avisa apenas haya fecha.`, chips: [pedirTania(waConsulta)] });
+    const lineaDia = (c) => { const f = fechaPerf(c); return `${c.nombre}: ${f ? f.largo : ''}${horaPerf(c) ? `, ${horaPerf(c)}` : ''}${duracionPerf(c) ? ` (${duracionPerf(c)})` : ''} · ${c.precio || 'precio a confirmar'}`; };
+    return fin({ texto: `${intro}\nPróximas fechas:\n${lista(cursosDia.map(lineaDia))}\nTe abro la reserva del cupo cuando elijas uno.`, chips: cursosDia.slice(0, 6).map((c) => chip(c.nombre, 'reservar', c.id)) });
+  }
+
   // 2. Varios servicios posibles → que elija
   if (ambiguos.length) {
     const accion = quiere.reservar ? 'reservar' : quiere.precio ? 'precio' : 'info';
@@ -352,6 +375,9 @@ export function responder(textoOriginal, catalogo, estado = {}) {
 
   // 3. Reservar
   if (quiere.reservar && !quiere.cancelar) {
+    if (s && esPerf(s)) {
+      return fin({ texto: perfVigente(s) ? `¡Genial! 🥰 Te abro la **reserva de cupo** de **${s.nombre}**. Completás nombre, teléfono y email y al instante ves cuánto pagás y los datos para transferencia o QR.\n${precioPerf(s)}` : `**${s.nombre}** ya se realizó. Mirá las próximas fechas de Perfeccionamiento y Actualización o consultale a Tania.`, chips: perfVigente(s) ? [...chipsReserva(s), chipServicio(s, 'incluye', 'Ver detalles')] : [chip('Ver próximas fechas', 'preguntar', 'perfeccionamiento'), pedirTania(waConsulta)] });
+    }
     if (s && s.categoria === 'academia') {
       return fin({ texto: `¡Genial! 🥰 Te abro la **inscripción online** de **${s.nombre}**. Completás nombre, teléfono y email y al instante ves ${opcionesCurso(s).some((o) => o.matricula) ? 'la **matrícula** a pagar y los datos para transferencia o QR. Le mandás el comprobante a Tania por WhatsApp y te habilita las clases' : 'que no hay matrícula: Tania te confirma el lugar por WhatsApp'}. El curso se abona aparte, durante el curso.${quiere.precio ? '\n' + precioCurso(s) : ''}`, chips: [...chipsReserva(s), chipServicio(s, 'incluye', 'Ver detalles')] });
     }
@@ -378,6 +404,7 @@ export function responder(textoOriginal, catalogo, estado = {}) {
 
   // 6. Seña / pagos
   if (quiere.sena || quiere.pago) {
+    if (s && esPerf(s)) return fin({ texto: `**${s.nombre}**\n${precioPerf(s)}`, chips: chipsReserva(s) });
     if (s && s.categoria === 'academia') return fin({ texto: `**${s.nombre}**\n${precioCurso(s)}${opcionesCurso(s).some((o) => o.matricula) ? '\nLa matrícula se paga por transferencia o QR: los datos te aparecen al confirmar la inscripción.' : ''}`, chips: chipsReserva(s) });
     if (!s && quiere.cursos) {
       return fin({ texto: 'En los cursos, al inscribirte pagás **solo la matrícula** por transferencia o QR (los datos te aparecen al confirmar la inscripción). El curso se abona aparte, durante el curso, directamente a Tania.', chips: [chip('Ver matrícula de cada curso', 'preguntar', 'matrícula de los cursos'), chip('🎓 Ver cursos', 'preguntar', '#cat:academia:info')] });
@@ -406,7 +433,7 @@ export function responder(textoOriginal, catalogo, estado = {}) {
     }
     const cat = catalogo.categorias.find((c) => c.id === 'academia');
     const r = cat && respuestaCategoria(catalogo, cat, quiere.reservar ? 'reservar' : 'info');
-    if (r) return fin({ ...r, texto: `🎓 ${cat.descripcion ? sinPunto(cat.descripcion) + '.\n' : ''}${r.texto.replace(/^\*\*.*\*\*:\n/, 'Cursos disponibles:\n')}` });
+    if (r) return fin({ ...r, texto: `🎓 ${cat.descripcion ? sinPunto(cat.descripcion) + '.\n' : ''}${r.texto.replace(/^\*\*.*\*\*:\n/, 'Cursos disponibles:\n')}${cursosDia.length ? '\n🎓 También hay cursos de un día de Perfeccionamiento y Actualización, con certificado: preguntame por ellos.' : ''}`, chips: [...r.chips, ...(cursosDia.length ? [chip('Cursos de un día', 'preguntar', 'perfeccionamiento y actualización')] : [])] });
   }
 
   // 8. Servicio concreto (precio, duración, a domicilio, puntualidad, detalles…)

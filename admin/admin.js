@@ -157,7 +157,9 @@ function mensajeAprobacionReserva(r) {
     comprobante_estado: r.comprobante_estado, comprobante_ruta: r.comprobante_ruta, plantilla: estado.privados.mensaje_aprobacion, datos_pago: estado.privados.datos_pago });
 }
 function mensajeAprobacionInscripcion(i) {
-  return window.mensajeAprobacion({ tipo: 'i', nombre: i.cliente_nombre, curso: i.curso_nombre, horario: i.horario || '', monto: i.monto_gs ? gs(i.monto_gs) : 'a coordinar', pago: 'la matrícula',
+  const sp = servPerf(i); const pf = sp && window.panelPerf ? window.panelPerf.datos(sp) : null;
+  return window.mensajeAprobacion({ tipo: 'i', nombre: i.cliente_nombre, curso: i.curso_nombre, horario: i.horario || '', monto: i.monto_gs ? gs(i.monto_gs) : 'a coordinar', pago: sp ? 'la reserva del cupo' : 'la matrícula',
+    ...(pf ? { perf: pf, mapa: MAPA_ESTUDIO, direccion: DIRECCION_ESTUDIO } : {}),
     comprobante_estado: i.comprobante_estado, comprobante_ruta: i.comprobante_ruta, datos_pago: estado.privados && estado.privados.datos_pago,
     efectivo: i.estado === 'pendiente' && i.pago_metodo === 'efectivo' });
 }
@@ -1347,6 +1349,7 @@ async function cargarCupos() {
   const { data, error } = await sb.rpc('disponibilidad_cursos');
   cuposCache = error ? null : data;
   pintarCursosAdmin();
+  if (window.panelPerf) window.panelPerf.pintar();
 }
 
 function pintarCursosAdmin() {
@@ -1661,7 +1664,12 @@ async function ordenarCurso(id, paso) {
 
 // ------------------------------------------------------------------ cursos: inscripciones
 const cacheIns = new Map();
-const cursos = () => estado.servicios.filter((s) => s.categoria === 'academia');
+const cursos = () => estado.servicios.filter((s) => s.categoria === 'academia' && !esPerfServ(s));
+// Perfeccionamiento y Actualización (cursos de un día con certificado): se gestionan en su propia sección de Cursos (admin/perfeccionamiento.js).
+const MAPA_ESTUDIO = 'https://maps.app.goo.gl/jaAUj8b6NrXWj91Z7';
+const DIRECCION_ESTUDIO = 'Las Residentas 460 esq. 8 de Diciembre, Zona Norte, Fernando de la Mora';
+const esPerfServ = (s) => !!(s && s.extra && s.extra.tipo === 'perfeccionamiento');
+const servPerf = (i) => { const s = estado.servicios.find((x) => x.id === i.servicio_id); return esPerfServ(s) ? s : null; };
 const faltaInstalar = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || error.code === 'PGRST202' || /does not exist|schema cache|Could not find/i.test(error.message || ''));
 const MSG_INSTALAR = 'Falta activar los cursos en Supabase (ejecutar supabase/cursos.sql). Mientras tanto, las inscripciones llegan como solicitudes en Citas.';
 
@@ -1673,6 +1681,7 @@ function rellenarAcceso(plantilla, i, codigo) {
 }
 
 function tarjetaInscripcion(i, codigos) {
+  const sp = servPerf(i);
   const conMat = i.monto_gs > 0;
   const fase = i.estado === 'pagada' && i.app_estado === 'finalizada' ? 'Finalizó el curso' : i.estado === 'pagada' && i.origen === 'app' ? 'Cursando' : null;
   const et = [`<span class="etiqueta e-${i.estado === 'pendiente' ? 'pendiente' : i.estado}">${fase || (i.estado === 'pendiente' ? (conMat ? 'Matrícula por cobrar' : 'Por confirmar') : i.estado === 'pagada' ? (conMat ? 'Matrícula pagada' : 'Confirmada') : 'Cancelada')}</span>`];
@@ -1685,6 +1694,12 @@ function tarjetaInscripcion(i, codigos) {
   else if (i.pago_metodo) et.push(`<span class="etiqueta">${esc(METODOS[i.pago_metodo] || i.pago_metodo)}${i.pago_ref ? ' · ' + esc(i.pago_ref) : ''}</span>`);
   et.push(`<span class="etiqueta">${i.origen === 'web' ? 'Desde la web' : i.origen === 'app' ? '📱 Desde la app' : 'Cargada a mano'}</span>`);
   if (i.modalidad) et.push(i.modalidad === 'presencial' ? `<span class="etiqueta modalidad">🏫 Presencial${i.acceso ? ` · ve ${i.meses_habilitados} ${i.meses_habilitados === 1 ? 'mes' : 'meses'} pagado${i.meses_habilitados === 1 ? '' : 's'}` : ''}</span>` : '<span class="etiqueta modalidad virtual">💻 Aula virtual</span>');
+  if (sp) {   // curso de un día: reserva de cupo (no matrícula), sin aula ni acceso
+    et.forEach((x, k) => { et[k] = x.replace('Matrícula por cobrar', 'Reserva por cobrar').replace('Matrícula pagada', 'Reserva pagada'); });
+    for (let k = et.length - 1; k >= 0; k--) if (/acceso-si|🔒 Sin acceso|modalidad/.test(et[k])) et.splice(k, 1);
+    et.unshift('<span class="etiqueta">🎓 Curso de un día</span>');
+    if (i.asistio) et.push('<span class="etiqueta acceso-si">✅ Asistió</span>');
+  }
   let acc = '';
   if (i.estado === 'pendiente') acc = `${efecInicio ? `<button type="button" class="btn btn-aprobar" data-ins="efectivo" data-id="${i.id}">💵 Marcar cobrado en efectivo</button>` : conMat ? `<button type="button" class="btn btn-aprobar" data-ins="pago" data-id="${i.id}">💰 Matrícula pagada</button>` : `<button type="button" class="btn btn-aprobar" data-ins="confirmar" data-id="${i.id}">✓ Confirmar inscripción</button>`}
       <button type="button" class="btn btn-wa" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>
@@ -1697,11 +1712,13 @@ function tarjetaInscripcion(i, codigos) {
       : `<button type="button" class="btn btn-aprobar" data-ins="dar" data-id="${i.id}">🔓 Dar acceso</button>`)
     + `<button type="button" class="btn btn-borde" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>`;
   else acc = `<button type="button" class="btn btn-borde btn-borrar" data-ins="borrar" data-id="${i.id}">🗑 Borrar</button>`;
+  if (sp && i.estado === 'pagada') acc = `<button type="button" class="btn ${i.asistio ? 'btn-borde' : 'btn-aprobar'}" data-ins="asistio" data-id="${i.id}">${i.asistio ? '↩ Quitar asistencia' : '✅ Marcar que asistió'}</button>`
+    + `<button type="button" class="btn btn-aprobar" data-ins="certificado" data-id="${i.id}">🎓 Certificado</button><button type="button" class="btn btn-wa" data-ins="whatsapp" data-id="${i.id}">💬 WhatsApp</button>`;
   if (i.estado === 'pendiente' && tieneComprobante(i) && !efecInicio) acc += `<button type="button" class="btn btn-deposito" data-ins="deposito" data-id="${i.id}">💸 No recibí el depósito</button>`;
-  if (i.estado === 'pagada') acc += i.suspendida_desde
+  if (i.estado === 'pagada' && !sp) acc += i.suspendida_desde
     ? `<button type="button" class="btn btn-aprobar" data-ins="reanudar" data-id="${i.id}">▶ Reanudar</button>`
     : `<button type="button" class="btn btn-borde" data-ins="suspender" data-id="${i.id}">⏸ Suspender</button>`;
-  if (i.estado !== 'cancelada') acc += `<button type="button" class="btn btn-borde" data-ins="horario" data-id="${i.id}">🕒 ${i.horario ? 'Cambiar horario' : 'Asignar horario'}</button>`
+  if (i.estado !== 'cancelada') acc += (sp ? '' : `<button type="button" class="btn btn-borde" data-ins="horario" data-id="${i.id}">🕒 ${i.horario ? 'Cambiar horario' : 'Asignar horario'}</button>`)
     + `<button type="button" class="btn btn-borde" data-ins="datos" data-id="${i.id}">✏️ Datos de contacto</button>`;
   if (i.acceso && i.cliente_email && codigos[i.cliente_email]) acc += `<button type="button" class="btn btn-borde" data-ins="copiar-acceso" data-id="${i.id}">📋 Copiar mensaje de acceso</button>`;
   const cod = codigos[i.cliente_email];
@@ -1712,8 +1729,8 @@ function tarjetaInscripcion(i, codigos) {
     ${progresoAlumna(i)}
     ${efecInicio ? `<p class="aviso-efectivo">💵 <strong>Paga en efectivo al iniciar el curso.</strong> No hay comprobante: cuando cobres la matrícula, tocá “Marcar cobrado en efectivo”.</p>` : ''}
     ${i.suspendida_desde ? `<p class="aviso-pausa">⏸ <strong>Cursada en pausa.</strong> No se cobran cuotas ni se abren clases nuevas hasta que la reanudes${i.pausa_dias ? ` · ${i.pausa_dias} día(s) pausados antes` : ''}.</p>` : i.pausa_dias > 0 ? `<p class="suave">⏸ Estuvo en pausa ${i.pausa_dias} día(s): sus clases y cuotas se corrieron ese tiempo.</p>` : ''}
-    <p class="cita-monto">${conMat ? 'Matrícula: ' + gs(i.monto_gs) : 'Sin matrícula'}</p>
-    ${i.precio_ref ? `<p class="suave">${esc(/^Curso: /.test(i.precio_ref) ? i.precio_ref.split(' · ')[0] : i.precio_ref)} · se cobra aparte, durante el curso</p>` : ''}
+    <p class="cita-monto">${sp ? (conMat ? 'Reserva de cupo: ' + gs(i.monto_gs) : 'Sin pago previo') : conMat ? 'Matrícula: ' + gs(i.monto_gs) : 'Sin matrícula'}</p>
+    ${sp ? `<p class="suave">🎓 ${esc(sp.nombre)} · ${esc(window.panelPerf ? window.panelPerf.cuando(sp) : '')}</p>` : i.precio_ref ? `<p class="suave">${esc(/^Curso: /.test(i.precio_ref) ? i.precio_ref.split(' · ')[0] : i.precio_ref)} · se cobra aparte, durante el curso</p>` : ''}
     ${i.notas ? `<p class="cita-notas">📝 ${esc(i.notas)}</p>` : ''}
     ${i.acceso && cod ? `<p class="suave">Código de acceso: <code>${esc(cod.codigo)}</code>${cod.user_id ? ' · ya entró al aula' : ' · todavía no entró'}</p>` : ''}
     <div class="etiquetas">${et.join('')}</div>
@@ -1765,24 +1782,39 @@ async function enviarAcceso(i, codigo, ventana) {
   abrirWa(ventana, i.cliente_telefono, rellenarAcceso(estado.privados?.mensaje_acceso, i, codigo));
 }
 
+// Confirmación al confirmar el cupo de un curso de un día: día, hora, ubicación y certificado. Nunca habla de deuda ni de saldo.
+function textoConfirmacionPerf(i, sp) {
+  const pf = window.panelPerf ? window.panelPerf.datos(sp) : {};
+  const n = (i.cliente_nombre || '').split(/\s+/)[0];
+  return `¡Hola ${n}! ✨ Soy Tania Sanabria. Tu cupo en el curso *${sp.nombre}* quedó confirmado ✅\n\n📅 ${pf.fecha || ''}\n🕒 ${pf.hora || ''}\n\n📍 *Ubicación del estudio:* ${DIRECCION_ESTUDIO}\n${MAPA_ESTUDIO}\n\n🎓 Al finalizar el curso recibís tu certificado. ¡Te espero! 💛`;
+}
+
 let insPago = null;
 function abrirPago(i, metodo) {
   insPago = i;
-  const f = $('#form-pago'); f.reset(); f.acceso.checked = true; if (metodo) f.metodo.value = metodo; $('#pago-error').textContent = '';
-  $('#pago-resumen').textContent = `${i.cliente_nombre} · ${i.curso_nombre}${i.monto_gs ? ' · matrícula ' + gs(i.monto_gs) : ''} · Ref. ${i.referencia}. Al confirmarla, la alumna queda inscripta; el curso se cobra aparte.`;
+  const sp = servPerf(i);
+  const f = $('#form-pago'); f.reset(); f.acceso.checked = !sp; if (metodo) f.metodo.value = metodo; $('#pago-error').textContent = '';
+  $('#dlg-pago-titulo').textContent = sp ? 'Reserva de cupo pagada' : 'Matrícula pagada';
+  const lm = document.querySelector('label[for="p-metodo"]'); if (lm) lm.textContent = sp ? '¿Cómo pagó la reserva?' : '¿Cómo pagó la matrícula?';
+  const bs = f.querySelector('[type="submit"]'); if (bs) bs.textContent = sp ? '💰 Confirmar reserva' : '💰 Confirmar matrícula';
+  const lblAcceso = f.acceso.closest('label'); if (lblAcceso) lblAcceso.hidden = !!sp;   // curso de un día: sin aula ni código de acceso
+  $('#pago-resumen').textContent = sp ? `${i.cliente_nombre} · ${i.curso_nombre}${i.monto_gs ? ' · reserva de cupo ' + gs(i.monto_gs) : ''} · Ref. ${i.referencia}. Al confirmarla, el cupo queda confirmado y se abre WhatsApp con el mensaje (día, hora y ubicación).`
+    : `${i.cliente_nombre} · ${i.curso_nombre}${i.monto_gs ? ' · matrícula ' + gs(i.monto_gs) : ''} · Ref. ${i.referencia}. Al confirmarla, la alumna queda inscripta; el curso se cobra aparte.`;
   $('#dlg-pago').showModal();
 }
 async function confirmarPago(e) {
   e.preventDefault();
   const f = e.target; const i = insPago; if (!i) return;
-  const dar = f.acceso.checked;
-  const ventana = dar ? window.open('', '_blank') : null; // se abre ya (con el toque) para que el celular no la bloquee
+  const sp = servPerf(i);
+  const dar = !sp && f.acceso.checked;
+  const ventana = dar || sp ? window.open('', '_blank') : null; // se abre ya (con el toque) para que el celular no la bloquee
   const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
   const { data, error } = await sb.rpc('admin_registrar_pago', { p_id: i.id, p_metodo: f.metodo.value, p_ref: f.ref.value.trim() || null, p_dar_acceso: dar });
   btn.disabled = false;
   if (error || !data || data.ok === false) { if (ventana) ventana.close(); $('#pago-error').textContent = errorLegible(error) || 'No se pudo registrar.'; return; }
   $('#dlg-pago').close();
-  if (dar && data.codigo) { await enviarAcceso(i, data.codigo, ventana); toast('Matrícula registrada y acceso enviado ✓'); }
+  if (sp) { abrirWa(ventana, i.cliente_telefono, textoConfirmacionPerf(i, sp)); toast('Reserva registrada y cupo confirmado ✓'); }
+  else if (dar && data.codigo) { await enviarAcceso(i, data.codigo, ventana); toast('Matrícula registrada y acceso enviado ✓'); }
   else toast('Matrícula registrada 💰');
   await Promise.all([cargarInscripciones(), cargarPendientes()]);
 }
@@ -1801,6 +1833,13 @@ async function accionInscripcion(accion, id, boton) {
     await Promise.all([cargarInscripciones(), cargarPendientes()]);
     return;
   }
+  if (accion === 'asistio') {
+    const { error } = await sb.from('inscripciones').update({ asistio: !i.asistio }).eq('id', i.id);
+    if (error) { toast(/asistio/.test(error.message || '') ? 'Falta aplicar la migración de Perfeccionamiento (supabase/migracion-perfeccionamiento-2026-12-13.sql). Avisale a Harold.' : errorLegible(error), true); return; }
+    toast(i.asistio ? 'Asistencia quitada' : 'Asistencia marcada ✅');
+    await cargarInscripciones(); return;
+  }
+  if (accion === 'certificado') { if (window.panelPerf) await window.panelPerf.certificado(i.id); await cargarInscripciones(); return; }
   if (accion === 'pago') { abrirPago(i); return; }
   if (accion === 'efectivo') { abrirPago(i, 'efectivo'); return; }
   if (accion === 'horario') { abrirCambioHora('i', i); return; }
@@ -1815,10 +1854,11 @@ async function accionInscripcion(accion, id, boton) {
   if (accion === 'confirmar') {
     // Curso sin matrícula: se confirma la inscripción y se da acceso (no hay pago que registrar).
     if (!confirm(`¿Confirmar la inscripción de ${i.cliente_nombre} a ${i.curso_nombre}? Se le da acceso a las clases y se abre WhatsApp con su código.`)) return;
+    const sp = servPerf(i);
     const ventana = window.open('', '_blank'); boton.disabled = true;
-    const { data, error } = await sb.rpc('admin_registrar_pago', { p_id: i.id, p_metodo: null, p_ref: null, p_dar_acceso: true });
-    if (error || !data || data.ok === false || !data.codigo) { if (ventana) ventana.close(); toast(errorLegible(error) || 'No se pudo confirmar.', true); boton.disabled = false; return; }
-    await enviarAcceso(i, data.codigo, ventana);
+    const { data, error } = await sb.rpc('admin_registrar_pago', { p_id: i.id, p_metodo: null, p_ref: null, p_dar_acceso: !sp });
+    if (error || !data || data.ok === false || (!sp && !data.codigo)) { if (ventana) ventana.close(); toast(errorLegible(error) || 'No se pudo confirmar.', true); boton.disabled = false; return; }
+    if (sp) abrirWa(ventana, i.cliente_telefono, textoConfirmacionPerf(i, sp)); else await enviarAcceso(i, data.codigo, ventana);
     toast('Inscripción confirmada ✓');
     await Promise.all([cargarInscripciones(), cargarPendientes()]);
     return;

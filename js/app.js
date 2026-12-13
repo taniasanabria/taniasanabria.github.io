@@ -2,12 +2,12 @@
  * app.js: interacción del sitio (menú, detalles, visor de fotos, formulario de reserva, compartir).
  * El contenido principal ya viene en el HTML; aquí solo se agrega comportamiento.
  */
-import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261212a';
-import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261205b';
+import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261213a';
+import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261213a';
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
 import { crearVisor } from './visor.js?v=20261107c';
 import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
-import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261206a';
+import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261213a';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -688,7 +688,9 @@ function prepararReserva() {
   });
   f.addEventListener('submit', enviarReserva);
   // Tiempo real: si otra persona reserva o Tania agenda un turno/clase, los horarios se actualizan solos.
-  escucharOcupacion(() => {
+  escucharOcupacion((origen) => {
+    // Un aviso en tiempo real (p. ej. Tania cargó o cambió un curso de un día) vuelve a leer el catálogo; al volver a la pestaña, si pasó más de 1 minuto.
+    if (modoSupabase && (origen === 'tiempo-real' ? Date.now() - ultimaLectura > 4000 : origen === 'visible' && Date.now() - ultimaLectura > 60000)) actualizarDesdeSupabase();
     const datos = reservas && reservas[$('#r-servicio').value];
     if (!modoSupabase || !datos || !datos.usaTurno) return;
     cacheDias.clear();
@@ -767,6 +769,7 @@ function mostrarVista(vista, { sub = '', album = '', arriba = true } = {}) {
     }
     for (const t of $$('.grilla > .tarjeta', seccion)) t.hidden = !!valido && t.id !== 'servicio-' + sub;
     seccion.querySelector('.grilla').classList.toggle('grilla-sola', !!valido);
+    const perfBloque = seccion.querySelector('.perf-bloque'); if (perfBloque) perfBloque.hidden = !!valido;
   }
   const volviendoAlbumes = vista === 'galeria' && elegirAlbum(album, false);
   for (const t of $$('.tab[data-tab], #tab-mas')) {
@@ -979,8 +982,10 @@ function subActual() {
   return v === 'galeria' ? { album: sub } : { sub };
 }
 
+let ultimaLectura = 0;
 async function actualizarDesdeSupabase() {
   if (!supabaseActivo()) return;
+  ultimaLectura = Date.now();
   try {
     const previo = { catalogo, manifiesto };
     const r = await cargarDesdeSupabase(catalogo, manifiesto);

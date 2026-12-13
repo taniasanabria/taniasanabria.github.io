@@ -47,9 +47,14 @@ function clasesDel(f){const dw=pd(f).getDay(),G=new Map();
  for(const a of DB.alumnas){if(a.estado==='baja'||a.estado==='finalizada'||a.susp||!a.horario)continue;if(a.inicio&&a.inicio>f)continue;
   for(const h of partesH(a.horario)){const p=leerH(h);if(!p||p.dow!==dw)continue;
   const k=a.curso+'|'+p.ini;if(!G.has(k))G.set(k,{curso:a.curso,p,horario:h,al:[]});G.get(k).al.push(a)}}
+ // Cursos de un día (Perfeccionamiento y Actualización): aparecen el día del curso, con las inscriptas
+ for(const c of (window.CURSOS_1DIA||[])){if(c.fecha!==f)continue;
+  G.set('1d|'+c.id,{curso:c.id,p:{ini:c.ini,fin:c.fin,dow:dw},horario:c.fecha,dia1:c,al:DB.alumnas.filter(a=>a.curso===c.id&&a.estado!=='baja'&&a.estado!=='finalizada')})}
  return [...G.values()].sort((x,y)=>mins(x.p.ini)-mins(y.p.ini))}
-function cardClase(g){const c=cur(g.curso);return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#9b6bd6"></div><div class="tm"><b>${g.p.ini}</b><small>${g.p.fin?'a '+g.p.fin:'clase'}</small></div>
+function cardClase(g){if(g.dia1)return cardCurso1Dia(g);const c=cur(g.curso);return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#9b6bd6"></div><div class="tm"><b>${g.p.ini}</b><small>${g.p.fin?'a '+g.p.fin:'clase'}</small></div>
  <div class="bd"><b>🎓 ${esc(c.nombre||'Curso')}</b><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p></div><div class="rt"><small>Alumnas</small><div class="money">${g.al.length}</div></div></div>`}
+function cardCurso1Dia(g){const c=g.dia1;return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#c9a24a"></div><div class="tm"><b>${g.p.ini}</b><small>a ${g.p.fin}</small></div>
+ <div class="bd"><b>🎓 ${esc(c.nombre)}</b><p><small>Curso de un día · con certificado · ${g.al.length} de ${c.cupo} cupos</small></p><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p></div><div class="rt"><small>Inscriptas</small><div class="money">${g.al.length}</div></div></div>`}
 const cat=id=>CATEGORIAS.find(c=>c.id===id)||CATEGORIAS[0];
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
 function telWa(t){let d=String(t||'').replace(/\D/g,'');if(d.startsWith('595'))return d;if(d.startsWith('0'))d=d.slice(1);return '595'+d}

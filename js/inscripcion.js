@@ -12,8 +12,8 @@
  * Pago con tarjeta: queda listo para enchufar con config.js → PAGOS.tarjeta (ver supabase/PASOS.md).
  */
 import { SUPABASE, PAGOS, URL_SITIO } from './config.js';
-import { rpc } from './datos.js';
-import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso } from './render.js';
+import { rpc } from './datos.js?v=20261213a';
+import { esc, icono, opcionesCurso, cursoAparte, formatoGs, fichaCurso, esPerf, fechaPerf, horaPerf, duracionPerf } from './render.js?v=20261213a';
 import { botonesCopiar, activarCopiar } from './copiar.js';
 import { pintarComprobante, datosPago, completarSolicitud } from './comprobante.js?v=20261210a';
 import { pagoConSelector } from './qr.js?v=20261205b';
@@ -48,6 +48,17 @@ async function cargarCupos() {
   try { cupos = await rpc('disponibilidad_cursos', {}); cuposCargados = Date.now(); } catch { cupos = null; }
   return cupos;
 }
+// Cursos de un día (Perfeccionamiento y Actualización): se reserva un cupo, no hay matrícula ni aula virtual.
+const vocabPerf = (t) => String(t)
+  .replace(/Cómo pagar la matrícula/g, 'Cómo pagar tu reserva de cupo').replace(/Matrícula a pagar ahora/g, 'Reserva de cupo a pagar ahora')
+  .replace(/Pagá la matrícula por transferencia/g, 'Pagá la reserva por transferencia').replace(/comprobante de la matrícula/g, 'comprobante del pago')
+  .replace(/¿Cómo vas a pagar la matrícula\?/g, '¿Cómo vas a pagar tu cupo?').replace(/Pagás la matrícula de/g, 'Pagás tu cupo de')
+  .replace(/hasta que Tania reciba la matrícula/g, 'hasta que Tania reciba tu pago').replace(/Matrícula: /g, 'Reserva de cupo: ').replace(/Sin matrícula/g, 'Cupo reservado')
+  .replace(/Pagá la matrícula con los datos/g, 'Pagá tu cupo con los datos').replace(/te entrego la matrícula ese día/g, 'te entrego el pago ese día')
+  .replace(/pago de la matrícula/g, 'pago del cupo').replace(/pagar la matrícula/g, 'pagar tu cupo').replace(/\bmatrícula\b/g, 'reserva')
+  .replace(/Pago en efectivo al iniciar el curso/g, 'Pago en efectivo el día del curso').replace(/pagar en efectivo al iniciar el curso/g, 'pagar en efectivo el día del curso')
+  .replace(/en efectivo el día que empieza tu curso/g, 'en efectivo el día del curso').replace(/pagar en efectivo al inicio del curso/g, 'pagar en efectivo el día del curso')
+  .replace(/Pago en efectivo al inicio/g, 'Pago en efectivo el día del curso').replace(/Inscripción recibida/g, 'Cupo recibido');
 const lugares = (n) => (n === 1 ? 'queda 1 lugar' : `quedan ${n} lugares`);
 
 function cargarCss() {
@@ -122,6 +133,15 @@ function marcar(el, invalido) {
   el.setAttribute('aria-invalid', invalido ? 'true' : 'false');
 }
 
+function aplicarModo(s) {
+  const p = esPerf(s);
+  dlg.classList.toggle('ins-perf', p);
+  dlg.querySelector('.sobretitulo').textContent = p ? 'Reservá tu cupo' : 'Inscripción online';
+  $('#ins-email-ayuda').textContent = p ? 'Lo usamos para registrar tu inscripción y emitir tu certificado.' : 'Con este email vas a entrar al aula para ver las clases y materiales.';
+  etiquetaEnviar(p);
+}
+const etiquetaEnviar = (p = esPerf(actual)) => { const b = $('#ins-enviar'); if (b) b.lastElementChild.textContent = p ? 'Reservar mi cupo' : 'Inscribirme'; };
+
 function cursoDe(id) {
   const lista = api.catalogo().servicios.filter((s) => s.categoria === 'academia');
   return lista.find((s) => s.id === id || (s.variantes || []).some((v) => v.id === id));
@@ -140,6 +160,11 @@ function pintarMonto() {
   if (!caja) return;
   caja.hidden = !o;
   if (!o) return;
+  if (esPerf(actual)) {
+    $('#ins-nota-final').textContent = o.matricula ? 'Para terminar, pagás tu reserva y enviás el comprobante: tu cupo queda reservado 48 horas.' : 'Tania te confirma tu cupo por WhatsApp.';
+    caja.innerHTML = o.matricula ? `Para reservar tu cupo pagás: <strong>${formatoGs(o.matricula)}</strong>` : '<strong>No pagás nada ahora:</strong> Tania te confirma el cupo.';
+    return;
+  }
   $('#ins-nota-final').textContent = o.matricula ? 'Para terminar, pagás la matrícula y enviás el comprobante: tu lugar queda reservado 48 horas.' : 'Tania te confirma tu lugar por WhatsApp.';
   caja.innerHTML = (o.matricula
     ? `Para inscribirte pagás solo la matrícula: <strong>${formatoGs(o.matricula)}</strong>`
@@ -153,6 +178,8 @@ export async function abrirInscripcion(id, origen, apiApp) {
   const s = cursoDe(id);
   if (!s) return false;
   actual = s;
+  horarioFijo = null;
+  aplicarModo(s);
   const f = $('#form-inscripcion');
   f.hidden = false; $('#ins-ok').hidden = true; $('#ins-error').textContent = '';
   dlg.querySelectorAll('[aria-invalid="true"]').forEach((el) => marcar(el, false));
@@ -177,6 +204,7 @@ async function pintarCupos(s) {
   if (actual !== s) return;
   const d = (todos || {})[s.id];
   const caja = $('#ins-cupos'); const hs = $('#ins-horarios'); const sin = $('#ins-sin-horarios');
+  if (esPerf(s)) { pintarCuposPerf(s, d, caja, hs, sin); return; }
   if (!d) { caja.hidden = true; hs.hidden = true; sin.innerHTML = horariosAConfirmar(); sin.hidden = false; $('#ins-enviar').disabled = false; return; }
   const lista0 = d.horarios || [];
   // Con horarios, el cupo es POR horario (no la suma de todos): se resume cuántos horarios tienen lugar.
@@ -210,6 +238,26 @@ async function pintarCupos(s) {
   sin.hidden = !!lista.length || lleno;
   sin.innerHTML = lista.length ? '' : horariosAConfirmar();
   $('#ins-enviar').disabled = lleno || (lista.length > 0 && lista.every((h) => h.disponibles <= 0));
+}
+
+// Curso de un día: un solo cupo para un solo horario (el que la base arma como "dd/mm/aaaa HH:MM–HH:MM").
+let horarioFijo = null;
+function pintarCuposPerf(s, d, caja, hs, sin) {
+  hs.hidden = true; $('#ins-horarios-lista').innerHTML = ''; sin.hidden = true; sin.innerHTML = '';
+  const h = d && (d.horarios || [])[0];
+  horarioFijo = h ? h.horario : null;
+  const disp = h ? h.disponibles : d ? d.disponibles : null;
+  const cupo = h ? h.cupo : d ? d.cupo : null;
+  const ocup = h ? h.ocupados : d ? d.ocupados : null;
+  if (disp == null) { caja.hidden = true; $('#ins-enviar').disabled = false; return; }
+  const lleno = disp <= 0; const ultimos = !lleno && pocos(disp, cupo);
+  caja.hidden = false; caja.classList.toggle('lleno', lleno); caja.classList.toggle('ultimos', ultimos);
+  const pct = cupo ? Math.min(100, Math.round((ocup / cupo) * 100)) : 0;
+  caja.innerHTML = lleno
+    ? `${icono('xmark')} <span><strong>Cupos completos</strong> · ${ocup} de ${cupo} lugares ocupados. Anotate en la lista de espera y Tania te avisa si se libera un lugar.</span> <button type="button" class="btn btn-borde btn-chico" id="ins-espera">Anotarme en la lista de espera</button><span class="ins-espera-msg" id="ins-espera-msg" role="status"></span>`
+    : `${icono('check')} <span><strong>${ultimos ? '¡Últimos lugares! ' : ''}${lugares(disp)[0].toUpperCase() + lugares(disp).slice(1)}</strong> · ${ocup} de ${cupo} cupos reservados</span><span class="ins-cupos-barra" aria-hidden="true"><i style="width:${pct}%"></i></span>`;
+  const be = $('#ins-espera'); if (be) be.addEventListener('click', () => anotarEspera(s));
+  $('#ins-enviar').disabled = lleno;
 }
 
 // Lista de espera (public.anotar_lista_espera, migración 2026-11-02). Sin la función: se pide escribir por el chat.
@@ -265,12 +313,12 @@ async function enviar(e) {
   if (!emailValido(email)) errores.push([f.email, MENSAJES.EMAIL_INVALIDO]);
   const conHorarios = !$('#ins-horarios').hidden && !!dlg.querySelector('input[name="horario"]');
   const marcados = conHorarios ? elegidos().map((x) => x.value) : [];
-  const horario = marcados.length ? marcados.join('; ') : null; // "Lunes 09:00–11:00; Jueves 16:00–18:00"
+  const horario = (esPerf(actual) && horarioFijo) || (marcados.length ? marcados.join('; ') : null); // "Lunes 09:00–11:00; Jueves 16:00–18:00"
   if (conHorarios && marcados.length !== diasPorSemana) errores.push([dlg.querySelector('input[name="horario"]'), diasPorSemana > 1 ? `Elegí ${diasPorSemana} días distintos con su horario (elegiste ${marcados.length}).` : MENSAJES.ELEGI_UN_HORARIO]);
   errores.forEach(([el]) => el && el.type !== 'radio' && marcar(el, true));
   if (errores.length) { $('#ins-error').textContent = errores[0][1]; (errores[0][0] || f.nombre).focus(); return; }
 
-  const base = { horario, curso: o.nombre, precio: o.precioVisible, monto_gs: o.matricula || 0, matricula_gs: o.matricula, sin_matricula: !o.matricula, nombre, email, telefono: tel };
+  const base = { horario, curso: o.nombre, precio: o.precioVisible, monto_gs: o.matricula || 0, matricula_gs: o.matricula, sin_matricula: !o.matricula, nombre, email, telefono: tel, perf: esPerf(actual), fechaTxt: esPerf(actual) ? [(fechaPerf(actual) || {}).completo, horaPerf(actual)].filter(Boolean).join(' · ') : '' };
   if (f.sitio_web.value) { mostrarOk({ ...base, referencia: null, modo: 'registrada' }); return; } // trampa para robots
 
   const boton = $('#ins-enviar');
@@ -303,11 +351,15 @@ async function enviar(e) {
       mostrarOk({ ...base, modo: registrada ? 'registrada' : 'whatsapp' });
     }
   } finally {
-    boton.disabled = false; boton.lastElementChild.textContent = 'Inscribirme';
+    boton.disabled = false; etiquetaEnviar();
   }
 }
 
 function mensajeComprobante(d) {
+  const m = mensajeComprobante0(d);
+  return d.perf ? vocabPerf(m).replace(/Me inscribí al \*/, 'Reservé mi cupo en *').replace(/\n(Horario: [^\n]+)/, d.fechaTxt ? `\nFecha: ${d.fechaTxt}` : '\n$1') : m;
+}
+function mensajeComprobante0(d) {
   const conMatricula = !d.sin_matricula && d.monto_gs > 0;
   return [`¡Hola Tania! Me inscribí al *${d.curso}* desde la web.`, d.horario ? `Horario: ${d.horario}` : '', d.referencia ? `Referencia: *${d.referencia}*` : '',
     conMatricula ? `Matrícula: ${formatoGs(d.monto_gs)}` : 'Sin matrícula', `Nombre: ${d.nombre}`, `Email: ${d.email}`,
@@ -315,6 +367,10 @@ function mensajeComprobante(d) {
 }
 
 function mensajeEfectivo(d) {
+  const m = mensajeEfectivo0(d);
+  return d.perf ? vocabPerf(m).replace(/Me inscribí al \*/, 'Reservé mi cupo en *') : m;
+}
+function mensajeEfectivo0(d) {
   return [`¡Hola Tania! Me inscribí al *${d.curso}* desde la web.`, d.horario ? `Horario: ${d.horario}` : '', d.referencia ? `Referencia: *${d.referencia}*` : '',
     `Matrícula: ${formatoGs(d.monto_gs)}`, `Nombre: ${d.nombre}`, `Email: ${d.email}`,
     '💵 Elegí *pagar en efectivo al inicio del curso* (te entrego la matrícula ese día).'].filter(Boolean).join('\n');
@@ -327,7 +383,7 @@ function mostrarOk(d) {
   const qr = conMatricula && d.qr_pago ? d.qr_pago : '';
   const datos = conMatricula ? (d.datos_pago || '').trim() : '';
   const pagoTarjeta = conMatricula && d.modo === 'online' && PAGOS && PAGOS.tarjeta && PAGOS.tarjeta.url;
-  const aparte = `<p class="ins-aparte">${icono('receipt')} ${esc(cursoAparte({ precioVisible: d.precio }))}</p>`;
+  const aparte = d.perf ? '' : `<p class="ins-aparte">${icono('receipt')} ${esc(cursoAparte({ precioVisible: d.precio }))}</p>`;
   let pago = '';
   if (d.modo === 'online' && conMatricula) {
     pago = `<div class="ins-pago">
@@ -368,20 +424,21 @@ function mostrarOk(d) {
     ${aparte}
     <ol class="ins-pasos">
       ${pasos}
-      <li>Cuando Tania confirme tu ${conMatricula ? 'matrícula' : 'inscripción'}, te manda tu <strong>código de acceso</strong> para ver las clases en <a href="${esc(urlAula())}">el Aula Virtual</a>.</li>
+      ${d.perf ? `<li>Cuando Tania confirme tu cupo, te escribe por WhatsApp con la confirmación del día, la hora y cómo llegar. Al terminar el curso recibís tu <strong>certificado</strong>.</li>` : `<li>Cuando Tania confirme tu ${conMatricula ? 'matrícula' : 'inscripción'}, te manda tu <strong>código de acceso</strong> para ver las clases en <a href="${esc(urlAula())}">el Aula Virtual</a>.</li>`}
     </ol>
     <div id="ins-comprobante" hidden></div>
     </div>
     ${elige ? `<div id="ins-via-efectivo" hidden>
       <div class="ins-pago"><h3>${icono('receipt')} Pago en efectivo</h3>
         <p>Pagás la matrícula de <strong>${formatoGs(d.monto_gs)}</strong> <strong>en efectivo el día que empieza tu curso</strong>. No hace falta transferir ni subir comprobante.</p>
-        <p>Tania recibe tu inscripción apenas la confirmes acá y, cuando cobra la matrícula, te manda tu <strong>código de acceso</strong> al <a href="${esc(urlAula())}">Aula Virtual</a>.</p>
+        <p>${d.perf ? 'Tania recibe tu reserva apenas la confirmes acá y te escribe por WhatsApp para confirmarte el cupo.' : `Tania recibe tu inscripción apenas la confirmes acá y, cuando cobra la matrícula, te manda tu <strong>código de acceso</strong> al <a href="${esc(urlAula())}">Aula Virtual</a>.`}</p>
         ${d.referencia ? `<p>Tu referencia: <strong class="ins-ref">${esc(d.referencia)}</strong></p>` : ''}</div>
       <p class="form-error" id="ins-efectivo-error" role="alert"></p>
       <button type="button" class="btn btn-primario btn-grande btn-ancho" id="ins-efectivo-ok">Confirmar inscripción (pago en efectivo)</button>
     </div>` : ''}
     <a class="btn btn-primario btn-grande btn-ancho" id="ins-wa" href="${esc(urlWa(mensajeComprobante(d)))}" target="_blank" rel="noopener">${icono('whatsapp')} ${d.modo === 'online' && conMatricula ? 'Enviar comprobante por WhatsApp' : d.modo === 'online' ? 'Avisar a Tania por WhatsApp' : 'Escribir a Tania por WhatsApp'}</a>
     <button type="button" class="btn btn-secundario btn-ancho" data-cerrar>Listo</button>`;
+  if (d.perf) ok.innerHTML = vocabPerf(ok.innerHTML);
   $('#form-inscripcion').hidden = true;
   ok.hidden = false;
   ok.focus();
@@ -422,9 +479,12 @@ function prepararEfectivo(d, ok) {
         : 'No pudimos confirmar tu inscripción (puede que haya vencido). Volvé a inscribirte o escribile a Tania por WhatsApp.';
       b.disabled = false; b.textContent = 'Confirmar inscripción (pago en efectivo)'; return;
     }
-    ok.querySelector('.dialogo-titulo').firstChild.textContent = '¡Inscripción recibida! ';
+    ok.querySelector('.dialogo-titulo').firstChild.textContent = d.perf ? '¡Cupo reservado! ' : '¡Inscripción recibida! ';
     ok.querySelector('.ins-metodo').remove();
-    $('#ins-via-efectivo').innerHTML = `<div class="ins-pago"><h3>${icono('check')} Pago en efectivo al inicio</h3>
+    $('#ins-via-efectivo').innerHTML = d.perf ? `<div class="ins-pago"><h3>${icono('check')} Pago en efectivo el día del curso</h3>
+      <p>${esc(d.nombre.split(/\s+/)[0])}, tu cupo en <strong>${esc(d.curso)}</strong> quedó registrado. Tania ya fue avisada.</p>
+      <p>Pagás <strong>${formatoGs(d.monto_gs)}</strong> <strong>en efectivo el día del curso</strong>. Tania te escribe por WhatsApp para confirmarte el cupo.</p></div>
+      <a class="btn btn-primario btn-grande btn-ancho" href="${esc(urlWa(mensajeEfectivo(d)))}" target="_blank" rel="noopener">${icono('whatsapp')} Avisar a Tania por WhatsApp (opcional)</a>` : `<div class="ins-pago"><h3>${icono('check')} Pago en efectivo al inicio</h3>
       <p>${esc(d.nombre.split(/\s+/)[0])}, tu inscripción a <strong>${esc(d.curso)}</strong> quedó registrada. Tania ya fue avisada.</p>
       <p>Pagás la matrícula de <strong>${formatoGs(d.monto_gs)}</strong> <strong>en efectivo el día que empieza tu curso</strong>. Ella la marca como pagada cuando la cobra y te manda tu código de acceso al <a href="${esc(urlAula())}">Aula Virtual</a>.</p></div>
       <a class="btn btn-primario btn-grande btn-ancho" href="${esc(urlWa(mensajeEfectivo(d)))}" target="_blank" rel="noopener">${icono('whatsapp')} Avisar a Tania por WhatsApp (opcional)</a>`;

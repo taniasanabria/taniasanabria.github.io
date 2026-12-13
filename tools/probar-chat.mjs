@@ -73,6 +73,29 @@ for (const [p, re, reChips, previo] of casos) {
   if (!ok || inventados.length) malos++;
   filas.push(`${ok && !inventados.length ? '✓' : '✗'} ${p}\n   → ${r.texto.replace(/\n/g, '\n     ')}\n   chips: ${chips}${inventados.length ? '\n   PRECIOS NO ENCONTRADOS: ' + inventados : ''}`);
 }
+// ---- Perfeccionamiento y Actualización (cursos de un día). Datos de PRUEBA con fechas relativas a hoy: no son cursos reales.
+{
+  const dia = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const perf = (id, nombre, fecha) => ({ id, categoria: 'academia', tipo: 'perfeccionamiento', nombre, resumen: 'Jornada de prueba.', precio: 'Gs. 300.000', matricula: 100000, sena: 'Gs. 100.000', duracion: '4 horas', fecha, hora_inicio: '14:00', hora_fin: '18:00' });
+  const conPerf = { ...catalogo, servicios: [...catalogo.servicios, perf('perf-a', 'Taller de prueba uno', dia(10)), perf('perf-b', 'Taller de prueba pasado', dia(-5))] };
+  const sinPerf = catalogo;
+  const extra = [
+    ['perfeccionamiento y actualizacion', conPerf, /un solo día[\s\S]*incluyen certificado[\s\S]*Taller de prueba uno[\s\S]*14:00 a 18:00 \(4 horas\)/, /reservar:perf-a/, /pasado/],
+    ['dan certificado?', conPerf, /Taller de prueba uno/, /reservar:perf-a/, /pasado|matrícula|saldo|deuda/i],
+    ['cursos de un dia', conPerf, /Taller de prueba uno/, /reservar:perf-a/, /pasado/],
+    ['perfeccionamiento y actualizacion', sinPerf, /no hay fechas cargadas/, /whatsapp/, /matrícula/],
+    ['quiero reservar el taller de prueba uno', conPerf, /reserva de cupo[\s\S]*Para reservar tu cupo pagás \*\*Gs\. 100\.000\*\*[\s\S]*Incluye certificado/, /reservar:perf-a/, /matrícula|saldo|deuda/i],
+    ['cursos', conPerf, /Automaquillaje[\s\S]*cursos de un día/, /preguntar:perfeccionamiento/, /Taller de prueba/],
+  ];
+  for (const [p, cat, re, reChips, prohibido] of extra) {
+    const r = responder(p, cat, {});
+    const chips = r.chips.map((c) => `${c.tipo}:${c.valor}`).join(' | ');
+    const ok = re.test(r.texto) && reChips.test(chips) && !prohibido.test(r.texto);
+    casos.push([p]);
+    if (!ok) malos++;
+    filas.push(`${ok ? '✓' : '✗'} [perf] ${p}\n   → ${r.texto.replace(/\n/g, '\n     ')}\n   chips: ${chips}`);
+  }
+}
 console.log(filas.join('\n'));
 console.log(`\n${casos.length - malos}/${casos.length} correctas`);
 process.exit(malos ? 1 : 0);

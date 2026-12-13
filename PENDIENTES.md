@@ -127,3 +127,9 @@ No se inventó ningún dato. Donde había contradicciones se mantuvo el texto ac
 - ⏳ **Falta correr** `supabase/migracion-servicios-pdf-qr-2026-12-05.sql` en el SQL Editor de Supabase (crea el bucket público `servicios-pdf` y las funciones `qr_pago_reserva`, `qr_pago_inscripcion` y `aula_qr_pago`). Hasta entonces: la subida de PDF avisa que falta activar el almacenamiento, y el QR solo se ve en la inscripción a cursos (ya funcionaba).
 - ⏳ **Faltan los PDF reales** de Novia Golden y Novia Plata: con ellos se completan los detalles de ambos servicios (`tools/extraer-pdf-servicio.py`) y se suben desde /admin/ → Servicios → ⬆️ Subir PDF. Novia Plata tiene por ahora solo nombre, precio y reserva; duración 150 min en la agenda es un valor supuesto (igual que Golden).
 - ⏳ La agenda (`/agenda/`, app tania-agenda) todavía usa su catálogo fijo: para que vea los servicios nuevos en vivo, cargar `js/catalogo-vivo.js` (ver el encabezado del archivo).
+
+## Perfeccionamiento y Actualización (cursos de un día, 13/12/2026)
+- Está implementado (sitio, panel, agenda, certificado y asistente) pero **no hay ningún curso cargado**: no se inventó ningún nombre, precio ni fecha. Mientras tanto, la web muestra "Próximamente nuevas fechas".
+- Para publicar uno: Panel → Cursos → "＋ Nuevo curso de un día" (también desde la agenda: ☰ Menú → Cursos).
+- Falta aplicar en Supabase `supabase/migracion-perfeccionamiento-2026-12-13.sql` (validación del curso, bloqueo de horarios, asistencia y certificado).
+- A confirmar con Harold/Tania: nombres, fechas, precios, si se paga seña (reserva del cupo) o el total al reservar, cupos, modalidad/lugar y el texto del certificado (hoy: "participó y completó el curso…", firma "Tania Sanabria · Instructora").
