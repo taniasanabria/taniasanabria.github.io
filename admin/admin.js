@@ -670,6 +670,10 @@ function opcionesDestino(actual) {
   const a = estado.albumes.map((x) => `<option value="a:${esc(x.id)}"${actual === 'a:' + x.id ? ' selected' : ''}>${esc(x.titulo)}</option>`).join('');
   return `<optgroup label="Galería (álbumes)">${a}</optgroup><optgroup label="Servicios">${s}</optgroup>`;
 }
+function opcionesCopia(actual) {
+  const sin = (html, v) => html.replace('<option value="' + v + '"', '<option value="' + v + '" disabled');
+  return '<option value="__nuevo">➕ Crear álbum nuevo…</option>' + sin(opcionesDestino(''), actual);
+}
 const campoDestino = (dest) => (dest.startsWith('s:') ? { servicio_id: dest.slice(2), album_id: null } : { servicio_id: null, album_id: dest.slice(2) });
 let fotosActuales = [];
 async function cargarFotos() {
@@ -703,6 +707,7 @@ async function cargarFotos() {
         <button type="button" class="btn btn-borde btn-editar" data-editar>✏️ Editar · recortar · logo</button>
       </div>
       <select data-cambiar-destino aria-label="Mover a otro servicio o álbum"><option value="">Mover a…</option>${opcionesDestino('')}</select>
+      <select data-copiar-destino aria-label="Copiar a otro álbum (la foto queda también aquí)"><option value="">📑 Copiar a álbum…</option>${opcionesCopia(sel.value)}</select>
     </div>`).join('') : '<p class="vacio">Todavía no hay fotos aquí. Tocá “Subir fotos”.</p>';
   pintarSeleccion();
 }
@@ -766,6 +771,54 @@ async function siguienteOrden(destino) {
   q = servicio_id ? q.eq('servicio_id', servicio_id) : q.eq('album_id', album_id);
   const { data } = await q; return ((data && data[0] && data[0].orden) || 0) + 10;
 }
+// Copias de álbum: una fila nueva en fotos que reutiliza los mismos archivos (misma "origen" + "ruta"), igual que
+// el botón "📑 Copiar" de la selección múltiple. Una foto que ya está en el destino (misma imagen) no se copia otra vez.
+const claveFoto = (f) => f.origen + '|' + f.ruta;
+async function clavesEnDestino(destino) {
+  const { servicio_id, album_id } = campoDestino(destino);
+  const claves = new Set();
+  for (let desde = 0; desde < 20000; desde += 1000) {
+    let q = sb.from('fotos').select('origen,ruta').order('id');
+    q = servicio_id ? q.eq('servicio_id', servicio_id) : q.eq('album_id', album_id);
+    const { data, error } = await q.range(desde, desde + 999);
+    if (error) throw error;
+    for (const f of data) claves.add(claveFoto(f));
+    if (data.length < 1000) break;
+  }
+  return claves;
+}
+function nombreDestino(destino) {
+  const { servicio_id, album_id } = campoDestino(destino);
+  const x = servicio_id ? estado.servicios.find((y) => y.id === servicio_id) : estado.albumes.find((y) => y.id === album_id);
+  return x ? (x.titulo || x.nombre) : destino.slice(2);
+}
+/** Copia las fotos al destino sin duplicar. Devuelve { copiadas, repetidas }. */
+async function copiarSinDuplicar(fotos, destino) {
+  const ya = await clavesEnDestino(destino);
+  const nuevas = [];
+  for (const f of fotos) { const k = claveFoto(f); if (ya.has(k)) continue; ya.add(k); nuevas.push(f); }
+  if (nuevas.length) {
+    let orden = await siguienteOrden(destino); const campo = campoDestino(destino);
+    const filas = nuevas.map(({ id: _i, creado: _c, ...resto }) => ({ ...resto, ...campo, orden: (orden += 10) }));
+    for (const t of trozos(filas, 200)) { const { error } = await sb.from('fotos').insert(t); if (error) throw error; }
+  }
+  return { copiadas: nuevas.length, repetidas: fotos.length - nuevas.length };
+}
+async function copiarFotoSuelta(id, destino) {
+  const f = fotosActuales.find((x) => x.id === id); if (!f || !destino) { cargarFotos(); return; }
+  if (destino === '__nuevo') { destino = await crearAlbum(); if (!destino) { cargarFotos(); return; } }
+  const actual = $('#f-destino').value;
+  if (destino === actual) { toast('Elegí un álbum distinto al que estás viendo.'); cargarFotos(); return; }
+  toast('⏳ Copiando…');
+  let r;
+  try { r = await copiarSinDuplicar([f], destino); }
+  catch (e) { toast(errorLegible(e), true); cargarFotos(); return; }
+  const nombre = nombreDestino(destino);
+  if (!r.copiadas) toast('Esta foto ya está en “' + nombre + '”, no se copió de nuevo.');
+  else toast('Foto copiada a “' + nombre + '” ✓ · sigue también en este álbum');
+  cargarFotos();
+}
+
 async function moverOCopiar(copiar) {
   const fotos = elegidas(); if (!fotos.length) return;
   const destino = await elegirDestino(`${copiar ? 'Copiar' : 'Mover'} ${fotos.length} foto${fotos.length > 1 ? 's' : ''} a…`); if (!destino) return;
@@ -774,8 +827,11 @@ async function moverOCopiar(copiar) {
   try {
     if (copiar) {
       // La copia reutiliza los mismos archivos (misma "ruta"); al eliminar se verifica que nadie más los use.
-      const filas = fotos.map(({ id: _i, creado: _c, ...resto }) => ({ ...resto, ...campo, orden: (orden += 10) }));
-      for (const t of trozos(filas, 200)) { const { error } = await sb.from('fotos').insert(t); if (error) throw error; }
+      const res = await copiarSinDuplicar(fotos, destino);
+      const nombre = nombreDestino(destino);
+      if (!res.copiadas) { toast((fotos.length > 1 ? 'Ya estaban todas' : 'Ya estaba') + ' en “' + nombre + '”, no se copió nada de nuevo.'); activarSeleccion(false); cargarFotos(); return; }
+      toast(res.copiadas + ' foto' + (res.copiadas > 1 ? 's' : '') + ' copiada' + (res.copiadas > 1 ? 's' : '') + ' ✓' + (res.repetidas ? ' · ' + res.repetidas + ' ya ' + (res.repetidas > 1 ? 'estaban' : 'estaba') + ' en ese álbum' : ''));
+      activarSeleccion(false); cargarFotos(); return;
     } else {
       // Un pedido por foto para conservar el orden; en tandas de 25 en paralelo.
       for (const t of trozos(fotos, 25)) {
@@ -2352,7 +2408,8 @@ function prepararEventos() {
     if (e.target.closest('[data-editar]')) editarFotoExistente(item.dataset.foto);
   });
   $('#f-grilla').addEventListener('change', (e) => {
-    const s = e.target.closest('[data-cambiar-destino]'); if (s) cambiarDestinoFoto(e.target.closest('[data-foto]').dataset.foto, s.value);
+    const s = e.target.closest('[data-cambiar-destino]'); if (s) { cambiarDestinoFoto(e.target.closest('[data-foto]').dataset.foto, s.value); return; }
+    const c = e.target.closest('[data-copiar-destino]'); if (c) copiarFotoSuelta(e.target.closest('[data-foto]').dataset.foto, c.value);
   });
   // Servicios
   $('#lista-servicios').addEventListener('submit', (e) => { e.preventDefault(); if (e.target.hasAttribute('data-form-nuevo-servicio')) crearServicio(e.target); else guardarServicio(e.target); });
