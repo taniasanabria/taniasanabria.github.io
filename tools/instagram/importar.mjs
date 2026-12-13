@@ -100,6 +100,7 @@ export async function ejecutar({ env = process.env, fetch = globalThis.fetch, lo
     log('::warning::' + msg); return { error: msg };
   }
   const desde = new Date(env.IG_DESDE || cfg.desde).getTime();
+  log('Instagram: ' + (jIg.data || []).length + ' publicaciones recientes leidas (desde ' + new Date(desde).toISOString() + ').');
   const items = [];
   for (const m of (jIg.data || []).slice().reverse()) {          // de la mas vieja a la mas nueva
     if (new Date(m.timestamp).getTime() < desde) continue;
