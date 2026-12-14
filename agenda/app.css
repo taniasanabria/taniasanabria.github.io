@@ -212,3 +212,12 @@ body.adm-on{overflow:hidden}
 .card.clase[data-clase]{cursor:pointer;touch-action:manipulation}
 .card.clase .bd p{display:flex;flex-wrap:wrap;align-items:center}
 .card[data-t],.card[data-a]{touch-action:manipulation}
+
+/* 2026-12-14 · Pedidos de cambio de clase de las alumnas */
+.sol-banner{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:#f3ecfb;border:1px solid #d9c8f2;border-radius:14px;padding:10px 12px;margin:0 0 12px;cursor:pointer;min-height:44px}
+.sol-banner b{color:#5a2f8f}.sol-banner small{color:#5b5260;flex:1}.sol-banner span{color:#5a2f8f;font-weight:700}
+.sol-fila{border:1px solid #eadfca;border-radius:14px;padding:10px 12px;margin:0 0 12px}
+.sol-pide{margin:6px 0}.sol-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.sol-acc .btn{flex:1;min-height:42px}
+.sol-horas{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.sol-hora{min-height:40px;border:1px solid #d9c8f2;background:#fff;border-radius:12px;padding:6px 10px;font:600 13px Montserrat;color:#5a2f8f}
+.sol-hora.on{background:#5a2f8f;color:#fff}

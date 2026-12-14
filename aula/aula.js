@@ -354,7 +354,7 @@ function vistaSala() {
   const prom = notas.length ? (notas.reduce((a, e) => a + e.calificacion, 0) / notas.length).toFixed(1) : '–';
   pintar(`<section class="portada"><div><span class="eyebrow">Academia Tania Sanabria</span><h1>¡Hola, ${esc(nombreCorto())}!</h1><p>Bienvenida a tu sala de clases. Acá tenés tus cursos, materiales y las devoluciones de la profe.</p></div>
       <img src="../img/retrato-280.webp" width="280" height="398" alt=""></section>
-    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}${bannerCuotas()}<div id="recup-sala">${bannerRecup()}</div>
+    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}${bannerCuotas()}<div id="recup-sala">${bannerRecup()}</div><div id="pedido-sala"></div>
     <div class="estadisticas"><div class="dato"><strong>${E.misCursos.length}</strong><span>Cursos</span></div><div class="dato"><strong>${E.entregas.length}</strong><span>Trabajos</span></div><div class="dato"><strong>${prom}</strong><span>Promedio</span></div></div>
     ${pend.length ? `<div class="tarjeta" style="border-color:#f0d896;background:#fffaf0">${pend.map((i) => `<p style="margin:.2rem 0"><span class="etiqueta ambar">En revisión</span> ${i.pago_metodo === 'efectivo' ? '<span class="etiqueta verde">💵 Efectivo al inicio</span> ' : ''}<strong>${esc(i.curso_nombre)}</strong> · Ref. ${esc(i.referencia)}</p>`).join('')}
       <p class="chico suave" style="margin:.5rem 0 0">${pend.some((i) => i.pago_metodo === 'efectivo') ? 'Pagás la matrícula en efectivo el día que empieza tu curso: Tania la marca como pagada y te habilita el acceso.' : 'Tania habilita tu acceso cuando confirma tu inscripción (matrícula). Te va a aparecer acá abajo automáticamente.'}</p></div>` : ''}
@@ -1528,4 +1528,5 @@ async function arrancar() {
   if (data.session) await iniciarSesion(); else vistaIngreso();
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { E.user = null; vistaIngreso(); } });
 }
+window.AULA_PEDIDO = { rpc: (n, a) => sb.rpc(n, a), E, esc, fechaLarga };
 arrancar().catch((x) => pintar(`<div class="vacio">${esc(errorTxt(x))}</div>`));

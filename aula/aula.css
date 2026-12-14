@@ -357,3 +357,17 @@ a.curso:hover { transform: translateY(-3px); box-shadow: var(--sombra-fuerte); }
 .aviso-recup{border:1px solid #e3cf9a;background:#fffaf0;border-radius:14px;padding:.8rem 1rem;margin:0 0 1rem}
 .aviso-recup strong{display:block;color:#7a5410}.aviso-recup p{margin:.35rem 0 0;line-height:1.45}
 .aviso-recup.pendiente{border-color:#e6d9c0;background:#fbf8f2}
+
+/* 2026-12-14 · Pedir otra fecha desde el aula */
+.pedido-sec{border:1px solid #e3cf9a;background:#fffdf8;border-radius:14px;padding:.8rem 1rem;margin:0 0 1rem}
+.pedido-sec h2{margin:.1rem 0 .3rem;font-size:1.05rem}
+.pedido-estados p{margin:.4rem 0;padding:.45rem .6rem;background:#fff;border:1px solid #eee3cc;border-radius:10px;line-height:1.45}
+.pedido-lista summary{cursor:pointer;font-weight:600;padding:.3rem 0}
+.pedido-clase{display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.55rem 0;border-top:1px solid #f0e6d2}
+.pedido-clase small{display:block;color:#6b6256}
+.pedido-clase button{flex:none;min-height:40px}
+.pedido-dias,.pedido-horas{display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0 .6rem}
+.pedido-dia,.pedido-hora{min-height:40px;border:1px solid #d9c8f2;background:#fff;border-radius:12px;padding:.4rem .7rem;font:inherit;cursor:pointer}
+.pedido-dia.on,.pedido-hora.on{background:#5a2f8f;color:#fff;border-color:#5a2f8f}
+.pedido-dlg textarea{width:100%;box-sizing:border-box}
+.pedido-dlg .acciones{display:flex;gap:.5rem;justify-content:flex-end;margin-top:.6rem}

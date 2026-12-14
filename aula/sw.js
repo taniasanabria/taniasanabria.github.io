@@ -1,6 +1,6 @@
 // Service worker del Aula: la app abre aunque la señal sea mala (los datos siempre se piden en línea).
-const CACHE = 'aula-tania-v20';
-const BASE = ['./', 'index.html', 'aula.css', 'aula.js', 'camara.js', 'manifest.webmanifest', '../admin/vendor/supabase.js',
+const CACHE = 'aula-tania-v21';
+const BASE = ['./', 'index.html', 'aula.css', 'aula.js', 'pedido-fecha.js', 'camara.js', 'manifest.webmanifest', '../admin/vendor/supabase.js',
   '../js/config.js', '../img/logo-96.webp', '../img/logo-192.webp', '../img/retrato-540.webp', '../img/marmol-800.webp',
   '../fonts/cinzel-latin.woff2', '../fonts/montserrat-latin.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });
