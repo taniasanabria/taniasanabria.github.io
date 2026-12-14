@@ -1,17 +1,18 @@
-/* certificado.js · 2026-12-14 · Certificados de lujo de Tania Sanabria Makeup Studio Professional (uno por categoría).
- * Dibuja el certificado en un <canvas> A4 apaisado: papel marfil, marco y adornos dorados del tono del logo, foto de Tania
- * (la profesora) en un arco dorado, la modelo de fondo, letras con fuentes propias (Cinzel, Cormorant, Great Vibes, Pinyon)
- * y el código de verificación con QR. Arma el PDF sin librerías y abre un editor (nombre, curso, duración, fecha y diseño)
- * con vista previa en vivo. Lo usan el panel (/admin/, que también se abre dentro de la agenda) y el aula.
- * Cambiar las fotos: tools/cert-fotos.sh (deja img/cert/tania.webp y img/cert/modelo.webp) y subir FOTOS_V. */
+/* certificado.js · 2026-12-14 (b) · Certificados de lujo de Tania Sanabria Makeup Studio Professional (uno por categoría).
+ * Dibuja el certificado en un <canvas> A4 apaisado: papel marfil, marco y adornos en oro rosado del tono del logo nuevo
+ * (img/cert/logo.webp, sin fondo), foto de Tania (la profesora) difuminada y semitransparente en el panel izquierdo, sin marco,
+ * la modelo de fondo, letras con fuentes propias (Cinzel, Cormorant, Great Vibes, Pinyon) y el código de verificación en texto.
+ * Arma el PDF sin librerías y abre un editor (nombre, curso, duración, fecha y diseño) con vista previa en vivo.
+ * Lo usan el panel (/admin/, que también se abre dentro de la agenda) y el aula.
+ * Cambiar las fotos: tools/cert-fotos.sh (deja img/cert/tania.webp y img/cert/modelo.webp). Cambiar el logo: tools/cert-logo.py. */
 (function () {
   'use strict';
   if (window.CertificadoTS) return;
   const SRC = (document.currentScript && document.currentScript.src) || location.href;
   const BASE = new URL('../', SRC).href;               // raíz del sitio (este archivo está en /js/)
-  const V = '20261214a';
+  const V = '20261214c';
   const FOTOS_V = '202612140103';
-  // Encuadre de la foto de Tania dentro del arco (fy: 0 = arriba, 1 = abajo; zoom > 1 acerca).
+  // Encuadre de la foto de Tania en el panel (fy: 0 = arriba, 1 = abajo; zoom > 1 acerca).
   const FOTO_TANIA = { zoom: 1, fx: 0.5, fy: 0.12 };
   const FOTO_MODELO = { fx: 0.5, fy: 0.3 };
   const W = 297, H = 210;                               // A4 apaisado, en milímetros
@@ -69,25 +70,20 @@
     if (!pImg[k]) pImg[k] = new Promise((ok) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
     return pImg[k];
   }
-  let pQR = null;
-  function libQR() {
-    if (window.qrcode) return Promise.resolve(window.qrcode);
-    if (!pQR) pQR = new Promise((ok) => { const s = document.createElement('script'); s.src = BASE + 'js/vendor/qrcode.js?v=' + V; s.onload = () => ok(window.qrcode || null); s.onerror = () => ok(null); document.head.appendChild(s); });
-    return pQR;
-  }
   async function recursos() {
-    const [, logo, tania, modelo, qr] = await Promise.all([fuentes(), imagen('logo', BASE + 'img/logo-marca.webp'),
-      imagen('tania', BASE + 'img/cert/tania.webp?v=' + FOTOS_V), imagen('modelo', BASE + 'img/cert/modelo.webp?v=' + FOTOS_V), libQR()]);
-    return { logo, tania, modelo, qr };
+    const [, logo, tania, modelo] = await Promise.all([fuentes(), imagen('logo', BASE + 'img/cert/logo.webp?v=' + V),
+      imagen('tania', BASE + 'img/cert/tania.webp?v=' + FOTOS_V), imagen('modelo', BASE + 'img/cert/modelo.webp?v=' + FOTOS_V)]);
+    return { logo, tania, modelo };
   }
 
   // ------------------------------------------------------------------ utilidades de dibujo
   let S = 1;   // píxeles por milímetro del lienzo actual (para sombras, que no siguen la escala)
   function oro(ctx, x0, y0, x1, y1, tono) {
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    // Oro rosado / cobre, el tono del monograma del logo (mediana ~ #a0715b)
     const st = tono === 'oscuro'
-      ? [[0, '#5a3d0f'], [0.3, '#8a6420'], [0.5, '#b48a3a'], [0.7, '#7d5a1b'], [1, '#5e410f']]
-      : [[0, '#7d5a1e'], [0.16, '#b98b36'], [0.32, '#f4dd97'], [0.46, '#d2a44a'], [0.62, '#9e7228'], [0.8, '#ebcb7c'], [1, '#8c6524']];
+      ? [[0, '#5e382b'], [0.3, '#8a5644'], [0.5, '#a96f5a'], [0.7, '#7d4c3b'], [1, '#5a3527']]
+      : [[0, '#74483a'], [0.16, '#a06a55'], [0.32, '#e9c6b3'], [0.46, '#c38a72'], [0.62, '#8f5947'], [0.8, '#dbb09c'], [1, '#7c4c3c']];
     st.forEach(([o, c]) => g.addColorStop(o, c)); return g;
   }
   function fuente(ctx, fam, tam, peso, estilo) { ctx.font = (estilo || 'normal') + ' ' + (peso || 400) + ' ' + tam.toFixed(3) + 'px "' + fam + '", Georgia, serif'; }
@@ -131,7 +127,7 @@
     ctx.save(); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
   function sombraOro(ctx, on) {
-    if (on) { ctx.shadowColor = 'rgba(70,45,8,.38)'; ctx.shadowBlur = 0.45 * S; ctx.shadowOffsetX = 0.12 * S; ctx.shadowOffsetY = 0.22 * S; }
+    if (on) { ctx.shadowColor = 'rgba(70,35,25,.34)'; ctx.shadowBlur = 0.45 * S; ctx.shadowOffsetX = 0.12 * S; ctx.shadowOffsetY = 0.22 * S; }
     else { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
   }
 
@@ -226,7 +222,7 @@
     ctx.fillStyle = oro(ctx, cx - r, cy - r, cx + r, cy + r); ctx.fill();
     ctx.restore();
     ctx.save();
-    ctx.lineWidth = 0.3; ctx.strokeStyle = 'rgba(90,60,15,.75)';
+    ctx.lineWidth = 0.3; ctx.strokeStyle = 'rgba(94,52,38,.75)';
     ctx.beginPath(); ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2); ctx.stroke();
     const g2 = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.25, r * 0.05, cx, cy, r * 0.6);
@@ -280,12 +276,12 @@
       ctx.fillStyle = g; ctx.fillRect(195, H - IN - 70, W - IN - 195, 70);
       ctx.restore();
     }
-    guilloche(ctx, 191.5, 112, 62, 'rgba(150,112,40,.075)');
+    guilloche(ctx, 191.5, 112, 62, 'rgba(150,95,75,.075)');
     const PX = 100;
     g = ctx.createLinearGradient(IN, IN, PX, H - IN); g.addColorStop(0, T.panel[0]); g.addColorStop(1, T.panel[1]);
     ctx.fillStyle = g; ctx.fillRect(IN, IN, PX - IN, H - 2 * IN);
     if (T.oscuro) { g = ctx.createRadialGradient(57, 70, 4, 57, 80, 80); g.addColorStop(0, 'rgba(255,225,160,.13)'); g.addColorStop(1, 'rgba(255,225,160,0)'); ctx.fillStyle = g; ctx.fillRect(IN, IN, PX - IN, H - 2 * IN); }
-    guilloche(ctx, 57, 160, 26, T.oscuro ? 'rgba(230,190,110,.12)' : 'rgba(150,112,40,.09)');
+    guilloche(ctx, 57, 160, 26, T.oscuro ? 'rgba(233,198,179,.12)' : 'rgba(150,95,75,.09)');
     ctx.save(); sombraOro(ctx, true); ctx.fillStyle = oro(ctx, PX, IN, PX + 2, H - IN); ctx.fillRect(PX - 0.25, IN, 0.9, H - 2 * IN); ctx.fillRect(PX + 1.5, IN, 0.25, H - 2 * IN); ctx.restore();
     ctx.save(); sombraOro(ctx, true);
     ctx.strokeStyle = oro(ctx, 0, 0, W, H); ctx.lineWidth = 2.6; ctx.strokeRect(6.3, 6.3, W - 12.6, H - 12.6);
@@ -297,47 +293,59 @@
     ctx.restore();
     esquinas(ctx, T.esquina, IN);
 
-    // --- columna de Tania: foto en arco
-    const ax = 25, ay = 27, aw = 64, ah = 92, acx = ax + aw / 2, ar = aw / 2;
-    const arco = (o) => { ctx.beginPath(); ctx.moveTo(ax - o, ay + ah + o); ctx.lineTo(ax - o, ay + ar); ctx.arc(acx, ay + ar, ar + o, Math.PI, 0); ctx.lineTo(ax + aw + o, ay + ah + o); ctx.closePath(); };
-    ctx.save(); arco(0); ctx.clip();
-    g = ctx.createLinearGradient(0, ay, 0, ay + ah); g.addColorStop(0, '#f7ece4'); g.addColorStop(1, '#e6cdbf'); ctx.fillStyle = g; ctx.fillRect(ax, ay, aw, ah);
-    g = ctx.createRadialGradient(acx, ay + 30, 2, acx, ay + 40, 60); g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(ax, ay, aw, ah);
-    cubrir(ctx, R.tania, ax, ay, aw, ah, FOTO_TANIA.fx, FOTO_TANIA.fy, FOTO_TANIA.zoom);
-    g = ctx.createLinearGradient(0, ay + ah - 16, 0, ay + ah); g.addColorStop(0, 'rgba(40,25,5,0)'); g.addColorStop(1, 'rgba(40,25,5,.18)'); ctx.fillStyle = g; ctx.fillRect(ax, ay + ah - 16, aw, 16);
-    ctx.restore();
-    ctx.save(); sombraOro(ctx, true); ctx.strokeStyle = oro(ctx, ax, ay, ax + aw, ay + ah);
-    ctx.lineWidth = 1.7; arco(0.85); ctx.stroke(); ctx.lineWidth = 0.35; arco(2.9); ctx.stroke();
-    ctx.fillStyle = oro(ctx, acx - 6, ay - 8, acx + 6, ay); rombo(ctx, acx, ay - 4.6, 2.1); punto(ctx, acx - 4.3, ay - 3.4, 0.6); punto(ctx, acx + 4.3, ay - 3.4, 0.6);
-    const py = ay + ah + 3.2; ctx.fillStyle = oro(ctx, ax - 3, py, ax + aw + 3, py + 13); ctx.fillRect(ax - 3, py, aw + 6, 13.5);
-    ctx.restore();
-    ctx.save(); ctx.fillStyle = T.oscuro ? '#17120b' : '#fffaf0'; ctx.fillRect(ax - 2.3, py + 0.7, aw + 4.6, 12.1);
-    ctx.fillStyle = T.oscuro ? oro(ctx, ax, py, ax + aw, py + 12) : '#6a4a17';
-    fuente(ctx, 'TSC Vibes', 7.6); texto(ctx, 'Tania Sanabria', acx, py + 6.9, 0);
-    ctx.fillStyle = T.oscuro ? '#e2c27a' : '#7b5d26'; fuente(ctx, 'TSC Cinzel', 2.25, 600); texto(ctx, 'INSTRUCTORA · MAKEUP ARTIST', acx, py + 10.9, 0.45);
+    // --- columna de Tania: foto difuminada y semitransparente, sin marco
+    const acx = (IN + PX) / 2;
+    if (R.tania) {
+      const off = document.createElement('canvas'); const k = Math.max(1, escala);
+      off.width = Math.ceil(W * k); off.height = Math.ceil(H * k);
+      const o = off.getContext('2d'); o.setTransform(k, 0, 0, k, 0, 0);
+      const pw = PX - IN, ph = 122;
+      cubrir(o, R.tania, IN, IN, pw, ph, FOTO_TANIA.fx, FOTO_TANIA.fy, FOTO_TANIA.zoom);
+      // máscara: bordes que se funden con el panel (arriba, lados y abajo)
+      o.globalCompositeOperation = 'destination-in';
+      let m = o.createLinearGradient(0, IN, 0, IN + ph);
+      m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(0.1, 'rgba(0,0,0,.55)'); m.addColorStop(0.2, 'rgba(0,0,0,1)');
+      m.addColorStop(0.62, 'rgba(0,0,0,1)'); m.addColorStop(0.8, 'rgba(0,0,0,.62)'); m.addColorStop(0.92, 'rgba(0,0,0,.2)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+      o.fillStyle = m; o.fillRect(IN, IN, pw, ph);
+      m = o.createLinearGradient(IN, 0, PX, 0);
+      m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(0.12, 'rgba(0,0,0,.5)'); m.addColorStop(0.26, 'rgba(0,0,0,1)');
+      m.addColorStop(0.74, 'rgba(0,0,0,1)'); m.addColorStop(0.88, 'rgba(0,0,0,.5)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+      o.fillStyle = m; o.fillRect(IN, IN, pw, ph);
+      o.globalCompositeOperation = 'source-over';
+      ctx.save(); ctx.beginPath(); ctx.rect(IN, IN, PX - IN, H - 2 * IN); ctx.clip();
+      ctx.globalAlpha = T.oscuro ? 0.7 : 0.74;
+      ctx.drawImage(off, 0, 0, W, H);
+      ctx.restore();
+      off.width = off.height = 1;
+    }
+    // nombre de la instructora, integrado en el panel (sin placa)
+    ctx.save();
+    const sep = (yy, w2) => { const gg = ctx.createLinearGradient(acx - w2, 0, acx + w2, 0); gg.addColorStop(0, 'rgba(160,106,85,0)'); gg.addColorStop(0.5, T.oscuro ? 'rgba(233,198,179,.95)' : 'rgba(143,89,71,.9)'); gg.addColorStop(1, 'rgba(160,106,85,0)');
+      ctx.fillStyle = gg; ctx.fillRect(acx - w2, yy, w2 * 2, 0.28); ctx.fillStyle = oro(ctx, acx - 2, yy, acx + 2, yy + 1); rombo(ctx, acx, yy + 0.14, 1.05); };
+    ctx.fillStyle = T.oscuro ? oro(ctx, acx - 25, 140, acx + 25, 150) : '#7a4636';
+    fuente(ctx, 'TSC Vibes', 8.4); texto(ctx, 'Tania Sanabria', acx, 147.2, 0);
+    ctx.fillStyle = T.oscuro ? '#ecc9b7' : '#7d4d3c'; fuente(ctx, 'TSC Cinzel', 2.3, 600); texto(ctx, 'INSTRUCTORA · MAKEUP ARTIST', acx, 151.6, 0.5);
     ctx.restore();
 
-    // --- verificación (QR)
+    // --- verificación (solo texto)
+    ctx.save();
     if (d.codigo) {
-      const qy = 145.5, q = 20;
-      ctx.save(); ctx.fillStyle = '#fffaf0'; sombraOro(ctx, true); ctx.fillRect(acx - q / 2 - 2.2, qy - 2.2, q + 4.4, q + 4.4); sombraOro(ctx, false);
-      ctx.strokeStyle = oro(ctx, acx - 14, qy, acx + 14, qy + q); ctx.lineWidth = 0.5; ctx.strokeRect(acx - q / 2 - 2.2, qy - 2.2, q + 4.4, q + 4.4);
-      if (R.qr) { try { const qq = R.qr(0, 'M'); qq.addData(SITIO + 'verificar/?codigo=' + d.codigo); qq.make(); const n = qq.getModuleCount(), c = q / n; ctx.fillStyle = '#2a1d08';
-        for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qq.isDark(r, k)) ctx.fillRect(acx - q / 2 + k * c, qy + r * c, c + 0.02, c + 0.02); } catch (e) {} }
-      ctx.restore();
-      ctx.save(); ctx.fillStyle = T.oscuro ? '#e6c983' : '#6b4f1d';
-      fuente(ctx, 'TSC Cinzel', 2.1, 600); texto(ctx, 'CÓDIGO DE VERIFICACIÓN', acx, qy + q + 6.4, 0.4);
-      fuente(ctx, 'TSC Cinzel', 3.5, 700); texto(ctx, d.codigo, acx, qy + q + 10.6, 0.35);
-      ctx.fillStyle = T.oscuro ? 'rgba(240,222,180,.85)' : '#7a6440'; fuente(ctx, 'TSC Cormorant', 2.6, 500, 'italic'); texto(ctx, 'taniasanabria.github.io/verificar', acx, qy + q + 14.2, 0);
-      ctx.restore();
+      sep(158.2, 24);
+      ctx.fillStyle = T.oscuro ? '#e9c6b3' : '#7a4636';
+      fuente(ctx, 'TSC Cinzel', 2.05, 600); texto(ctx, 'CÓDIGO DE VERIFICACIÓN', acx, 164.6, 0.45);
+      fuente(ctx, 'TSC Cinzel', 3.6, 700); texto(ctx, d.codigo, acx, 169.4, 0.4);
+      ctx.fillStyle = T.oscuro ? 'rgba(240,214,200,.85)' : '#7d5648'; fuente(ctx, 'TSC Cormorant', 2.7, 500, 'italic'); texto(ctx, 'taniasanabria.github.io/verificar', acx, 173.6, 0);
     } else {
-      ctx.save(); ctx.fillStyle = T.oscuro ? '#e6c983' : '#6b4f1d'; fuente(ctx, 'TSC Cormorant', 3.4, 500, 'italic');
-      texto(ctx, 'Makeup Studio Professional', acx, 165, 0); texto(ctx, 'Fernando de la Mora · Paraguay', acx, 170.5, 0); ctx.restore();
+      sep(158.2, 24);
+      ctx.fillStyle = T.oscuro ? '#e9c6b3' : '#7a4636'; fuente(ctx, 'TSC Cormorant', 3.4, 500, 'italic');
+      texto(ctx, 'Makeup Studio Professional', acx, 166, 0); texto(ctx, 'Fernando de la Mora · Paraguay', acx, 171.5, 0);
     }
+    sep(179.5, 24);
+    ctx.restore();
 
     // --- cuerpo
     const cx = (PX + W - IN) / 2 + 0.8, maxW = 162;
-    if (R.logo) { const lh = 28.5, lw = lh * R.logo.width / R.logo.height; ctx.drawImage(R.logo, cx - lw / 2, 15.6, lw, lh); }
+    if (R.logo) { const lh = 28.6, lw = lh * R.logo.width / R.logo.height; ctx.drawImage(R.logo, cx - lw / 2, 15.6, lw, lh); }
     ctx.save(); sombraOro(ctx, true); ctx.fillStyle = oro(ctx, cx - 60, 47, cx + 60, 60);
     const tt = ajustar(ctx, 'CERTIFICADO', 'TSC Cinzel', 14.5, 10, maxW, 600, 'normal', 0.16); texto(ctx, 'CERTIFICADO', cx, 58, tt * 0.16);
     ctx.restore();
@@ -348,9 +356,9 @@
     ctx.fillStyle = '#5b4a32'; fuente(ctx, 'TSC Cormorant', 5.3, 500, 'italic'); texto(ctx, 'Se otorga el presente certificado a', cx, 79.5, 0);
     const nombre = String(d.nombre || '').trim() || 'Nombre de la alumna';
     ctx.save(); ajustar(ctx, nombre, 'TSC Vibes', 19, 8.5, 158); ctx.fillStyle = oro(ctx, cx - 70, 84, cx + 70, 100, 'oscuro');
-    ctx.shadowColor = 'rgba(120,85,20,.25)'; ctx.shadowBlur = 0.4 * S; ctx.shadowOffsetY = 0.2 * S;
+    ctx.shadowColor = 'rgba(120,65,48,.25)'; ctx.shadowBlur = 0.4 * S; ctx.shadowOffsetY = 0.2 * S;
     texto(ctx, nombre, cx, 98.2, 0); ctx.restore();
-    ctx.save(); g = ctx.createLinearGradient(cx - 72, 0, cx + 72, 0); g.addColorStop(0, 'rgba(176,135,55,0)'); g.addColorStop(0.2, 'rgba(176,135,55,1)'); g.addColorStop(0.8, 'rgba(176,135,55,1)'); g.addColorStop(1, 'rgba(176,135,55,0)');
+    ctx.save(); g = ctx.createLinearGradient(cx - 72, 0, cx + 72, 0); g.addColorStop(0, 'rgba(170,110,88,0)'); g.addColorStop(0.2, 'rgba(170,110,88,1)'); g.addColorStop(0.8, 'rgba(170,110,88,1)'); g.addColorStop(1, 'rgba(170,110,88,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 72, 102.4, 144, 0.35); ctx.fillStyle = oro(ctx, cx - 3, 100, cx + 3, 105); rombo(ctx, cx, 102.55, 1.3); ctx.restore();
     // frase + curso + duración (se acomodan para no pasarse nunca)
     const curso = String(d.curso || '').trim();
