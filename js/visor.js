@@ -106,8 +106,28 @@ export function crearVisor({ dlg, abrirDialogo, rutaFoto, manifiesto }) {
   // ---------- gestos ----------
   const punteros = new Map();
   let gesto = null; let ultimoTap = { t: 0, x: 0, y: 0 };
+  // PC (escritorio ≥1024px con mouse): mantener el clic sobre la foto = lupa 2.5x que sigue al puntero; soltar = tamaño normal.
+  const ZOOM_LUPA = 2.5;
+  const pcMouse = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
+  let lupa = null;
+  function lupaA(px, py) {
+    const r = escenario.getBoundingClientRect();
+    const mx = px - (r.left + r.width / 2); const my = py - (r.top + r.height / 2);
+    estado.s = ZOOM_LUPA;
+    estado.x = mx * (1 - ZOOM_LUPA);
+    estado.y = my * (1 - ZOOM_LUPA);
+    aplicar(false);
+  }
   escenario.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && pcMouse.matches && e.target.tagName === 'IMG') {
+      e.preventDefault();
+      escenario.setPointerCapture(e.pointerId);
+      lupa = e.pointerId;
+      dlg.classList.add('lupa-activa');
+      lupaA(e.clientX, e.clientY);
+      return;
+    }
     escenario.setPointerCapture(e.pointerId);
     punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (punteros.size === 2) {
@@ -119,6 +139,7 @@ export function crearVisor({ dlg, abrirDialogo, rutaFoto, manifiesto }) {
     }
   });
   escenario.addEventListener('pointermove', (e) => {
+    if (lupa !== null) { if (e.pointerId === lupa) lupaA(e.clientX, e.clientY); return; }
     if (!punteros.has(e.pointerId) || !gesto) return;
     punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (gesto.tipo === 'pinza' && punteros.size >= 2) {
@@ -143,6 +164,7 @@ export function crearVisor({ dlg, abrirDialogo, rutaFoto, manifiesto }) {
     else if (gesto.tipo === 'bajar') { escenario.style.setProperty('--bajar', `${Math.max(0, dy)}px`); dlg.style.setProperty('--fondo', String(Math.max(0.25, 1 - dy / 500))); }
   });
   const soltar = (e) => {
+    if (lupa !== null && e.pointerId === lupa) { lupa = null; dlg.classList.remove('lupa-activa'); resetZoom(true); return; }
     if (!punteros.has(e.pointerId)) return;
     punteros.delete(e.pointerId);
     if (!gesto) return;
@@ -178,6 +200,7 @@ export function crearVisor({ dlg, abrirDialogo, rutaFoto, manifiesto }) {
   escenario.addEventListener('pointercancel', soltar);
   escenario.addEventListener('wheel', (e) => { e.preventDefault(); zoomA(estado.s * Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY, false); }, { passive: false });
   escenario.addEventListener('dblclick', (e) => e.preventDefault());
+  escenario.addEventListener('dragstart', (e) => e.preventDefault());
 
   $('#visor-prev').addEventListener('click', () => mover(-1));
   $('#visor-sig').addEventListener('click', () => mover(1));
@@ -189,7 +212,7 @@ export function crearVisor({ dlg, abrirDialogo, rutaFoto, manifiesto }) {
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomA(estado.s * 1.6, null, null, true); }
     else if (e.key === '-') { e.preventDefault(); zoomA(estado.s / 1.6, null, null, true); }
   });
-  dlg.addEventListener('close', () => { resetZoom(false); dlg.classList.remove('sin-controles'); dlg.style.removeProperty('--fondo'); escenario.style.removeProperty('--bajar'); });
+  dlg.addEventListener('close', () => { lupa = null; dlg.classList.remove('lupa-activa'); resetZoom(false); dlg.classList.remove('sin-controles'); dlg.style.removeProperty('--fondo'); escenario.style.removeProperty('--bajar'); });
   window.addEventListener('resize', () => { if (dlg.open) aplicar(false); });
 
   return {
