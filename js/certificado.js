@@ -10,7 +10,7 @@
   const SRC = (document.currentScript && document.currentScript.src) || location.href;
   const BASE = new URL('../', SRC).href;               // raíz del sitio (este archivo está en /js/)
   const V = '20261214a';
-  const FOTOS_V = '20261214a';
+  const FOTOS_V = '202612140103';
   // Encuadre de la foto de Tania dentro del arco (fy: 0 = arriba, 1 = abajo; zoom > 1 acerca).
   const FOTO_TANIA = { zoom: 1, fx: 0.5, fy: 0.12 };
   const FOTO_MODELO = { fx: 0.5, fy: 0.3 };
