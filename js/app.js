@@ -3,8 +3,8 @@
  * El contenido principal ya viene en el HTML; aquí solo se agrega comportamiento.
  */
 import { cargarCatalogo, cargarManifiestoFotos, cargarDesdeSupabase, rpc, leerTabla, supabaseActivo } from './datos.js?v=20261213b';
-import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261213b';
-import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261107f';
+import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCategoria, galeriaPrincipal, seccionDestacados, opcionesServicio, esc } from './render.js?v=20261214e';
+import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261214e';
 import { crearVisor } from './visor.js?v=20261107c';
 import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
 import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261213b';

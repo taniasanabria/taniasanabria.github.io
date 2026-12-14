@@ -162,7 +162,7 @@ class Carrusel {
   tick() {
     if (!this.visible || this.encima || document.hidden || reducir() || this.n < 2) return;
     if (Date.now() - this.ultimoToque < 7000) return;
-    if (this.raiz.closest('[hidden], .fotos-vistas[data-vista="grilla"]') || document.querySelector('dialog.visor[open]')) return;
+    if (this.raiz.closest('[hidden], .fotos-vistas[data-vista="grilla"]') || !this.raiz.getClientRects().length || document.querySelector('dialog.visor[open]')) return;
     this.mover(1, false);
   }
 }

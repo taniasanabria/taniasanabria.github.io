@@ -8,7 +8,7 @@
  *   chips: [{ etiqueta, tipo: 'preguntar'|'reservar'|'whatsapp'|'enlace', valor }]
  *   estado: objeto que el motor actualiza entre mensajes ({ ultimoServicio, fallos }).
  */
-import { opcionesCurso, formatoGs, esPerf, esPerfAgenda, opcionesPerf, senaPerf, perfVigente, fechaPerf, horaPerf, duracionPerf, reservaPerf } from './render.js?v=20261213b';
+import { opcionesCurso, formatoGs, esPerf, esPerfAgenda, opcionesPerf, senaPerf, perfVigente, fechaPerf, horaPerf, duracionPerf, reservaPerf } from './render.js?v=20261214e';
 
 // ------------------------------------------------------------------ texto
 export const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')

@@ -478,7 +478,7 @@ export function galeriaPrincipal(galerias, manifiesto) {
   }</div>`;
   const volver = `<p class="album-volver" data-albumes-volver hidden><a href="#galeria">${icono('chevron-left')} Álbumes</a></p>`;
   const albumes = conFotos
-    .map((g) => `<div class="album-panel" data-album-panel="${esc(g.id)}" hidden>${carrusel('galeria-' + g.id, g.fotos, manifiesto, { titulo: g.titulo, etiqueta: `Álbum ${g.titulo}` })}</div>`)
+    .map((g) => `<div class="album-panel" data-album-panel="${esc(g.id)}" hidden><h3 class="album-titulo">${esc(g.titulo)} <small>${g.fotos.length === 1 ? '1 foto' : g.fotos.length + ' fotos'}</small></h3>${carrusel('galeria-' + g.id, g.fotos, manifiesto, { titulo: g.titulo, etiqueta: `Álbum ${g.titulo}` })}</div>`)
     .join('');
   return indice + volver + albumes;
 }

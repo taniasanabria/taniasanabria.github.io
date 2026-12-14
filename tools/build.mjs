@@ -88,9 +88,10 @@ const accesos = catalogo.categorias
 const ICONOS_CAT = { maquillaje: 'wand-magic-sparkles', estetica: 'scissors', eventos: 'bolt', academia: 'graduation-cap' };
 const CORTOS_CAT = { maquillaje: 'Maquillaje', estetica: 'Estética & Hair', eventos: 'Eventos VIP', academia: 'Academia' };
 const itemMenu = (id, texto, ic) => `<a class="menu-cat" href="#${R.esc(id)}" data-ir="${R.esc(id)}">${R.icono(ic)}<span>${R.esc(texto)}</span></a>`;
-const menuCats = [itemMenu('inicio', 'Inicio', 'house-chimney')]
+const grupoMenu = (texto) => `<span class="menu-grupo" aria-hidden="true">${R.esc(texto)}</span>`;
+const menuCats = [itemMenu('inicio', 'Inicio', 'house-chimney'), grupoMenu('Servicios')]
   .concat(catalogo.categorias.map((c) => itemMenu(c.id, c.menu || CORTOS_CAT[c.id] || c.titulo, ICONOS_CAT[c.id] || 'star')))
-  .concat([itemMenu('galeria', 'Galería', 'images'), itemMenu('sobre-tania', 'Sobre Tania', 'crown'), itemMenu('contacto', 'Contacto', 'location-dot')])
+  .concat([grupoMenu('Conocé'), itemMenu('galeria', 'Galería', 'images'), itemMenu('sobre-tania', 'Sobre Tania', 'crown'), itemMenu('contacto', 'Contacto', 'location-dot')])
   .join('');
 const destacados = R.seccionDestacados(catalogo.galerias, manifiesto);
 
