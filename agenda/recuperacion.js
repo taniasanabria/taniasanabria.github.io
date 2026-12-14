@@ -206,6 +206,7 @@ function abrirClases(a){if(!listo()||sinSync(a))return;const hoy=today(),F=fecha
   if(x.dataset.k){const f=x.dataset.k,r=filaDe(a,f);formReagendar(a,r?itemDeFila(a,r):itemDe(a,f)||{f,ini:'09:00',fin:'',nro:null},()=>abrirClases(a))}}})}
 /** Desde la tarjeta de una clase del dia: elegir cual alumna falto */
 function abrirClaseDia(clave){const[f,curso,ini]=clave.split('|');if(!listo())return;const g=clasesDel(f).find(x=>!x.rc&&x.curso===curso&&x.p.ini===ini);if(!g)return toast('No encontré esa clase');
+ if(g.al.length===1&&!(g.aus&&g.aus.length)){const a=g.al[0];if(sinSync(a))return;const r=filaDe(a,f);formReagendar(a,r?itemDeFila(a,r):{f,ini:g.p.ini,fin:g.p.fin||'',nro:(itemDe(a,f)||{}).nro||null},null);return}
  const fila=(a,r)=>'<button type="button" class="rc-fila'+(r?' tiene':'')+'" data-a="'+a.id+'"><span class="rc-d">'+esc(a.nombre)+'<small>'+(r?(r.estado==='ausente'?'Faltó · sin reagendar':r.estado==='recuperada'?'Faltó · ya recuperó':'Faltó · nueva clase '+esc(fCorta(r.nueva_fecha))+' '+hh(r.nueva_hora)):'Marcar que faltó y reagendar')+'</small></span>'+(r?chipEstado(r):'<span class="rc-go">Ausente ›</span>')+'</button>';
  const html='<div class="rc-head"><b>'+esc(nomCurso({curso}))+'</b><span>'+esc(fLarga(f))+' · '+g.p.ini+(g.p.fin?'–'+g.p.fin:'')+'</span></div><p class="rc-ayuda">Tocá a la alumna que <b>faltó</b> a esta clase. Solo se mueve su clase: el curso y las demás alumnas siguen igual.</p>'
   +'<div class="grp">Alumnas de esta clase</div>'+g.al.map(a=>fila(a,null)).join('')+(g.aus.length?'<div class="grp">Ya marcadas ausentes</div>'+g.aus.map(a=>fila(a,aus(a,f))).join(''):'');
@@ -273,16 +274,17 @@ function formReagendar(a,item,volver){if(!listo()||sinSync(a))return;let row=fil
 function editarFila(id){const r=rows.find(x=>x.id===id);if(!r)return;const a=alumnaDe(r);if(!a)return toast('Esa alumna ya no está en la agenda');formReagendar(a,itemDeFila(a,r),null)}
 function avisarFila(id){const r=rows.find(x=>x.id===id);if(!r||r.estado==='ausente'||!r.nueva_fecha)return;const a=alumnaDe(r);if(a)wa(a.tel,msgRecup(a,r))}
 /* Toques en las tarjetas del calendario y en la ficha de la alumna (se atienden antes que el resto) */
-function tocar(e){const x=e.target.closest&&e.target.closest('[data-rc-wa],[data-rc-edit],[data-rc-clase],[data-rc-alu],[data-rc-cl-falto],[data-rc-cl-re],[data-rc-cl-ok],[data-rc-cl-asis],[data-rc-cl-quitar],[data-rc-cl-todas],[data-rc-cl-otra]');if(!x)return;e.stopPropagation();e.preventDefault();
+function tocar(e){try{tocarImpl(e)}catch(err){console.log('recuperacion',err);try{toast('No se pudo abrir. Cerrá y volvé a abrir la agenda, y probá de nuevo.'+(err&&err.message?' ('+err.message+')':''))}catch(z){}}}
+function tocarImpl(e){const x=e.target.closest&&e.target.closest('[data-rc-wa],[data-rc-edit],[data-rc-clase],[data-rc-alu],[data-rc-cl-falto],[data-rc-cl-re],[data-rc-cl-ok],[data-rc-cl-asis],[data-rc-cl-quitar],[data-rc-cl-todas],[data-rc-cl-otra]');if(!x)return;e.stopPropagation();e.preventDefault();
  const d=x.dataset;
- if(x.hasAttribute('data-rc-cl-todas')||x.hasAttribute('data-rc-cl-otra')||Object.keys(d).some(k=>k.indexOf('rcCl')===0)){const a=alumnaActual();if(!a)return;
+ if(x.hasAttribute('data-rc-cl-todas')||x.hasAttribute('data-rc-cl-otra')||['data-rc-cl-falto','data-rc-cl-re','data-rc-cl-ok','data-rc-cl-asis','data-rc-cl-quitar'].some(k=>x.hasAttribute(k))){const a=alumnaActual();if(!a){toast('Abrí la ficha de la alumna para usar esta opción.');return}
   if(x.hasAttribute('data-rc-cl-todas')){todasAbierto=!todasAbierto;refrescarSeccion(a);return}
   if(x.hasAttribute('data-rc-cl-otra')){const f=(document.getElementById('rc-otra')||{}).value;if(!/^\d{4}-\d{2}-\d{2}$/.test(f||''))return toast('Elegí la fecha de la clase');if(!listo()||sinSync(a))return;const p=partesH(a.horario).map(leerH).filter(Boolean)[0],r=filaDe(a,f);
    formReagendar(a,r?itemDeFila(a,r):itemDe(a,f)||{f,ini:p?p.ini:'09:00',fin:p?p.fin:'',nro:null},volverFicha(a));return}
   const f=d.rcClFalto||d.rcClRe||d.rcClOk||d.rcClAsis||d.rcClQuitar;if(!f)return;
   if(d.rcClRe){if(!listo()||sinSync(a))return;const r=filaDe(a,f);formReagendar(a,r?itemDeFila(a,r):itemDe(a,f)||{f,ini:'09:00',fin:'',nro:null},volverFicha(a));return}
   accionRapida(a,f,d.rcClFalto?'falto':d.rcClOk?'ok':d.rcClAsis?'asis':'quitar',x);return}
- if(d.rcWa)avisarFila(d.rcWa);else if(d.rcEdit){if(listo())editarFila(d.rcEdit)}else if(d.rcClase)abrirClaseDia(d.rcClase);else if(d.rcAlu){const a=DB.alumnas.find(y=>y.id===d.rcAlu);if(a)abrirClases(a)}}
+ if(d.rcWa)avisarFila(d.rcWa);else if(d.rcEdit){if(listo())editarFila(d.rcEdit)}else if(d.rcClase)abrirClaseDia(d.rcClase);else if(d.rcAlu){const a=DB.alumnas.find(y=>y.id===d.rcAlu);if(a)abrirClases(a)}else toast('Esta opción no está disponible ahora. Probá de nuevo.');}
 $('#view').addEventListener('click',tocar,true);$('#sheetB').addEventListener('click',tocar,true);
 window.RC={aus,grupos,card,extra,seccionAlumna,calItems,recordatorios,abrirClases,leer,msgRecup,get filas(){return rows},get falta(){return falta},fechasClase,_set:r=>{rows=r;persistir()}};
 })();
