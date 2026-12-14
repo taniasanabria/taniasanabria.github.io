@@ -835,10 +835,10 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 
   /* ---- Galería: carpetas chicas y parejas ---- */
   #galeria .seccion-cabecera { margin-bottom: 1.6rem; }
-  .album-carpetas { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.7rem 1.4rem; max-width: 1100px; margin: 0 auto; }
-  .album-carpeta { flex: 0 0 168px; gap: .5rem; }
-  .album-carpeta-nombre { font-size: .92rem; text-align: center; }
-  .album-carpeta-cuenta { text-align: center; font-size: .76rem; }
+  .album-carpetas { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.2rem 1.8rem; max-width: 1100px; margin: 0 auto; }
+  .album-carpeta { flex: 0 0 226px; gap: .7rem; }
+  .album-carpeta-nombre { font-size: 1.04rem; text-align: center; }
+  .album-carpeta-cuenta { text-align: center; font-size: .82rem; }
   .album-carpeta-meta { align-items: center; }
   .album-carpeta-caja { filter: drop-shadow(0 2px 3px rgba(27, 22, 16, .06)); }
   .album-carpeta:hover .album-carpeta-nombre { color: var(--oro); }
@@ -875,12 +875,13 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 @media (min-width: 1600px) {
   :root { --ancho: 1280px; }
   .grilla { --cols: 4; }
-  .album-carpeta { flex-basis: 184px; }
+  .album-carpeta { flex-basis: 222px; }
   .album-carpetas, .album-volver, .album-titulo, html .album-panel .fotos-vistas > .fotos-grilla { max-width: 1240px; }
   html .album-panel .fotos-vistas > .fotos-grilla { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 }
 @media (min-width: 1024px) and (max-width: 1279px) {
-  .album-carpeta { flex-basis: 152px; }
+  .album-carpeta { flex-basis: 196px; gap: 2rem 1.5rem; }
+  .album-carpetas { gap: 2rem 1.5rem; }
   .pie-grilla { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
   .pie-acciones { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .pie-acciones .btn { flex: 1 1 200px; }
