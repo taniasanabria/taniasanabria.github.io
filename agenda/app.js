@@ -54,9 +54,9 @@ function clasesDel(f){const dw=pd(f).getDay(),G=new Map(),RCx=window.RC;
  if(RCx)for(const g of RCx.grupos(f))G.set('rc|'+g.rc.id,g);
  return [...G.values()].filter(g=>g.dia1||g.al.length||g.aus.length).sort((x,y)=>mins(x.p.ini)-mins(y.p.ini))}
 function cardClase(g){if(g.rc)return RC.card(g);if(g.dia1)return cardCurso1Dia(g);const c=cur(g.curso);return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#9b6bd6"></div><div class="tm"><b>${g.p.ini}</b><small>${g.p.fin?'a '+g.p.fin:'clase'}</small></div>
- <div class="bd"><b>🎓 ${esc(c.nombre||'Curso')}</b><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Alumnas</small><div class="money">${g.al.length}</div></div></div>`}
+ <div class="bd"><b>🎓 ${esc(c.nombre||'Curso')}</b><p>${g.al.map(a=>`<button type="button" class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</button>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Alumnas</small><div class="money">${g.al.length}</div></div></div>`}
 function cardCurso1Dia(g){const c=g.dia1;return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#c9a24a"></div><div class="tm"><b>${g.p.ini}</b><small>a ${g.p.fin}</small></div>
- <div class="bd"><b>🎓 ${esc(c.nombre)}</b><p><small>Curso de un día · con certificado · ${g.al.length} de ${c.cupo} cupos</small></p><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Inscriptas</small><div class="money">${g.al.length}</div></div></div>`}
+ <div class="bd"><b>🎓 ${esc(c.nombre)}</b><p><small>Curso de un día · con certificado · ${g.al.length} de ${c.cupo} cupos</small></p><p>${g.al.map(a=>`<button type="button" class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</button>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Inscriptas</small><div class="money">${g.al.length}</div></div></div>`}
 const cat=id=>CATEGORIAS.find(c=>c.id===id)||CATEGORIAS[0];
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
 function telWa(t){let d=String(t||'').replace(/\D/g,'');if(d.startsWith('595'))return d;if(d.startsWith('0'))d=d.slice(1);return '595'+d}
@@ -143,7 +143,11 @@ function calBlock(){const c=DB.cfg;if(!N||!N.calList)return '<div class="set"><d
 /* ---------- Render ---------- */
 const TT={hoy:'Hoy',agenda:'Agenda',clientas:'Clientas',alumnas:'Alumnas',ajustes:'Ajustes'};
 function go(v){V=v;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#ttl').textContent=TT[v];$('#fab').classList.toggle('hidden',v==='ajustes');render();scrollTo(0,0)}
-function render(){$('#view').innerHTML=({hoy:vHoy,agenda:vAgenda,clientas:vClientas,alumnas:vAlumnas,ajustes:vAjustes})[V]()}
+let _renderHtml=null,_renderV=null;
+/* 2026-12-14 · Si la vista queda igual, no se vuelve a pintar: así un toque no se pierde porque la sincronización reemplazó la tarjeta justo entre apoyar y levantar el dedo. */
+function render(){const h=({hoy:vHoy,agenda:vAgenda,clientas:vClientas,alumnas:vAlumnas,ajustes:vAjustes})[V]();const v=$('#view');
+ if(h===_renderHtml&&V===_renderV&&v.childNodes.length)return;_renderHtml=h;_renderV=V;v.innerHTML=h}
+function renderForzar(){_renderHtml=null;render()}
 function cardT(t,showDate){const s=svc(t.servicio),c=cat(s.cat),[ep,ec]=estadoPago(t),[et,etc]=ESTT[t.estado]||ESTT.pendiente,sal=saldoT(t),late=t.fecha<today()&&sal>0&&t.estado!=='cancelada';
  return `<div class="card ${late?'over':''}" data-t="${t.id}"><div class="bar" style="background:${c.color}"></div><div class="tm">${typeof sinHora==='function'&&sinHora(t)?'<b style="font-size:12px;line-height:1.1">A coor-<br>dinar</b>':'<b>'+t.hora+'</b>'}<small>${showDate?fCorta(t.fecha):num(t.dur)+' min'}</small></div>
  <div class="bd"><b>${esc(t.nombre)}</b><p>${esc(SERVICIOS.find(x=>x.id===t.servicio)?s.nombre:(t.servicioNombre||s.nombre))}</p><p style="margin-top:5px"><span class="chip ${etc}">${et}</span> <span class="chip ${ec}">${ep}</span>${t.webId?' <span class="chip">🌐 Web</span>':''}${typeof chipComp==='function'?chipComp(t):''}</p></div>
@@ -333,11 +337,12 @@ $('[data-close]').onclick=close;$('#sheet').onclick=e=>{if(e.target.id==='sheet'
 $('#btnBuscar').onclick=()=>{$('#sb').classList.remove('hidden');$('#q').focus();if(V!=='clientas'&&V!=='alumnas')go('clientas'),segC='todos',render()};
 $('#sbX').onclick=()=>{Q='';$('#q').value='';$('#sb').classList.add('hidden');render()};
 $('#q').oninput=e=>{Q=e.target.value;render()};
-$('#view').onclick=e=>{const x=e.target.closest('[data-wat],[data-waa],[data-t],[data-a],[data-go],[data-day],[data-mv],[data-newday],[data-nt],[data-na],[data-segc],[data-sega],#exp,#imp,#csv,#demo,#calPerm,#calNow,#calDel');if(!x)return;const d=x.dataset;
+$('#view').onclick=e=>{const x=e.target.closest('[data-wat],[data-waa],[data-t],[data-a],[data-clase],[data-go],[data-day],[data-mv],[data-newday],[data-nt],[data-na],[data-segc],[data-sega],#exp,#imp,#csv,#demo,#calPerm,#calNow,#calDel');if(!x)return;const d=x.dataset;
  if(d.wat){const t=DB.turnos.find(o=>o.id===d.wat);wa(t.tel,msgTurno(t))}
  else if(d.waa){const a=DB.alumnas.find(o=>o.id===d.waa);const q=prox(a);q?wa(a.tel,msgCuota(a,q)):toast('Sin cuotas pendientes')}
  else if(d.t)formTurno(JSON.parse(JSON.stringify(DB.turnos.find(o=>o.id===d.t))));
- else if(d.a)formAlumna(DB.alumnas.find(o=>o.id===d.a));
+ else if(d.a){const al=DB.alumnas.find(o=>o.id===d.a);if(al)formAlumna(al)}
+ else if(d.clase!==undefined){const ids=[...x.querySelectorAll('.alu[data-a]')].map(s=>s.dataset.a);if(ids.length===1){const al=DB.alumnas.find(o=>o.id===ids[0]);if(al)formAlumna(al)}else if(ids.length>1)toast('Tocá el nombre de la alumna para abrir su ficha')}
  else if(d.go)go(d.go);else if(d.day){calSel=d.day;render()}
  else if(d.mv){const[y,m]=calM.split('-').map(Number);const n=new Date(y,m-1+(+d.mv),1);calM=iso(n).slice(0,7);render()}
  else if(d.newday){calSel=d.newday;nuevo(d.newday)}else if(d.nt){calSel=nuevoFecha=d.nt;formTurno()}else if(d.na){calSel=nuevoFecha=d.na;formAlumna()}

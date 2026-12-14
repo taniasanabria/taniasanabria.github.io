@@ -105,7 +105,7 @@ function card(g){const r=g.rc,a=g.al[0];
 function extra(g){if(g.rc||!g.f)return '';let h='';
  if(g.aus&&g.aus.length)h+='<p class="rc-aus">'+g.aus.map(a=>{const r=aus(a,g.f);if(!r)return '';
   const t=r.estado==='ausente'?'faltó · sin reagendar':r.estado==='recuperada'?'faltó · recuperó el '+fCorta(r.nueva_fecha):'faltó · reagendada al '+fCorta(r.nueva_fecha)+' '+hh(r.nueva_hora);
-  return '<span class="alu aus" data-rc-edit="'+r.id+'">'+esc(nom2(a.nombre))+' · '+t+'</span>'}).join(' ')+'</p>';
+  return '<button type="button" class="alu aus" data-rc-edit="'+r.id+'">'+esc(nom2(a.nombre))+' · '+t+'</button>'}).join(' ')+'</p>';
  if(g.al&&g.al.length&&!(g.al.every(a=>!a.webId)))h+='<button type="button" class="rc-btn" data-rc-clase="'+g.f+'|'+esc(g.curso)+'|'+g.p.ini+'">🔁 Ausencia / reagendar</button>';
  return h}
 /* ---------- Seccion "Clases y asistencia" dentro de la ficha de la alumna ---------- */
