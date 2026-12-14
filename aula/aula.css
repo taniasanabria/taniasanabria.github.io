@@ -352,3 +352,8 @@ a.curso:hover { transform: translateY(-3px); box-shadow: var(--sombra-fuerte); }
 .pago-opcion:not([aria-pressed="true"]):hover { background: #fff; }
 .pago-opcion:focus-visible { outline: 3px solid var(--oro-claro); outline-offset: 2px; }
 .pago-panel[hidden] { display: none; }
+
+/* 2026-12-14 · Clase de recuperación (una sola clase reagendada) */
+.aviso-recup{border:1px solid #e3cf9a;background:#fffaf0;border-radius:14px;padding:.8rem 1rem;margin:0 0 1rem}
+.aviso-recup strong{display:block;color:#7a5410}.aviso-recup p{margin:.35rem 0 0;line-height:1.45}
+.aviso-recup.pendiente{border-color:#e6d9c0;background:#fbf8f2}

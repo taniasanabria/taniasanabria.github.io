@@ -43,18 +43,20 @@ const ordH=t=>{const p=leerH(t);return p?((p.dow+6)%7)*1e4+mins(p.ini):9e4};
 const horariosWeb=id=>{const m=DB.cfg&&DB.cfg.cursosWeb;return (m&&m[id]&&m[id].horarios)||[]};
 const horariosCurso=id=>{const w=horariosWeb(id);return (w.length?w:HORARIOS_STD).slice().sort((a,b)=>ordH(a)-ordH(b))};
 /** Clases de un día: alumnas activas/pendientes cuyo horario cae ese día de la semana, agrupadas por curso + horario. */
-function clasesDel(f){const dw=pd(f).getDay(),G=new Map();
+function clasesDel(f){const dw=pd(f).getDay(),G=new Map(),RCx=window.RC;
  for(const a of DB.alumnas){if(a.estado==='baja'||a.estado==='finalizada'||a.susp||!a.horario)continue;if(a.inicio&&a.inicio>f)continue;
   for(const h of partesH(a.horario)){const p=leerH(h);if(!p||p.dow!==dw)continue;
-  const k=a.curso+'|'+p.ini;if(!G.has(k))G.set(k,{curso:a.curso,p,horario:h,al:[]});G.get(k).al.push(a)}}
+  const k=a.curso+'|'+p.ini;if(!G.has(k))G.set(k,{curso:a.curso,p,horario:h,al:[],aus:[],f});const g=G.get(k);if(RCx&&RCx.aus(a,f))g.aus.push(a);else g.al.push(a)}}
  // Cursos de un día (Perfeccionamiento y Actualización): aparecen el día del curso, con las inscriptas
- for(const c of (window.CURSOS_1DIA||[])){if(c.fecha!==f)continue;
-  G.set('1d|'+c.id,{curso:c.id,p:{ini:c.ini,fin:c.fin,dow:dw},horario:c.fecha,dia1:c,al:DB.alumnas.filter(a=>a.curso===c.id&&a.estado!=='baja'&&a.estado!=='finalizada')})}
- return [...G.values()].sort((x,y)=>mins(x.p.ini)-mins(y.p.ini))}
-function cardClase(g){if(g.dia1)return cardCurso1Dia(g);const c=cur(g.curso);return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#9b6bd6"></div><div class="tm"><b>${g.p.ini}</b><small>${g.p.fin?'a '+g.p.fin:'clase'}</small></div>
- <div class="bd"><b>🎓 ${esc(c.nombre||'Curso')}</b><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p></div><div class="rt"><small>Alumnas</small><div class="money">${g.al.length}</div></div></div>`}
+ for(const c of (window.CURSOS_1DIA||[])){if(c.fecha!==f)continue;const T=DB.alumnas.filter(a=>a.curso===c.id&&a.estado!=='baja'&&a.estado!=='finalizada');
+  G.set('1d|'+c.id,{curso:c.id,p:{ini:c.ini,fin:c.fin,dow:dw},horario:c.fecha,dia1:c,al:T.filter(a=>!(RCx&&RCx.aus(a,f))),aus:T.filter(a=>RCx&&RCx.aus(a,f)),f})}
+ // Reagendar una sola clase: la alumna ausente sale de su clase de siempre y aparece el día/hora nuevos (recuperacion.js)
+ if(RCx)for(const g of RCx.grupos(f))G.set('rc|'+g.rc.id,g);
+ return [...G.values()].filter(g=>g.dia1||g.al.length||g.aus.length).sort((x,y)=>mins(x.p.ini)-mins(y.p.ini))}
+function cardClase(g){if(g.rc)return RC.card(g);if(g.dia1)return cardCurso1Dia(g);const c=cur(g.curso);return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#9b6bd6"></div><div class="tm"><b>${g.p.ini}</b><small>${g.p.fin?'a '+g.p.fin:'clase'}</small></div>
+ <div class="bd"><b>🎓 ${esc(c.nombre||'Curso')}</b><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Alumnas</small><div class="money">${g.al.length}</div></div></div>`}
 function cardCurso1Dia(g){const c=g.dia1;return `<div class="card clase" data-clase="${esc(g.curso)}"><div class="bar" style="background:#c9a24a"></div><div class="tm"><b>${g.p.ini}</b><small>a ${g.p.fin}</small></div>
- <div class="bd"><b>🎓 ${esc(c.nombre)}</b><p><small>Curso de un día · con certificado · ${g.al.length} de ${c.cupo} cupos</small></p><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p></div><div class="rt"><small>Inscriptas</small><div class="money">${g.al.length}</div></div></div>`}
+ <div class="bd"><b>🎓 ${esc(c.nombre)}</b><p><small>Curso de un día · con certificado · ${g.al.length} de ${c.cupo} cupos</small></p><p>${g.al.map(a=>`<span class="alu" data-a="${a.id}">${esc(a.nombre.split(/\s+/).slice(0,2).join(' '))}</span>`).join(' ')}</p>${window.RC?RC.extra(g):''}</div><div class="rt"><small>Inscriptas</small><div class="money">${g.al.length}</div></div></div>`}
 const cat=id=>CATEGORIAS.find(c=>c.id===id)||CATEGORIAS[0];
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
 function telWa(t){let d=String(t||'').replace(/\D/g,'');if(d.startsWith('595'))return d;if(d.startsWith('0'))d=d.slice(1);return '595'+d}
@@ -104,6 +106,7 @@ function schedule(){const c=DB.cfg,L=[],[hh,mm]=c.hora.split(':').map(Number);
  DB.alumnas.filter(a=>a.estado!=='baja'&&!a.susp).forEach(a=>(a.cuotas||[]).forEach((q,i)=>{if(q.pagado)return;
   L.push({id:hash(a.id+'c'+i),at:at(q.venc,num(c.diasCuota)),title:'🎓 Vence cuota de '+a.nombre,body:cur(a.curso).nombre+' · '+mesTxt(q.mes)+' · '+gs(q.monto)+' — vence '+fCorta(q.venc)});
   L.push({id:hash(a.id+'v'+i),at:at(q.venc,-1),title:'⚠️ Cuota vencida: '+a.nombre,body:cur(a.curso).nombre+' · '+mesTxt(q.mes)+' · '+gs(q.monto)})}));
+ if(window.RC)try{L.push(...RC.recordatorios())}catch(e){}
  if(N)try{N.schedule(JSON.stringify(L))}catch(e){}return L.length}
 
 /* ---------- Calendario compartido (Google) ---------- */
@@ -116,6 +119,7 @@ function calItems(){const c=DB.cfg,L=[],[hh,mm]=c.hora.split(':').map(Number);
  DB.alumnas.filter(a=>a.estado!=='baja'&&!a.susp).forEach(a=>(a.cuotas||[]).forEach((q,i)=>{if(q.pagado)return;const d=pd(q.venc);d.setHours(hh,mm,0,0);const st=d.getTime();
   L.push({key:'c:'+a.id+':'+i,title:'🎓 Cuota '+mesTxt(q.mes)+' · '+a.nombre,start:st,end:st+30*60000,rem:[...new Set([0,num(c.diasCuota)*1440])],
    desc:`Alumna: ${a.nombre}\nTel: ${a.tel||''}\nCurso: ${cur(a.curso).nombre}\nCuota: ${gs(q.monto)} — vence ${fLarga(q.venc)}\nDeuda total: ${gs(deudaA(a))}\n— Tania Agenda`})}));
+ if(window.RC)try{L.push(...RC.calItems())}catch(e){}
  return L}
 /* 1.15.0 · UN solo evento por turno/cuota: el servidor dice cuál es el calendario compartido y qué celular escribe en él;
    los demás celulares no crean nada y todos quitan las copias viejas de la app en otros calendarios (nunca lo escrito a mano). */
@@ -284,6 +288,7 @@ function formAlumna(a){const nuevo=!a;const fN=nuevoFecha||(calSel&&V==='agenda'
  <div class="sum"><div><span>Pagado</span><span style="color:var(--ok)">${gs((a.cuotas||[]).filter(q=>q.pagado).reduce((s,q)=>s+num(q.monto),0)+(a.matPagada?num(a.matricula):0))}</span></div><div class="tot"><span>Pendiente</span><span>${gs(deudaA(a))}</span></div></div>
  ${nuevo||a.estado==='baja'?'':(a.susp?`<div class="pausa-box"><b>⏸ Cursada suspendida desde ${fCorta(a.susp)}</b><p>No se cobran cuotas ni se abren clases en el aula. Al reanudar sigue donde quedó y sus fechas se corren ${diff(today(),a.susp)} día(s) más${num(a.pausaDias)?' (ya acumula '+num(a.pausaDias)+')':''}.</p><button class="btn gold" id="reanudar">▶ Reanudar cursada</button></div>`
  :`<div class="pausa-box"><b>Suspensión</b><p>Pausa la cursada momentáneamente: se frenan las cuotas y las clases del aula. Al volver, sigue exactamente donde quedó${num(a.pausaDias)?' (ya estuvo '+num(a.pausaDias)+' día(s) en pausa)':''}.</p><button class="btn ghost" id="suspender">⏸ Suspender cursada</button></div>`)}
+ ${nuevo||a.estado==='baja'||!window.RC?'':RC.bloqueAlumna(a)}
  <label class="f">Notas</label><textarea id="ano" rows="3" placeholder="Horario, consultas…">${esc(a.notas)}</textarea>
  <button class="btn gold" id="ok">${nuevo?'Inscribir alumna':'Guardar cambios'}</button>
  ${nuevo?'':btnApr(a,'i')+'<button class="btn wab" id="wab">✆ Recordar cuota por WhatsApp</button><button class="btn danger" id="del">Eliminar alumna</button>'}`};

@@ -141,4 +141,4 @@ No se inventó ningún dato. Donde había contradicciones se mantuvo el texto ac
 - Tania puede crear/editar estos cursos (opciones, precio, duración, qué incluye, seña, fecha fija o a coordinar) en Panel → Cursos (o ☰ Menú de la agenda → Cursos), y agendar a mano una alumna desde la agenda (Nuevo turno → categoría "Perfeccionamiento") o desde Reservas del panel.
 - Duraciones elegidas (editables en el panel): 3 h solo demostración, 5 h demostración + práctica.
 - Los cursos de fecha fija con cupos siguen igual (inscripción). Si el celular tiene la app de la agenda instalada, las reservas de estos cursos se ven igual que cualquier turno; el APK no necesita recompilarse.
-
+- Falta aplicar en Supabase `supabase/migracion-reagendar-clase-2026-12-14.sql` (tabla clases_recuperacion con RLS solo para Tania, horarios ocupados y aula). Copia en `/workspace/sql-tania/migracion-reagendar-clase-2026-12-14.txt`. Sin ella la agenda muestra "Falta activar esta función" al tocar Reagendar.

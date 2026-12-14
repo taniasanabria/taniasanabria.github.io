@@ -125,12 +125,28 @@ async function cargarAlumna() {
   E.cuotas = cu.error || !Array.isArray(cu.data) ? [] : cu.data;
   { const [mo, xp] = await Promise.all([sb.rpc('aula_mi_modalidad'), sb.from('aula_examenes_presenciales').select('*').order('mes')]);   // 2026-11-29
     E.modalidad = mo.error || !Array.isArray(mo.data) ? [] : mo.data; E.examPres = xp.error ? [] : xp.data || []; }
+  await cargarRecup();   // 2026-12-14: clases reagendadas (solo las suyas)
   E.misCursos = c.data || []; E.inscripciones = i.data || []; E.entregas = e.data || [];
   E.v2 = !av.error; E.avance = av.data || []; if (E.v2) await cargarConfig();
   if (E.v2) {
     const [x, p] = await Promise.all([sb.from('aula_examenes').select('*').order('creado', { ascending: false }), sb.from('aula_pagos').select('*').order('creado', { ascending: false })]);
     E.examenes = x.data || []; E.pagos = p.data || [];
   }
+}
+// Clase de recuperación: la profe pasó UNA clase de esta alumna a otro día (aula_mis_recuperaciones, solo lo suyo). Sin la migración queda vacío.
+async function cargarRecup() { const r = await sb.rpc('aula_mis_recuperaciones'); E.recup = r.error || !Array.isArray(r.data) ? [] : r.data; }
+const fechaLarga = (d) => (d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
+function bannerRecup() {
+  const L = (E.recup || []).filter((r) => r.estado === 'reagendada' || r.estado === 'ausente'); if (!L.length) return '';
+  return L.map((r) => r.estado === 'reagendada'
+    ? `<div class="aviso-recup" role="status"><strong>🔁 Tu clase de recuperación</strong><p><b>${esc(r.curso_nombre)}${r.clase_nro ? ' · clase ' + r.clase_nro : ''}</b><br>${esc(fechaLarga(r.nueva_fecha))} · ${esc(r.nueva_hora)} a ${esc(r.nueva_hora_fin)} hs<br><span class="chico suave">Reemplaza tu clase del ${esc(fechaLarga(r.fecha_original))}. El resto de tu horario sigue igual.</span></p></div>`
+    : `<div class="aviso-recup pendiente" role="status"><strong>🔁 Clase pendiente de recuperar</strong><p><b>${esc(r.curso_nombre)}${r.clase_nro ? ' · clase ' + r.clase_nro : ''}</b> · ${esc(fechaLarga(r.fecha_original))}<br><span class="chico suave">La profe te va a escribir para acordar el nuevo día.</span></p></div>`).join('');
+}
+let canalRecup = null;
+function escucharRecup() {   // aviso de "cambió algo" (sin datos de nadie): si la profe reagenda, se actualiza sola la tarjeta
+  if (canalRecup || E.admin) return; let t = null;
+  canalRecup = sb.channel('aula-recup').on('postgres_changes', { event: '*', schema: 'public', table: 'ocupacion_aviso' }, () => { clearTimeout(t); t = setTimeout(async () => {
+    await cargarRecup(); const c = document.getElementById('recup-sala'); if (c) c.innerHTML = bannerRecup(); }, 600); }).subscribe();
 }
 async function cargarWhatsapp() { const { data } = await sb.from('ajustes').select('whatsapp').limit(1).maybeSingle(); if (data?.whatsapp) E.whatsapp = data.whatsapp; }
 // Tiempo real: cuando la profe confirma un pago, corrige o agenda el examen, el aula se actualiza sola.
@@ -338,7 +354,7 @@ function vistaSala() {
   const prom = notas.length ? (notas.reduce((a, e) => a + e.calificacion, 0) / notas.length).toFixed(1) : '–';
   pintar(`<section class="portada"><div><span class="eyebrow">Academia Tania Sanabria</span><h1>¡Hola, ${esc(nombreCorto())}!</h1><p>Bienvenida a tu sala de clases. Acá tenés tus cursos, materiales y las devoluciones de la profe.</p></div>
       <img src="../img/retrato-280.webp" width="280" height="398" alt=""></section>
-    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}${bannerCuotas()}
+    ${E.misCursos.map((c) => bannerPausa(c.servicio_id)).join('')}${bannerCuotas()}<div id="recup-sala">${bannerRecup()}</div>
     <div class="estadisticas"><div class="dato"><strong>${E.misCursos.length}</strong><span>Cursos</span></div><div class="dato"><strong>${E.entregas.length}</strong><span>Trabajos</span></div><div class="dato"><strong>${prom}</strong><span>Promedio</span></div></div>
     ${pend.length ? `<div class="tarjeta" style="border-color:#f0d896;background:#fffaf0">${pend.map((i) => `<p style="margin:.2rem 0"><span class="etiqueta ambar">En revisión</span> ${i.pago_metodo === 'efectivo' ? '<span class="etiqueta verde">💵 Efectivo al inicio</span> ' : ''}<strong>${esc(i.curso_nombre)}</strong> · Ref. ${esc(i.referencia)}</p>`).join('')}
       <p class="chico suave" style="margin:.5rem 0 0">${pend.some((i) => i.pago_metodo === 'efectivo') ? 'Pagás la matrícula en efectivo el día que empieza tu curso: Tania la marca como pagada y te habilita el acceso.' : 'Tania habilita tu acceso cuando confirma tu inscripción (matrícula). Te va a aparecer acá abajo automáticamente.'}</p></div>` : ''}
@@ -350,7 +366,7 @@ function vistaSala() {
       <div class="seccion"><h2>Últimas devoluciones</h2><a href="#/notas">Ver notas →</a></div>
       ${corregidas.length ? corregidas.slice(0, 3).map((e) => tarjetaEntrega(e, true)).join('') : '<div class="vacio chico">Cuando la profe corrija tus trabajos, vas a ver acá tu nota y sus comentarios.</div>'}
     </div></div>`);
-  enlazarRecordatorios(); hidratarFotos();
+  enlazarRecordatorios(); hidratarFotos(); escucharRecup();
 }
 
 // ---------- Alumna: catálogo ----------

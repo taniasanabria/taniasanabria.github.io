@@ -166,3 +166,21 @@ body.adm-on{overflow:hidden}
 .ci-fin .ci-reabrir{border:1px solid var(--linea);background:#fff;color:var(--suave);font-weight:600}
 .ci-resumen{margin:6px 0 4px}
 .ci-hint{font-size:13px;color:var(--suave);margin:8px 2px 0;min-height:18px}.ci-hint.ok{color:var(--ok);font-weight:600}
+
+/* 2026-12-14 · Reagendar una sola clase (recuperacion.js) */
+.chip.rc-re{background:#f7ecd0;color:#7a5410}
+.card.clase.recup{background:linear-gradient(135deg,#fffaf0,#fff);border-color:#e3cf9a}
+.card.clase .alu.aus{background:#fbf0dc;color:#8a5a12;text-decoration:none}
+.rc-aus{margin-top:4px!important}
+.rc-btn{margin-top:8px;border:1px solid #d9c8f2;background:#fff;color:#5a2f8f;border-radius:20px;padding:6px 12px;font:600 12px Montserrat}
+.rc-box b{display:block}.rc-box .btn{margin-top:6px}
+.rc-head{background:#fbf6ea;border:1px solid var(--linea);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.rc-head b{font-size:16px}.rc-head span{font-size:13px;color:var(--suave)}.rc-head .rc-h{color:#6b3fa0;font-weight:600}
+.rc-ayuda{font-size:12.5px;color:var(--suave);margin:8px 2px 0;line-height:1.4}
+.rc-fila{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:11px 12px;margin-bottom:6px;font:500 13.5px Montserrat;color:var(--texto)}
+.rc-fila.tiene{border-color:#e3cf9a;background:#fffaf0}.rc-fila.hecha{background:#f4faf6}
+.rc-n{flex:none;min-width:58px;font:700 11px Montserrat;letter-spacing:.05em;text-transform:uppercase;color:var(--oro)}
+.rc-d{flex:1;min-width:0;display:flex;flex-direction:column}.rc-d small{font-weight:400;color:var(--suave);font-size:12px;text-transform:none}
+.rc-go{flex:none;font:700 12px Montserrat;color:#5a2f8f}
+.rc-nota{font-style:italic}
+.card.recup .bd b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}.card.recup .bd p small{display:block}
