@@ -137,7 +137,7 @@ function itemCurso(c) {
     </div>
     <div class="perf-alumnas" style="grid-column:1/-1" ${abierto ? '' : 'hidden'}>
       ${insc.length ? insc.map((i) => filaAlumna(i, c)).join('') + `<div class="acciones"><button type="button" class="btn btn-chico btn-borde" data-perf-lote="${esc(c.id)}">🎓 Certificados de todas las que asistieron</button></div>
-        <p class="suave">Confirmá los pagos en “Inscripciones” (arriba). Marcá “Asistió” y emití el certificado de cada una: se abre listo para imprimir o guardar como PDF.</p>` : '<p class="vacio">Todavía no hay inscriptas.</p>'}
+        <p class="suave">Confirmá los pagos en “Inscripciones” (arriba). Marcá “Asistió” y emití el certificado de cada una: se abre con vista previa, podés corregir nombre, curso, duración y fecha, y lo descargás en PDF o imagen.</p>` : '<p class="vacio">Todavía no hay inscriptas.</p>'}
     </div></div>`;
 }
 
@@ -355,50 +355,21 @@ async function guardarCoord(f, err) {
 }
 
 // ------------------------------------------------------------------ certificado
-const escH = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function htmlCert(c) {
-  const dur = c.horas ? `${String(c.horas).replace('.', ',').replace(/,0$/, '')} ${Number(c.horas) === 1 ? 'hora' : 'horas'}` : '';
-  const f = fechaLarga(String(c.fecha).slice(0, 10), true);
-  return `<div class="c"><img src="${SITIO}img/logo-marca.webp" alt=""><h1>CERTIFICADO</h1><div class="t">Se certifica que</div>
-    <div class="n">${escH(c.nombre)}</div>
-    <div class="t">participó y completó el curso de <strong>Perfeccionamiento y Actualización</strong><br><strong>«${escH(c.curso)}»</strong>,<br>realizado el ${escH(f)}${dur ? `, con una carga horaria de ${escH(dur)}` : ''},<br>en Tania Sanabria Makeup Studio Professional, Fernando de la Mora, Paraguay.</div>
-    <div class="f"><div>Tania Sanabria · Instructora</div></div>
-    <div class="v">Código de verificación: <strong>${escH(c.codigo)}</strong> · ${escH(SITIO)}verificar/?codigo=${escH(c.codigo)}</div></div>`;
-}
-function abrirImpresion(certs) {
-  const w = window.open('', '_blank'); if (!w) { B().toast('Permití las ventanas emergentes para ver el certificado.', true); return; }
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Certificado${certs.length === 1 ? ' · ' + escH(certs[0].nombre) : 's'}</title>
-  <style>@page{size:A4 landscape;margin:0}body{margin:0;font-family:Georgia,serif;background:#fff}
-  .c{box-sizing:border-box;width:297mm;height:210mm;padding:16mm;border:6mm solid #1b1610;outline:1.2mm solid #c9a24a;outline-offset:-10mm;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#1b1610;page-break-after:always;break-after:page;position:relative}
-  .c:last-child{page-break-after:auto;break-after:auto}
-  img{height:34mm}h1{font-size:14mm;letter-spacing:2mm;margin:3mm 0 2mm;color:#8a6a1f;font-weight:normal}
-  .n{font-size:12mm;margin:5mm 0;border-bottom:.4mm solid #c9a24a;padding:0 12mm 2mm}.t{font-size:5.2mm;max-width:215mm;line-height:1.55}
-  .f{margin-top:12mm;font-size:4.2mm}.f div{border-top:.3mm solid #1b1610;padding-top:2mm;min-width:70mm}
-  .v{position:absolute;bottom:13mm;left:0;right:0;font-size:3.2mm;color:#6b5a3a}</style></head>
-  <body>${certs.map(htmlCert).join('')}<script>onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);
-  w.document.close();
-}
-async function emitir(id, reserva) {
-  const { sb, toast } = B();
-  const { data, error } = reserva ? await sb.rpc('admin_emitir_certificado_perf_reserva', { p_reserva: id }) : await sb.rpc('admin_emitir_certificado_perf', { p_insc: id });
-  if (error) { toast(/admin_emitir_certificado_perf|schema cache|does not exist/i.test(error.message || '') ? (reserva ? MSG_MIGRAR2 : MSG_MIGRAR) : error.message, true); return null; }
-  if (!data || data.ok === false) { toast(data && (data.error === 'INSCRIPCION_CANCELADA' || data.error === 'RESERVA_NO_CONFIRMADA') ? 'Esa reserva está cancelada o sin completar.' : data && data.error === 'SIN_FECHA' ? 'Esa reserva todavía no tiene día y hora.' : 'No se pudo emitir el certificado.', true); return null; }
-  return data;
-}
+// El certificado de lujo (diseño de Perfeccionamiento y Actualización) lo arma admin/certificados.js con js/certificado.js:
+// se abre un editor con vista previa (nombre, curso, duración y fecha editables) y se descarga en PDF o imagen.
 async function certificado(idInsc, reserva) {
   const i = reserva ? resPerf.find((x) => x.id === idInsc) : inscPerf.find((x) => x.id === idInsc);
   if (reserva && i && !['aprobada', 'pagada'].includes(i.estado) && !confirm(`${i.cliente_nombre} todavía no tiene la reserva aprobada. ¿Emitir el certificado igual?`)) return;
   if (!reserva && i && i.estado !== 'pagada' && !confirm(`${i.cliente_nombre} todavía no tiene el cupo confirmado (pago). ¿Emitir el certificado igual?`)) return;
-  const c = await emitir(idInsc, reserva); if (!c) return;
-  abrirImpresion([c]); B().toast('Certificado listo ✓ (quedó marcada la asistencia)');
-  pintar();
+  if (!window.panelCert) { B().toast('No se pudo cargar el certificado. Recargá la página.', true); return; }
+  const ok = await window.panelCert.abrir(idInsc, reserva ? 'reserva' : 'insc');
+  if (ok) pintar();
 }
 async function certificadosLote(idCurso, reserva) {
   const lista = (reserva ? resPerf : inscPerf).filter((i) => i.servicio_id === idCurso && i.asistio && i.estado !== 'cancelada');
   if (!lista.length) { B().toast('Marcá primero quiénes asistieron.', true); return; }
-  const certs = [];
-  for (const i of lista) { const c = await emitir(i.id, reserva); if (!c) return; certs.push(c); }
-  abrirImpresion(certs); pintar();
+  if (!window.panelCert) { B().toast('No se pudo cargar el certificado. Recargá la página.', true); return; }
+  await window.panelCert.lote(lista.map((i) => i.id), reserva ? 'reserva' : 'insc'); pintar();
 }
 
 window.panelPerf = { pintar, datos, cuando, certificado };

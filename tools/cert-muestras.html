@@ -1,0 +1,15 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Muestras de certificados</title>
+<style>html,body{margin:0;background:#888;font-family:system-ui}canvas{display:block}pre{white-space:pre-wrap;word-break:break-all}</style></head><body>
+<!-- Herramienta interna para revisar los certificados (js/certificado.js):
+     ?tema=&nombre=&curso=&duracion=&fecha=&codigo=&px=   dibuja uno · &editor=1 abre el editor · &pdf=1 arma el PDF y lo muestra en base64 -->
+<script src="../js/certificado.js"></script>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search); const C = window.CertificadoTS;
+  const d = { tema: q.get('tema') || 'general', nombre: q.get('nombre') || 'María José Fernández', curso: q.get('curso') || 'Maquillador Inicial',
+    duracion: q.get('duracion') ?? '7 meses', fecha: q.get('fecha') || '2026-12-14', codigo: q.get('codigo') ?? 'TS-7KQ2-M9XA' };
+  if (q.get('editor')) { document.body.style.background = '#faf7f2'; C.abrirEditor({ titulo: 'Certificado · ' + d.nombre, datos: d, guardar: async () => {} }); setTimeout(() => { document.title = 'listo'; }, 3000); return; }
+  if (q.get('pdf')) { const b = await C.pdf(d); const r = new FileReader(); r.onload = () => { const p = document.createElement('pre'); p.id = 'out'; p.textContent = String(r.result).split(',')[1]; document.body.appendChild(p); document.title = 'listo'; }; r.readAsDataURL(b); return; }
+  const px = +(q.get('px') || 6); const c = await C.lienzo(d, px); document.body.appendChild(c); document.title = 'listo';
+})();
+</script></body></html>

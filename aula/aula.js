@@ -1162,12 +1162,14 @@ async function vistaCertificado(curso) {
   const c = (data || []).find((x) => E.avance.some((a) => a.inscripcion_id === x.inscripcion_id && a.servicio_id === curso)) || (data || [])[0];
   if (!c) { pintar('<div class="vacio">Todavía no tenés certificado.</div>'); return; }
   const url = new URL(`../verificar/?codigo=${encodeURIComponent(c.codigo)}`, location.href).href;
-  pintar(`<a class="volver no-imprimir" href="#/curso/${esc(curso)}?examen">‹ Volver</a>
-    <div class="cert"><img src="../img/logo-192.webp" width="80" alt=""><p class="eyebrow">Tania Sanabria Makeup Academy</p><h1>Certificado</h1>
-      <p>Se certifica que</p><h2 style="font-size:2rem;margin:.2rem 0">${esc(c.nombre)}</h2><p>aprobó el curso</p><h3>${esc(c.curso)}</h3>
-      <p>el ${new Date(c.fecha + 'T12:00:00').toLocaleDateString('es-PY', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
-      <p class="chico">Código de verificación: <strong>${esc(c.codigo)}</strong><br>${esc(url)}</p><p style="margin-top:2rem">______________________<br>Tania Sanabria</p></div>
-    <div class="fila no-imprimir" style="margin-top:1rem"><button class="btn btn-oro" onclick="print()">Imprimir / guardar PDF</button><a class="btn btn-borde" href="${esc(url)}" target="_blank" rel="noopener">Ver página de verificación</a></div>`);
+  const av = E.avance.find((a) => a.inscripcion_id === c.inscripcion_id) || {};
+  pintar(`<a class="volver" href="#/curso/${esc(curso)}?examen">‹ Volver</a><h1>Tu certificado</h1>
+    <div id="cert-lujo"></div>
+    <div class="fila" style="margin-top:1rem"><a class="btn btn-borde" href="${esc(url)}" target="_blank" rel="noopener">Ver página de verificación</a></div>`);
+  const C = window.CertificadoTS; const el = document.getElementById('cert-lujo'); if (!C || !el) return;
+  const sid = av.servicio_id || curso;
+  C.montarVista(el, { nombre: c.nombre, curso: c.curso, fecha: String(c.fecha_curso || c.fecha || '').slice(0, 10), codigo: c.codigo,
+    duracion: C.duracionDe({ duracion: c.duracion, horas: c.horas, servicio_id: sid, curso: c.curso }), tema: c.diseno || C.temaDe({ servicio_id: sid, curso: c.curso }) });
 }
 
 // ---------- Admin: exámenes (código, fotos, video, rúbrica) ----------

@@ -82,30 +82,20 @@ async function espera() {
 }
 
 async function certificados() {
-  const { sb, esc } = B();
-  const { data, error } = await sb.from('inscripciones').select('id,cliente_nombre,curso_nombre,fecha_inicio,estado').eq('estado', 'pagada').order('creado', { ascending: false }).limit(200);
-  if (error) return `<p class="vacio">${esc(error.message)}</p>`;
-  if (!data.length) return '<p class="vacio">Todavía no hay alumnas con matrícula pagada.</p>';
-  return `<input type="search" id="cert-buscar" placeholder="Buscar alumna…" aria-label="Buscar alumna"><div class="lista" id="cert-lista">${data.map((x) => `<div class="tarjeta fila-extra" data-cert-nombre="${esc((x.cliente_nombre + ' ' + x.curso_nombre).toLowerCase())}"><span><strong>${esc(x.cliente_nombre)}</strong> · ${esc(x.curso_nombre)}</span>
-    <button type="button" class="btn btn-chico btn-borde" data-cert="${esc(x.id)}">🎓 Certificado PDF</button></div>`).join('')}</div>
-    <p class="suave">Abre el certificado listo para imprimir: elegí “Guardar como PDF”.</p>`;
-}
-function certificado(x) {
-  const fecha = new Intl.DateTimeFormat('es-PY', { timeZone: ZONA, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-  const esc = B().esc;
-  const w = window.open('', '_blank'); if (!w) { B().toast('Permití las ventanas emergentes para ver el certificado', true); return; }
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Certificado · ${esc(x.cliente_nombre)}</title>
-  <style>@page{size:A4 landscape;margin:0}body{margin:0;font-family:Georgia,serif;background:#fff}
-  .c{box-sizing:border-box;width:297mm;height:210mm;padding:18mm;border:6mm solid #1b1610;outline:1.2mm solid #c9a24a;outline-offset:-10mm;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#1b1610}
-  img{height:38mm}h1{font-size:15mm;letter-spacing:2mm;margin:4mm 0 2mm;color:#8a6a1f;font-weight:normal}
-  .n{font-size:12mm;margin:6mm 0;border-bottom:.4mm solid #c9a24a;padding:0 12mm 2mm}.t{font-size:5.2mm;max-width:210mm;line-height:1.5}
-  .f{margin-top:14mm;display:flex;gap:40mm;font-size:4.2mm}.f div{border-top:.3mm solid #1b1610;padding-top:2mm;min-width:60mm}</style></head>
-  <body><div class="c"><img src="${location.origin}/img/logo-marca.webp" alt=""><h1>CERTIFICADO</h1><div class="t">Se certifica que</div>
-  <div class="n">${esc(x.cliente_nombre)}</div><div class="t">completó satisfactoriamente el curso <strong>${esc(x.curso_nombre)}</strong>
-  dictado en Tania Sanabria Makeup Studio Professional, Fernando de la Mora, Paraguay.</div>
-  <div class="f"><div>${esc(fecha)}</div><div>Tania Sanabria · Instructora</div></div></div>
-  <script>onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+  const { sb, esc, estado } = B();
+  const perf = ((estado && estado.servicios) || []).filter((s) => s.extra && s.extra.tipo === 'perfeccionamiento').map((s) => s.id);
+  const [ins, res] = await Promise.all([
+    sb.from('inscripciones').select('id,cliente_nombre,curso_nombre,fecha_inicio,estado,creado').eq('estado', 'pagada').order('creado', { ascending: false }).limit(200),
+    perf.length ? sb.from('reservas').select('id,cliente_nombre,servicio_nombre,estado,inicio,creado').in('servicio_id', perf).in('estado', ['aprobada', 'pagada']).order('creado', { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
+  ]);
+  if (ins.error) return `<p class="vacio">${esc(ins.error.message)}</p>`;
+  const filas = [...(ins.data || []).map((x) => ({ id: x.id, tipo: 'insc', nombre: x.cliente_nombre, curso: x.curso_nombre, creado: x.creado })),
+    ...((res && res.data) || []).map((x) => ({ id: x.id, tipo: 'reserva', nombre: x.cliente_nombre, curso: x.servicio_nombre, creado: x.creado }))]
+    .sort((x, y) => String(y.creado || '').localeCompare(String(x.creado || '')));
+  if (!filas.length) return '<p class="vacio">Todavía no hay alumnas con matrícula pagada.</p>';
+  return `<input type="search" id="cert-buscar" placeholder="Buscar alumna…" aria-label="Buscar alumna"><div class="lista" id="cert-lista">${filas.map((x) => `<div class="tarjeta fila-extra" data-cert-nombre="${esc((x.nombre + ' ' + x.curso).toLowerCase())}"><span><strong>${esc(x.nombre)}</strong> · ${esc(x.curso)}</span>
+    <button type="button" class="btn btn-chico btn-borde" data-cert="${esc(x.id)}" data-cert-tipo="${x.tipo}">🎓 Certificado</button></div>`).join('')}</div>
+    <p class="suave">Cada curso tiene su propio diseño dorado. Tocá “🎓 Certificado”: podés corregir el nombre, el curso, la duración y la fecha, ver cómo queda y descargarlo en PDF o imagen.</p>`;
 }
 
 const cache = {};
@@ -136,7 +126,8 @@ document.addEventListener('click', async (ev) => {
     const { error } = await sb.from('lista_espera').update({ estado: 'descartada' }).eq('id', t.dataset.esperaQuitar);
     if (error) toast(error.message, true); cargar();
   } else if (t.dataset.cert) {
-    const { data: x } = await sb.from('inscripciones').select('cliente_nombre,curso_nombre').eq('id', t.dataset.cert).single(); if (x) certificado(x);
+    if (!window.panelCert) { toast('No se pudo cargar el certificado. Recargá la página.', true); return; }
+    t.disabled = true; try { await window.panelCert.abrir(t.dataset.cert, t.dataset.certTipo || 'insc'); } finally { t.disabled = false; }
   }
 });
 document.addEventListener('input', (ev) => {
