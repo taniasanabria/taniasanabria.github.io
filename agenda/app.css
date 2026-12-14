@@ -184,3 +184,24 @@ body.adm-on{overflow:hidden}
 .rc-go{flex:none;font:700 12px Montserrat;color:#5a2f8f}
 .rc-nota{font-style:italic}
 .card.recup .bd b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}.card.recup .bd p small{display:block}
+
+/* 2026-12-14 · Seccion "Clases y asistencia" en la ficha de la alumna */
+.rc-sec{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:12px;margin:16px 0 4px}
+.rc-sec-h b{font:700 12px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--oro)}
+.rc-res{margin:6px 0 0;font-size:12.5px;font-weight:600;color:var(--tinta)}
+.rc-sec .rc-ayuda{margin-top:4px}
+.rc-mes{margin:12px 0 6px;font:700 11.5px Montserrat;letter-spacing:.08em;text-transform:uppercase;color:#6b3fa0;border-bottom:1px solid var(--linea);padding-bottom:3px}
+.rc-mes.hoy{color:var(--oro)}
+.rc-cl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:8px 8px;border:1px solid var(--linea);border-radius:10px;margin-bottom:6px;background:#fff}
+.rc-cl.e-falto,.rc-cl.e-reagendada{background:#fffaf0;border-color:#e3cf9a}
+.rc-cl.e-recuperada{background:#f4faf6}
+.rc-cl-t{display:flex;flex-direction:column;min-width:0}.rc-cl-t b{font-size:14px}.rc-cl-t small{font-size:11.5px;color:var(--suave)}
+.rc-cl-e{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}.rc-cl-e .chip{white-space:nowrap}
+.rc-cl-e .rc-nota{font-size:11px;color:var(--suave);font-style:italic;max-width:150px}
+.rc-cl-a{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rc-a{border:1px solid #d9c8f2;background:#fff;color:#5a2f8f;border-radius:16px;padding:6px 11px;font:600 12px Montserrat;min-height:32px}
+.rc-a.bad{border-color:#f0c4c0;color:var(--bad)}.rc-a.ok{border-color:#bfe0c5;color:var(--ok)}
+.rc-a:disabled{opacity:.5}
+.rc-mas{display:block;width:100%;margin-top:6px;border:1px dashed #d8c38f;background:#fffaf0;color:#7a5410;border-radius:12px;padding:10px;font:700 12.5px Montserrat}
+.rc-otra-d{margin-top:10px;font-size:12.5px;color:var(--suave)}.rc-otra-d summary{cursor:pointer;padding:4px 0}
+.rc-otra{margin-top:6px;align-items:center}

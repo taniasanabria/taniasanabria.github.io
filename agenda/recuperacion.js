@@ -61,11 +61,17 @@ function grupos(f){const dw=pd(f).getDay();return rows.filter(r=>r.nueva_fecha==
 /** Fechas de clase de la alumna (su horario fijo semanal desde que empezo) → [{f,ini,fin,nro}] */
 function fechasClase(a){const c1=(window.CURSOS_1DIA||[]).find(c=>c.id===a.curso);
  if(c1)return[{f:c1.fecha,ini:c1.ini,fin:c1.fin,nro:1,uno:true}];
+ if(!c1){const m=String(a.horario||'').match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2})(?:\s*[–—-]\s*(\d{2}:\d{2}))?/);if(m)return[{f:m[3]+'-'+m[2]+'-'+m[1],ini:m[4],fin:m[5]||'',nro:1,uno:true}]}
  const P=partesH(a.horario).map(leerH).filter(Boolean);if(!P.length||!a.inicio)return[];
- const hasta=addD(today(),42),out=[],larga=diff(hasta,a.inicio)>1500;let n=0;
+ const c=cur(a.curso),meses=c.tipo==='mensual'?(parseInt(a.meses||c.meses,10)||0):0;
+ let hasta=addD(today(),42);
+ if(meses>0){const d=pd(a.inicio);d.setMonth(d.getMonth()+meses);const finC=addD(iso(d),-1);if(finC>hasta)hasta=finC}
+ if(diff(hasta,a.inicio)>1500)hasta=addD(a.inicio,1500);
+ const out=[],larga=diff(hasta,a.inicio)>1500;let n=0;
  for(let f=a.inicio;f<=hasta;f=addD(f,1)){if(a.susp&&f>=a.susp)break;const dw=pd(f).getDay();
   P.filter(p=>p.dow===dw).sort((x,y)=>mins(x.ini)-mins(y.ini)).forEach(p=>{n++;out.push({f,ini:p.ini,fin:p.fin,nro:larga?null:n})})}
- return out}
+ rows.filter(r=>r.inscripcion_id===a.webId&&!out.some(x=>x.f===r.fecha_original)).forEach(r=>out.push({f:r.fecha_original,ini:hh(r.hora_original)||'',fin:'',nro:r.clase_nro||null,extra:true}));
+ return out.sort((x,y)=>x.f.localeCompare(y.f)||mins(x.ini||'0:0')-mins(y.ini||'0:0'))}
 const itemDe=(a,f)=>fechasClase(a).find(x=>x.f===f)||null;
 const durDe=it=>it&&it.fin&&mins(it.fin)>mins(it.ini||'0:0')?mins(it.fin)-mins(it.ini):120;
 const guion=n=>n?' – clase '+n:'';
@@ -102,8 +108,67 @@ function extra(g){if(g.rc||!g.f)return '';let h='';
   return '<span class="alu aus" data-rc-edit="'+r.id+'">'+esc(nom2(a.nombre))+' · '+t+'</span>'}).join(' ')+'</p>';
  if(g.al&&g.al.length&&!(g.al.every(a=>!a.webId)))h+='<button type="button" class="rc-btn" data-rc-clase="'+g.f+'|'+esc(g.curso)+'|'+g.p.ini+'">🔁 Ausencia / reagendar</button>';
  return h}
-function bloqueAlumna(a){if(!a||!a.webId)return '';const n=rows.filter(r=>r.inscripcion_id===a.webId&&r.estado!=='recuperada').length;
- return '<div class="pausa-box rc-box"><b>🔁 Clases y reagendamientos</b><p>Si '+esc(nom1(a.nombre))+' faltó a una clase, pasá <b>solo esa clase</b> a otro día y hora. El curso y las demás alumnas no cambian.'+(n?' Tiene <b>'+n+'</b> clase'+(n>1?'s':'')+' pendiente'+(n>1?'s':'')+' o reagendada'+(n>1?'s':'')+'.':'')+'</p><button type="button" class="btn ghost" data-rc-alu="'+a.id+'">🔁 Ver clases / reagendar una clase</button></div>'}
+/* ---------- Seccion "Clases y asistencia" dentro de la ficha de la alumna ---------- */
+let todasAbierto=false;
+const DIA_C=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+function estadoClase(a,it){const r=filaDe(a,it.f),hoy=today();
+ if(r){if(r.estado==='ausente')return{k:'falto',r};if(r.estado==='recuperada')return{k:'recuperada',r};return{k:'reagendada',r}}
+ return{k:it.f<hoy?'asistio':it.f===hoy?'hoy':'proxima'}}
+function chipClase(e){const r=e.r;
+ if(e.k==='falto')return '<span class="chip warn">Faltó · sin reagendar</span>';
+ if(e.k==='reagendada')return '<span class="chip rc-re">🔁 Reagendada al '+fCorta(r.nueva_fecha)+' '+hh(r.nueva_hora)+'</span>';
+ if(e.k==='recuperada')return '<span class="chip ok">Recuperada ✓ '+fCorta(r.nueva_fecha)+'</span>';
+ if(e.k==='asistio')return '<span class="chip ok">Asistió</span>';
+ if(e.k==='hoy')return '<span class="chip">Hoy</span>';
+ return '<span class="chip mut">Próxima</span>'}
+function accionesClase(a,it,e){const f=it.f,b=(cls,atr,txt)=>'<button type="button" class="rc-a '+cls+'" '+atr+'="'+f+'">'+txt+'</button>';
+ if(e.k==='falto')return b('','data-rc-cl-re','🔁 Reagendar')+b('ok','data-rc-cl-ok','✓ Asistió');
+ if(e.k==='reagendada')return b('','data-rc-cl-re','✎ Editar')+b('ok','data-rc-cl-asis','✅ Asistió')+b('','data-rc-cl-quitar','Quitar');
+ if(e.k==='recuperada')return b('','data-rc-cl-re','Ver');
+ return b('bad','data-rc-cl-falto','✗ Faltó')+b('','data-rc-cl-re','🔁 Reagendar')}
+function filaSec(a,it){const e=estadoClase(a,it),d=pd(it.f),r=e.r;
+ return '<div class="rc-cl e-'+e.k+'"><div class="rc-cl-t"><b>'+DIA_C[d.getDay()]+' '+d.getDate()+'</b><small>'+(it.nro?'Clase '+it.nro:'Clase')+(it.ini?' · '+esc(fHora(it)):'')+'</small></div>'
+ +'<div class="rc-cl-e">'+chipClase(e)+(r&&r.nota?'<small class="rc-nota">'+esc(r.nota)+'</small>':'')+'</div>'
+ +'<div class="rc-cl-a">'+accionesClase(a,it,e)+'</div></div>'}
+function seccionAlumna(a){if(!a||a.estado==='baja')return '';if(seccionAlumna._id!==a.id){seccionAlumna._id=a.id;todasAbierto=false}
+ const cab='<section class="rc-sec" id="rc-sec" data-aid="'+esc(a.id)+'"><div class="rc-sec-h"><b>📅 Clases y asistencia</b></div>';
+ if(!a.webId)return cab+'<p class="rc-ayuda">Esta alumna todavía no se sincronizó con la web. Esperá unos segundos y volvé a abrir su ficha.</p></section>';
+ const F=fechasClase(a),hoy=today();
+ let aviso='';
+ if(!conectado())aviso='<div class="alert warn">Para guardar faltas y reagendamientos la agenda tiene que estar conectada con la web (Menú → Conexión con la web).</div>';
+ else if(falta)aviso='<div class="alert warn">Falta activar el reagendamiento de clases en el servidor. Avisale a Harold.</div>';
+ else if(!enLin())aviso='<div class="alert warn">📴 Sin conexión: se muestran los últimos datos guardados. Para cambiar algo hace falta internet.</div>';
+ if(!F.length)return cab+aviso+'<p class="rc-ayuda">Esta alumna no tiene día y horario de clase asignado, así que no se pueden calcular las fechas. Asignale el horario arriba y guardá.</p><div class="row rc-otra"><input type="date" id="rc-otra" value="'+hoy+'" aria-label="Fecha de la clase"><button type="button" class="btn ghost" data-rc-cl-otra style="margin-top:0">Marcar esa clase</button></div></section>';
+ const mias=F.map(it=>({it,e:estadoClase(a,it)}));
+ const cnt=(k)=>mias.filter(x=>x.e.k===k).length;
+ const res=[cnt('asistio')+' asistió',cnt('falto')+' faltó',cnt('reagendada')+' reagendada'+(cnt('reagendada')===1?'':'s'),cnt('recuperada')+' recuperada'+(cnt('recuperada')===1?'':'s'),(cnt('proxima')+cnt('hoy'))+' próxima'+((cnt('proxima')+cnt('hoy'))===1?'':'s')].join(' · ');
+ const mes=hoy.slice(0,7),meses=[...new Set(F.map(x=>x.f.slice(0,7)))].sort();
+ let idx=meses.findIndex(m=>m>=mes);if(idx<0)idx=meses.length-1;
+ const vis=new Set(meses.slice(Math.max(0,idx-2),idx+3));
+ const mostrar=todasAbierto?F:F.filter(x=>vis.has(x.f.slice(0,7)));
+ let cuerpo='',mAct='';
+ mostrar.forEach(it=>{const m=it.f.slice(0,7);if(m!==mAct){mAct=m;cuerpo+='<div class="rc-mes'+(m===mes?' hoy':'')+'">'+esc(mesTxt(m))+(m===mes?' · mes actual':'')+'</div>'}cuerpo+=filaSec(a,it)});
+ const mas=F.length>mostrar.length||todasAbierto?'<button type="button" class="rc-mas" data-rc-cl-todas>'+(todasAbierto?'Ver menos':'Ver todas las clases ('+F.length+')')+'</button>':'';
+ const c1=(window.CURSOS_1DIA||[]).find(c=>c.id===a.curso);
+ return cab+'<p class="rc-res">'+F.length+' clase'+(F.length===1?'':'s')+' · '+res+'</p>'+aviso
+  +'<p class="rc-ayuda">'+(c1?'Curso de un día. ':'')+'Las clases pasadas figuran como <b>Asistió</b> salvo que marques <b>✗ Faltó</b>. Si faltó, tocá <b>🔁 Reagendar</b> para pasar solo esa clase a otro día.</p>'
+  +'<div class="rc-lista">'+cuerpo+'</div>'+mas
+  +'<details class="rc-otra-d"><summary>Otra fecha (clase que no figura en la lista)</summary><div class="row rc-otra"><input type="date" id="rc-otra" value="'+hoy+'" aria-label="Fecha de la clase"><button type="button" class="btn ghost" data-rc-cl-otra style="margin-top:0">Marcar esa clase</button></div></details></section>'}
+function refrescarSeccion(a){const el=document.getElementById('rc-sec');if(!el||!a)return;const t=document.createElement('div');t.innerHTML=seccionAlumna(a);if(t.firstElementChild)el.replaceWith(t.firstElementChild)}
+function alumnaActual(){const el=document.getElementById('rc-sec');return el&&el.dataset.aid?DB.alumnas.find(x=>x.id===el.dataset.aid):null}
+function volverFicha(a){return()=>{const viva=DB.alumnas.find(x=>x.id===a.id)||a;formAlumna(viva)}}
+async function accionRapida(a,f,tipo,btn){
+ if(!listo()||sinSync(a))return;const it=itemDe(a,f)||{f,ini:'09:00',fin:'',nro:null},row=filaDe(a,f);
+ const refrescar2=()=>{persistir();refrescar();refrescarSeccion(a)};
+ try{btn.disabled=true;
+  if(tipo==='falto'){const res=await api('POST',TABLA+'?on_conflict=inscripcion_id,fecha_original&select=*',{inscripcion_id:a.webId,fecha_original:f,hora_original:it.ini||null,clase_nro:it.nro||null,estado:'ausente'},'resolution=merge-duplicates,return=representation');const r=res&&res[0];if(r)rows=rows.filter(y=>y.id!==r.id&&!(y.inscripcion_id===r.inscripcion_id&&y.fecha_original===r.fecha_original)).concat(r);toast('Falta registrada ✓');refrescar2();return}
+  if(!row)return;
+  if(tipo==='ok'){if(!confirm('¿'+nom1(a.nombre)+' sí vino a la clase del '+fLarga(f)+'? Se borra la falta'+(row.nueva_fecha?' y la clase de recuperación.':'.')))return;
+   await api('DELETE',TABLA+'?id=eq.'+row.id);rows=rows.filter(y=>y.id!==row.id);toast('Marcada como asistió ✓');refrescar2();return}
+  const parchar=async d=>{const res=await api('PATCH',TABLA+'?id=eq.'+row.id+'&select=*',d,'return=representation');const r=res&&res[0];if(r)rows=rows.map(y=>y.id===r.id?r:y);else throw{cod:'http',msg:'no'}};
+  if(tipo==='asis'){await parchar({estado:'recuperada'});toast('Asistió a la recuperación ✓');refrescar2();return}
+  if(tipo==='quitar'){if(!confirm('¿Quitar el reagendamiento? La alumna sigue marcada como ausente y la clase de recuperación se elimina del calendario.'))return;await parchar({estado:'ausente',nueva_fecha:null,nueva_hora:null,nueva_hora_fin:null});toast('Reagendamiento quitado');refrescar2();return}
+ }catch(er){btn.disabled=false;if(er&&er.cod==='falta'){falta=true;avisoFalta()}else toast(errTxt(er))}}
 
 /* ---------- Pantallas (sheets) ---------- */
 function errTxt(e){if(!e)return 'No se pudo guardar. Probá de nuevo.';
@@ -208,8 +273,16 @@ function formReagendar(a,item,volver){if(!listo()||sinSync(a))return;let row=fil
 function editarFila(id){const r=rows.find(x=>x.id===id);if(!r)return;const a=alumnaDe(r);if(!a)return toast('Esa alumna ya no está en la agenda');formReagendar(a,itemDeFila(a,r),null)}
 function avisarFila(id){const r=rows.find(x=>x.id===id);if(!r||r.estado==='ausente'||!r.nueva_fecha)return;const a=alumnaDe(r);if(a)wa(a.tel,msgRecup(a,r))}
 /* Toques en las tarjetas del calendario y en la ficha de la alumna (se atienden antes que el resto) */
-function tocar(e){const x=e.target.closest&&e.target.closest('[data-rc-wa],[data-rc-edit],[data-rc-clase],[data-rc-alu]');if(!x)return;e.stopPropagation();e.preventDefault();
- const d=x.dataset;if(d.rcWa)avisarFila(d.rcWa);else if(d.rcEdit){if(listo())editarFila(d.rcEdit)}else if(d.rcClase)abrirClaseDia(d.rcClase);else if(d.rcAlu){const a=DB.alumnas.find(y=>y.id===d.rcAlu);if(a)abrirClases(a)}}
+function tocar(e){const x=e.target.closest&&e.target.closest('[data-rc-wa],[data-rc-edit],[data-rc-clase],[data-rc-alu],[data-rc-cl-falto],[data-rc-cl-re],[data-rc-cl-ok],[data-rc-cl-asis],[data-rc-cl-quitar],[data-rc-cl-todas],[data-rc-cl-otra]');if(!x)return;e.stopPropagation();e.preventDefault();
+ const d=x.dataset;
+ if(x.hasAttribute('data-rc-cl-todas')||x.hasAttribute('data-rc-cl-otra')||Object.keys(d).some(k=>k.indexOf('rcCl')===0)){const a=alumnaActual();if(!a)return;
+  if(x.hasAttribute('data-rc-cl-todas')){todasAbierto=!todasAbierto;refrescarSeccion(a);return}
+  if(x.hasAttribute('data-rc-cl-otra')){const f=(document.getElementById('rc-otra')||{}).value;if(!/^\d{4}-\d{2}-\d{2}$/.test(f||''))return toast('Elegí la fecha de la clase');if(!listo()||sinSync(a))return;const p=partesH(a.horario).map(leerH).filter(Boolean)[0],r=filaDe(a,f);
+   formReagendar(a,r?itemDeFila(a,r):itemDe(a,f)||{f,ini:p?p.ini:'09:00',fin:p?p.fin:'',nro:null},volverFicha(a));return}
+  const f=d.rcClFalto||d.rcClRe||d.rcClOk||d.rcClAsis||d.rcClQuitar;if(!f)return;
+  if(d.rcClRe){if(!listo()||sinSync(a))return;const r=filaDe(a,f);formReagendar(a,r?itemDeFila(a,r):itemDe(a,f)||{f,ini:'09:00',fin:'',nro:null},volverFicha(a));return}
+  accionRapida(a,f,d.rcClFalto?'falto':d.rcClOk?'ok':d.rcClAsis?'asis':'quitar',x);return}
+ if(d.rcWa)avisarFila(d.rcWa);else if(d.rcEdit){if(listo())editarFila(d.rcEdit)}else if(d.rcClase)abrirClaseDia(d.rcClase);else if(d.rcAlu){const a=DB.alumnas.find(y=>y.id===d.rcAlu);if(a)abrirClases(a)}}
 $('#view').addEventListener('click',tocar,true);$('#sheetB').addEventListener('click',tocar,true);
-window.RC={aus,grupos,card,extra,bloqueAlumna,calItems,recordatorios,abrirClases,leer,msgRecup,get filas(){return rows},get falta(){return falta},fechasClase,_set:r=>{rows=r;persistir()}};
+window.RC={aus,grupos,card,extra,seccionAlumna,calItems,recordatorios,abrirClases,leer,msgRecup,get filas(){return rows},get falta(){return falta},fechasClase,_set:r=>{rows=r;persistir()}};
 })();
