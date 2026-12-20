@@ -85,9 +85,12 @@
   padding: .65rem;
   min-height: 220px;
 }
+.fl-layout > * { min-width: 0; max-width: 100%; }
+.fl-preview-card, .fl-canvas-box { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .fl-canvas-box canvas {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
   max-height: 62vh;
   object-fit: contain;

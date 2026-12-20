@@ -14,6 +14,7 @@ const SECC=[
  {k:'cursos',i:'🎓',t:'Cursos, inscripciones y aula',d:'Inscripciones, alumnas del aula, clases, exámenes y pagos del aula'},
  {g:'Sitio web'},
  {k:'fotos',i:'🖼️',t:'Galería y álbumes',d:'Fotos del sitio, álbumes y portadas'},
+ {k:'flyers',i:'🎨',t:'Flyers y Tarjetas',d:'Crear flyers para redes y tarjetas para imprimir'},
  {g:'Cobros y mensajes'},
  {k:'ajustes',a:'a-datos-pago',i:'💳',t:'Datos de pago y QR',d:'Cuenta, alias y QR que ven las clientas al pagar'},
  {k:'ajustes',a:'a-msg-ok',i:'💬',t:'Mensajes de WhatsApp',d:'Plantillas: confirmación, rechazo, “Si no recibiste el depósito”, acceso al aula'},
@@ -45,13 +46,13 @@ document.body.appendChild(capa);
 const F=()=>$('#admF');let cargado=false,abierto=null;
 function abrirSec(i,sinHist){const s=SECC[i];if(!s||!s.k)return;
  if(!conectado()){toast('Primero conectá la agenda con la web (Ajustes → Conexión con la web).');return}
- abierto=s;$('#admT').textContent=s.t;capa.classList.remove('hidden');document.body.classList.add('adm-on');
+ abierto=s;$('#admT').textContent=s.t;capa.classList.toggle('adm-ancho',s.k==='flyers');capa.classList.remove('hidden');document.body.classList.add('adm-on');
  const ir=()=>{try{F().contentWindow.embedIr(s.k,s.a||'')}catch(e){}};
  if(!cargado){cargado=true;$('#admCarga').classList.remove('hidden');F().src='/agenda-admin/?embed=1#'+s.k;
   const t=setInterval(()=>{try{const w=F().contentWindow;if(w&&w.embedIr&&!w.document.getElementById('vista-panel').hidden){clearInterval(t);$('#admCarga').classList.add('hidden');if(s.a)ir()}}catch(e){}},300);setTimeout(()=>clearInterval(t),60000)}
  else ir();
  if(!sinHist)try{history.pushState({adm:1},'')}catch(e){}}
-function cerrar(){if(capa.classList.contains('hidden'))return false;capa.classList.add('hidden');document.body.classList.remove('adm-on');abierto=null;try{render()}catch(e){}return true}
+function cerrar(){if(capa.classList.contains('hidden'))return false;capa.classList.add('hidden');document.body.classList.remove('adm-on');abierto=null;capa.classList.remove('adm-ancho');try{render()}catch(e){}return true}
 let porX=false;$('#admX').onclick=()=>{if(history.state&&history.state.adm){porX=true;history.back();setTimeout(()=>{if(porX){porX=false;cerrar()}},400)}else cerrar()};
 $('#admR').onclick=()=>{cargado=false;const s=SECC.indexOf(abierto);abrirSec(s,true)};
 // Atrás: Android (goBack) y navegador (popstate). Primero cierra un diálogo abierto dentro del panel.

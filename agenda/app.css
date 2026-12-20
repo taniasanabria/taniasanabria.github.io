@@ -221,3 +221,6 @@ body.adm-on{overflow:hidden}
 .sol-horas{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .sol-hora{min-height:40px;border:1px solid #d9c8f2;background:#fff;border-radius:12px;padding:6px 10px;font:600 13px Montserrat;color:#5a2f8f}
 .sol-hora.on{background:#5a2f8f;color:#fff}
+
+/* Flyers y Tarjetas dentro de la agenda: en PC aprovecha el ancho (vista previa + edición lado a lado) */
+@media(min-width:760px){.adm.adm-ancho{max-width:1180px}}
