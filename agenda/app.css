@@ -247,7 +247,7 @@ body.adm-on{overflow:hidden}
 .mp-ok[hidden]{display:none}
 .dur-hm{display:flex;gap:6px}
 .dur-hm-c{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
-.dur-hm-c input{flex:1;min-width:0;text-align:center}
+.dur-hm-c input{flex:1;min-width:0;text-align:center;padding:10px 4px!important}
 .dur-hm-c small{font-size:12px;color:var(--suave);font-weight:600}
 .dur-leg{display:block;margin-top:4px;font-size:12px;color:var(--tinta);font-weight:600}
 @media(max-width:360px){.mp-grid{grid-template-columns:minmax(0,1fr) 52px}.mp-grid .mp-recalc{grid-column:1/-1}}
