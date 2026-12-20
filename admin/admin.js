@@ -531,7 +531,9 @@ async function horarioOcupado(ini, fin, propio) {
     const fecha = new Date(ini.getTime() - 3 * 3600e3).toISOString().slice(0, 10);
     const { data, error } = await sb.rpc('ocupacion_horarios', { p_desde: fecha, p_dias: 2 });
     if (error || !Array.isArray(data)) return null;
-    const mismo = (o) => propio && propio.inicio && propio.fin && Date.parse(o.inicio) === Date.parse(propio.inicio) && Date.parse(o.fin) === Date.parse(propio.fin);
+    // t191u: un turno de maquillaje figura ocupado solo 30 min (fin_bloqueo), menos que su fin guardado.
+    const mismo = (o) => propio && propio.inicio && propio.fin && Date.parse(o.inicio) === Date.parse(propio.inicio)
+      && Date.parse(o.fin) <= Date.parse(propio.fin) && Date.parse(o.fin) > Date.parse(o.inicio);
     return data.find((o) => !mismo(o) && Date.parse(o.inicio) < fin.getTime() && ini.getTime() < Date.parse(o.fin)) || null;
   } catch { return null; }
 }
@@ -546,7 +548,9 @@ async function guardarCambioHora(e) {
     const dur = Math.min(Math.max(parseInt(f.dur.value, 10) || 60, 10), 720);
     if (!f.fecha.value || !f.hora.value) { err.textContent = 'Completá fecha y hora.'; return; }
     const ini = instante(f.fecha.value, f.hora.value);
-    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + dur * 6e4), edHora.x))) return;
+    const sEd = estado.servicios.find((y) => y.id === edHora.x.servicio_id);
+    const durBloq = !edHora.x.variante_id && sEd && sEd.categoria === 'maquillaje' ? Math.min(dur, 30) : dur;
+    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + durBloq * 6e4), edHora.x))) return;
     q = sb.from('reservas').update({ inicio: ini.toISOString(), fin: new Date(ini.getTime() + dur * 6e4).toISOString(), fecha_preferida: f.fecha.value, hora_preferida: f.hora.value }).eq('id', edHora.x.id);
   } else {
     let v;
@@ -605,7 +609,8 @@ async function guardarNuevaCita(e) {
     $('#cita-error').textContent = 'Completá servicio, fecha, hora, nombre y teléfono.'; return;
   }
   { const ini = instante(f.fecha.value, f.hora.value);
-    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + durMin * 6e4)))) return; }
+    const durBloq = !op && s.categoria === 'maquillaje' ? Math.min(durMin, 30) : durMin;   // t191u: maquillaje ocupa 30 min
+    if (!confirmarOcupado(await horarioOcupado(ini, new Date(ini.getTime() + durBloq * 6e4)))) return; }
   const btn = f.querySelector('[type="submit"]'); btn.disabled = true;
   const fila = {
     servicio_id: s.id, servicio_nombre: (op && op.nombreReserva) || s.extra?.nombreReserva || s.nombre, precio_ref: (op && op.precio) || s.precio_reserva_texto || s.precio_texto,

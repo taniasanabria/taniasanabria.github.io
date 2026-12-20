@@ -10,6 +10,16 @@
  */
 import { SUPABASE } from './config.js';
 
+/** t191u · Minutos que ocupa en la agenda el servicio que se está reservando.
+ *  Maquillaje: 30 min (Tania maquilla en media hora), así 14:00 y 14:30 conviven.
+ *  Cursos de perfeccionamiento y demás servicios: su duración real. */
+export function duracionBloqueo(datos, sv) {
+  const d = (datos && datos.duracionMin) || (sv && sv.duracionMin) || 60;
+  const cat = (datos && datos.categoria) || (sv && sv.categoria);
+  const esCurso = !!(datos && (datos.perfAgenda || datos.curso1d));
+  return cat === 'maquillaje' && !esCurso ? Math.min(d, 30) : d;
+}
+
 const DIAS = { do: 0, lu: 1, ma: 2, mi: 3, ju: 4, vi: 5, sa: 6 };
 const aMin = (h) => { const [a, b] = String(h).split(':').map(Number); return a * 60 + b; };
 

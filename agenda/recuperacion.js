@@ -214,7 +214,7 @@ function abrirClaseDia(clave){const[f,curso,ini]=clave.split('|');if(!listo())re
   const r=filaDe(a,f);formReagendar(a,r?itemDeFila(a,r):{f,ini:g.p.ini,fin:g.p.fin||'',nro:(itemDe(a,f)||{}).nro||null},null)}})}
 /** Ocupado ese dia (para elegir hora sin chocar) y choques con la nueva clase */
 function analizar(S){const{a,nf,hi,hf,row}=S,A=mins(hi),B=mins(hf),malo=[],info=[],lista=[];
- activos().filter(o=>o.fecha===nf&&o.hora&&!(typeof sinHora==='function'&&sinHora(o))).forEach(o=>{const i=mins(o.hora),fi=i+num(o.dur||60),t=o.hora+'–'+hm(fi)+' '+esc(o.nombre);lista.push({i,t});if(i<B&&A<fi)malo.push('turno de '+esc(o.nombre)+' ('+o.hora+'–'+hm(fi)+')')});
+ activos().filter(o=>o.fecha===nf&&o.hora&&!(typeof sinHora==='function'&&sinHora(o))).forEach(o=>{const i=mins(o.hora),fi=i+(typeof durOcupa==='function'?durOcupa(o):num(o.dur||60)),t=o.hora+'–'+hm(fi)+' '+esc(o.nombre);lista.push({i,t});if(i<B&&A<fi)malo.push('turno de '+esc(o.nombre)+' ('+o.hora+'–'+hm(fi)+')')});
  clasesDel(nf).forEach(g=>{if(g.rc&&row&&g.rc.id===row.id)return;const pres=g.al.filter(x=>x.modalidad!=='virtual'&&x.id!==a.id);if(!pres.length)return;const i=mins(g.p.ini),fi=g.p.fin?mins(g.p.fin):i+120;
   lista.push({i,t:g.p.ini+(g.p.fin?'–'+g.p.fin:'')+' '+(g.rc?'🔁':'🎓')+' '+esc(cur(g.curso).nombre)});
   if(!(i<B&&A<fi))return;

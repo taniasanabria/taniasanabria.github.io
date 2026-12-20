@@ -69,13 +69,18 @@ const saldoT=t=>Math.max(0,num(t.precio)-pagadoT(t));
 function estadoPago(t){const p=pagadoT(t);if(p>=num(t.precio)&&num(t.precio)>0)return['Pagado','ok'];if(p>=num(t.sena)&&p>0)return['Seña ok','warn'];if(p>0)return['Seña parcial','warn'];return['Sin seña','bad']}
 const ESTT={pendiente:['Pendiente','warn'],confirmada:['Confirmada','ok'],realizada:['Concluido','ok'],cancelada:['Cancelada','bad']};
 const activos=()=>DB.turnos.filter(t=>t.estado!=='cancelada');
-function conflictos(t){const a=mins(t.hora),b=a+num(t.dur);return activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&mins(o.hora)<b&&a<mins(o.hora)+num(o.dur))}
+/** t191u · Un turno de maquillaje ocupa 30 min en la agenda: otro turno 30 min despues (14:00 y 14:30) es valido.
+ *  Estetica/eventos y cursos de perfeccionamiento siguen ocupando su duracion. */
+const BLOQUE_MAQUILLAJE_MIN=30;
+function esMaquillajeTurno(t){if(!t||!t.servicio)return false;const s=svc(t.servicio);return !!s&&s.cat==='maquillaje'&&!s.curso1d}
+function durOcupa(t){const d=num(t&&t.dur)||60;return esMaquillajeTurno(t)?Math.min(d,BLOQUE_MAQUILLAJE_MIN):d}
+function conflictos(t){const a=mins(t.hora),b=a+durOcupa(t);return activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&mins(o.hora)<b&&a<mins(o.hora)+durOcupa(o))}
 /** t135u · Clases presenciales que chocan con [hora, hora+dur) ese día (las virtuales no ocupan horario). */
-function clasesChoque(t){if(!t.fecha||!t.hora)return[];const a=mins(t.hora),b=a+num(t.dur||60);
+function clasesChoque(t){if(!t.fecha||!t.hora)return[];const a=mins(t.hora),b=a+durOcupa(t);
  return clasesDel(t.fecha).map(g=>({g,al:g.al.filter(x=>x.modalidad!=='virtual')})).filter(x=>x.al.length).map(({g,al})=>{const i=mins(g.p.ini),fi=g.p.fin?mins(g.p.fin):i+120;
   return{clase:true,id:'clase|'+g.curso+'|'+g.p.ini,nombre:'Clase de '+cur(g.curso).nombre+' ('+al.length+' alumna'+(al.length>1?'s':'')+')',hora:g.p.ini,hasta:g.p.fin||'',i,fi}}).filter(o=>o.i<b&&a<o.fi)}
 /** Lista corta de lo ocupado ese día (para elegir hora sin chocar). */
-function ocupDia(t){const L=activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&o.hora&&!(typeof sinHora==='function'&&sinHora(o))).map(o=>({i:mins(o.hora),txt:o.hora+'–'+hm(mins(o.hora)+num(o.dur||60))+' '+esc(o.nombre)}))
+function ocupDia(t){const L=activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&o.hora&&!(typeof sinHora==='function'&&sinHora(o))).map(o=>({i:mins(o.hora),txt:o.hora+'–'+hm(mins(o.hora)+durOcupa(o))+' '+esc(o.nombre)}))
   .concat(clasesDel(t.fecha).filter(g=>g.al.some(x=>x.modalidad!=='virtual')).map(g=>({i:mins(g.p.ini),txt:g.p.ini+(g.p.fin?'–'+g.p.fin:'')+' 🎓 '+esc(cur(g.curso).nombre)}))).sort((x,y)=>x.i-y.i);
  return L.length?`<div class="ocup-dia"><b>Ocupado ese día:</b> ${L.map(x=>x.txt).join(' · ')}</div>`:''}
 const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');

@@ -7,7 +7,7 @@ import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCat
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261214e';
 import { crearVisor } from './visor.js?v=20261214f';
 import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
-import { sumarClases, escucharOcupacion } from './ocupacion.js?v=20261213b';
+import { sumarClases, escucharOcupacion, duracionBloqueo } from './ocupacion.js?v=20261219a';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -213,7 +213,7 @@ async function generarHorasLibres(datos, silencioso = false) {
     else libres = await rpc('horarios_libres', { p_fecha: fecha, p_servicio: datos.id });
     // Clases presenciales de alumnas: también ocupan (si la base todavía no las cuenta, se suman acá).
     const sv = (catalogo.servicios || []).find((x) => x.id === (datos.servicioId || datos.id));
-    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, datos.duracionMin || (sv && sv.duracionMin) || 60));
+    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, duracionBloqueo(datos, sv)));
   } catch (err) {
     if (n !== pedidoHoras) return;
     if (silencioso) return;
