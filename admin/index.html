@@ -12,7 +12,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Panel Tania">
-  <link rel="stylesheet" href="admin.css?v=20261213d">
+  <link rel="stylesheet" href="admin.css?v=20261219a">
+  <link rel="stylesheet" href="flyers.css?v=20261219a">
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261213b"></script>
@@ -23,6 +24,8 @@
   <script type="module" src="aula-admin.js?v=20261129a"></script>
   <script type="module" src="perfeccionamiento.js?v=20261214a"></script>
   <script type="module" src="instagram.js?v=20261219a"></script>
+  <script src="../js/vendor/qrcode.js" defer></script>
+  <script type="module" src="flyers.js?v=20261219a"></script>
 </head>
 <body>
   <div class="cargando" id="vista-cargando"><img src="../img/logo-completo-320.webp" width="120" height="105" alt=""><p>Cargando…</p></div>
@@ -336,6 +339,11 @@
         </form>
         <p class="suave centrado"><a href="../" target="_blank" rel="noopener">Ver el sitio ↗</a></p>
       </section>
+      <!-- Flyers y Tarjetas (flyers.js) -->
+      <section class="tab" id="tab-flyers" aria-labelledby="t-flyers" hidden>
+        <h2 tabindex="-1">Flyers y Tarjetas</h2>
+        <div id="flyers-contenido"><p class="vacio">Cargando creador…</p></div>
+      </section>
     </main>
 
     <nav class="tabs" role="tablist" aria-label="Secciones del panel">
@@ -346,6 +354,7 @@
       <button type="button" role="tab" id="t-cursos" data-tab="cursos" aria-selected="false"><svg class="tab-ic" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/></svg>Cursos<span class="insignia" id="insignia-cursos" hidden>0</span></button>
       <button type="button" role="tab" id="t-servicios" data-tab="servicios" aria-selected="false"><svg class="tab-ic" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21h6V11H9zM10 11V6l4-3v8"/></svg>Servicios</button>
       <button type="button" role="tab" id="t-ajustes" data-tab="ajustes" aria-selected="false"><svg class="tab-ic" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
+      <button type="button" role="tab" id="t-flyers" data-tab="flyers" aria-selected="false"><svg class="tab-ic" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h6M7 16h4"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>Flyers</button>
     </nav>
   </div>
 
