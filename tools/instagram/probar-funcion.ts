@@ -51,4 +51,15 @@ ok(r4.s === 200 && r4.ok && r4.inmediato === false && estado.manual_estado === '
 estado.manual_estado = 'listo'; Deno.env.delete('IG_GITHUB_TOKEN');
 const r5 = await j(await llamar({ desde: '2026-12-01', hasta: '2026-12-05' }));
 ok(r5.s === 200 && r5.inmediato === false, 'sin token configurado: queda en cola');
+// boton "Analizar Instagram ahora": modo=ahora sin fechas
+estado.manual_estado = 'listo'; estado.desde = '2026-12-13T16:54:18.440Z'; gh = 204; Deno.env.set('IG_GITHUB_TOKEN', 'token-falso');
+const antesD = dispatches.length;
+const ra = await j(await llamar({ modo: 'ahora' }));
+ok(ra.s === 200 && ra.ok && ra.inmediato === true && dispatches.length === antesD + 1 && dispatches.at(-1).body.inputs.modo === 'ahora', 'ahora: lanza el workflow ya con modo=ahora, sin fechas');
+ok(estado.manual_estado === 'pendiente' && Date.parse(estado.manual_desde) === Date.parse('2026-12-13T16:54:18.440Z') && Math.abs(Date.parse(estado.manual_hasta) - Date.now()) < 60000, 'ahora: deja el pedido con el rango de respaldo (corte del automatico .. ahora)');
+const rb = await j(await llamar({ modo: 'ahora' }));
+ok(rb.s === 409 && rb.error === 'en_curso', 'ahora: mientras hay una importacion en marcha responde 409');
+const rc = await j(await llamar({ modo: 'ahora' }, 'Bearer otro'));
+ok(rc.s === 401, 'ahora: sin ser admin, 401');
+estado.manual_estado = 'listo';
 console.log(fallas ? fallas + ' FALLAS' : 'Todo OK'); Deno.exit(fallas ? 1 : 0);

@@ -9,12 +9,15 @@
 // Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_USER_ID (ID de la cuenta profesional de Instagram, solo token EAA).
 //
 // Dos modos independientes:
-//  * AUTOMATICO (cada 30 min): solo publicaciones NUEVAS (desde ig_estado.desde, nunca antes de DESDE_MINIMO_AUTO). De a 12 por corrida.
+//  * AUTOMATICO (una vez a fin de mes): solo publicaciones NUEVAS (desde ig_estado.desde, nunca antes de DESDE_MINIMO_AUTO). De a 12 por corrida.
 //  * MANUAL (boton "Importar ahora" del panel -> Edge Function ig-importar -> workflow_dispatch con IG_MODO=manual):
 //    importa SOLO las publicaciones entre ig_estado.manual_desde y ig_estado.manual_hasta, todas en la misma corrida,
 //    esperando si Gemini pide pausa, y deja el avance en ig_estado.manual_* para que el panel lo muestre.
 //    Si el workflow no pudo lanzarse, la corrida automatica siguiente toma el pedido pendiente.
 //    Prueba directa desde GitHub (sin panel): IG_MODO=manual + IG_DESDE / IG_HASTA (ISO) + opcional IG_SOLO_CONTAR=1 (solo cuenta, no importa).
+//  * AHORA (boton "Analizar Instagram ahora" del panel -> Edge Function ig-importar con modo=ahora -> workflow_dispatch con IG_MODO=ahora):
+//    hace en ese momento la misma revision que el automatico (solo publicaciones NUEVAS + las marcadas "Importar igual"), todas en la misma
+//    corrida, y deja el avance en ig_estado.manual_* para que el panel lo muestre. Funciona aunque el automatico este apagado.
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -61,7 +64,9 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   const inicio = new Date().toISOString();
   const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
   const pideManual = String(env.IG_MODO || '') === 'manual';
+  const pideAhora = String(env.IG_MODO || '') === 'ahora';
   let manual = null; // { desde, hasta } en ms: solo si esta corrida hace la importacion manual
+  let ahora = false; // boton "Analizar Instagram ahora": revision de lo nuevo, con avance en manual_*
   if ('manual_estado' in cfg) {
     const arranque = { manual_estado: 'en_curso', manual_inicio: inicio, manual_fin: null, manual_actualizado: inicio, manual_total: null, manual_hechas: 0, manual_importadas: 0, manual_revisar: 0, manual_omitidas: 0, manual_errores: 0, manual_mensaje: null };
     // Toma el pedido de forma atomica: si dos corridas llegan a la vez, solo una lo consigue.
@@ -77,12 +82,20 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
         if (Number.isFinite(d0)) fila = await reclamar('or=(manual_estado.not.in.(pendiente,en_curso),manual_actualizado.lt.' + hace(10) + ')', { manual_desde: new Date(d0).toISOString(), manual_hasta: new Date(Number.isFinite(h0) ? h0 : Date.now()).toISOString() });
       }
       if (!fila) { log('No hay una importacion manual pendiente (ya la tomo otra corrida o no se pidio). No se hace nada.'); return { omitido: 'manual-sin-pedido' }; }
+    } else if (pideAhora) {
+      // "Analizar Instagram ahora": toma su propio pedido; si se lanzo directo desde GitHub, toma el turno si esta libre.
+      fila = await reclamar('manual_estado=eq.pendiente');
+      if (!fila) fila = await reclamar('or=(manual_estado.not.in.(pendiente,en_curso),manual_actualizado.lt.' + hace(10) + ')', { manual_desde: null, manual_hasta: null });
+      if (!fila) { log('Ya hay una importacion en marcha. No se hace nada.'); return { omitido: 'ahora-ocupado' }; }
+      ctx.manual = true;
+      ahora = true;
     } else if (cfg.manual_estado === 'pendiente' && Date.now() - new Date(cfg.manual_actualizado || 0).getTime() > 3 * 60000) {
       // Respaldo: el pedido quedo sin lanzarse (por ejemplo, GitHub no respondio). La corrida automatica lo hace.
       fila = await reclamar('manual_estado=eq.pendiente&manual_actualizado=lt.' + hace(3));
       if (fila) log('Habia una importacion manual pendiente: se hace ahora.');
     }
-    if (fila) {
+    if (fila && ahora) ctx.manual = true; // el boton "Analizar Instagram ahora" no usa rango de fechas
+    else if (fila) {
       ctx.manual = true;
       const d = Date.parse(fila.manual_desde), h = fila.manual_hasta ? Date.parse(fila.manual_hasta) : Date.now();
       if (!Number.isFinite(d) || !Number.isFinite(h) || h < d) {
@@ -91,9 +104,9 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
       }
       manual = { desde: d, hasta: h };
     }
-  } else if (pideManual) { log('Falta aplicar la migracion supabase/migracion-instagram-importar-manual-2026-12-13.sql. No se hace nada.'); return { omitido: 'sin-migracion-manual' }; }
+  } else if (pideManual || pideAhora) { log('Falta aplicar la migracion supabase/migracion-instagram-importar-manual-2026-12-13.sql. No se hace nada.'); return { omitido: 'sin-migracion-manual' }; }
   const mUpd = (campos) => rest('PATCH', 'ig_estado?id=eq.1', { ...campos, manual_actualizado: new Date().toISOString() }).catch((e) => log('aviso: ' + e.message));
-  if (!manual && !cfg.activo) { await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Apagado desde el panel: no se importo nada.' }); log('Importacion apagada desde el panel.'); return { omitido: 'apagado' }; }
+  if (!manual && !ahora && !cfg.activo) { await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Apagado desde el panel: no se importo nada.' }); log('Importacion apagada desde el panel.'); return { omitido: 'apagado' }; }
 
   // 2) Token de Instagram: el ultimo renovado se guarda en ig_privado (solo lo lee el servicio).
   const semilla = createHash('sha256').update(IG0).digest('hex');
@@ -141,7 +154,7 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   } else ({ r: rIg, j: jIg } = await pedir('https://graph.instagram.com/me/media?fields=' + encodeURIComponent(campos) + '&limit=25&access_token=' + encodeURIComponent(token)));
   if (!rIg.ok) {
     const msg = 'Instagram respondio ' + rIg.status + ': ' + ((jIg.error && jIg.error.message) || 'error');
-    if (manual) await mUpd({ manual_estado: 'error', manual_fin: new Date().toISOString(), manual_mensaje: msg.slice(0, 300) });
+    if (manual || ahora) await mUpd({ manual_estado: 'error', manual_fin: new Date().toISOString(), manual_mensaje: msg.slice(0, 300) });
     else await estadoUpd({ ultima_ejecucion: inicio, ultimo_error: msg.slice(0, 400) });
     log('::warning::' + msg); return { error: msg };
   }
@@ -151,12 +164,12 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   // Paginas siguientes (paging.next) mientras la pagina tenga alguna publicacion posterior a "desde":
   // asi una fecha mas vieja elegida en el panel trae tambien las fotos anteriores. Tope: IG_MAX_PUBLICACIONES (500).
   const publicaciones = [...(jIg.data || [])];
-  const tope = Math.max(1, Number(env.IG_MAX_PUBLICACIONES || (manual ? 1000 : 500)));
+  const tope = Math.max(1, Number(env.IG_MAX_PUBLICACIONES || (manual || ahora ? 1000 : 500)));
   const vistas = new Set(publicaciones.map((m) => m.id));
   let siguiente = jIg.paging && jIg.paging.next, paginas = 1, ultimaPagina = jIg.data || [];
   // Se sigue mientras la pagina tenga alguna publicacion posterior a "desde" (una publicacion fijada vieja al principio no corta la lectura).
   const masNuevaDe = (lista) => Math.max(...lista.map((m) => new Date(m.timestamp).getTime()));
-  while (siguiente && paginas < (manual ? 80 : 40) && publicaciones.length < tope && ultimaPagina.length && masNuevaDe(ultimaPagina) >= desde) {
+  while (siguiente && paginas < (manual || ahora ? 80 : 40) && publicaciones.length < tope && ultimaPagina.length && masNuevaDe(ultimaPagina) >= desde) {
     let u; try { u = new URL(siguiente); } catch { break; }
     if (u.protocol !== 'https:' || !['graph.facebook.com', 'graph.instagram.com'].includes(u.hostname)) break; // la URL siguiente trae el token: solo a Meta
     const { r: rSig, j: jSig } = await pedir(siguiente);
@@ -186,9 +199,15 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   const cola = [];
   for (const f of forzados) cola.push({ media_id: f.media_id, publicacion_id: f.publicacion_id, permalink: f.permalink, publicado: f.publicado, leyenda: f.leyenda, forzado: f });
   for (const it of items) { const p = prev.get(it.media_id); if (!p || (p.estado === 'error' && (p.intentos || 0) < MAX_INTENTOS)) cola.push({ ...it, intentos: p ? p.intentos || 0 : 0 }); }
-  const max = manual ? Infinity : Number(env.IG_MAX_POR_CORRIDA || 12);
+  const max = manual || ahora ? Infinity : Number(env.IG_MAX_POR_CORRIDA || 300); // fin de mes: todas las del mes en la misma corrida // boton "Analizar Instagram ahora": todas en la misma corrida
+  const seg = manual || ahora; // deja el avance en manual_* (lo muestra el panel)
+  if (ahora) await mUpd({ manual_total: cola.length, manual_mensaje: null });
   if (!cola.length) {
     if (manual) await mUpd({ manual_estado: 'listo', manual_fin: new Date().toISOString(), manual_total: 0, manual_hechas: 0, manual_mensaje: 'No había fotos nuevas para importar en ese período.' });
+    else if (ahora) {
+      await mUpd({ manual_estado: 'listo', manual_fin: new Date().toISOString(), manual_total: 0, manual_hechas: 0, manual_mensaje: 'No había publicaciones nuevas en Instagram.' });
+      await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Sin publicaciones nuevas.', ultimo_error: null });
+    }
     else await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: 'Sin publicaciones nuevas.', ultimo_error: null });
     log('Sin publicaciones nuevas.'); return { importadas: 0 };
   }
@@ -209,9 +228,9 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
     for (let intento = 0; ; intento++) {
       try { return await preguntarUnaVez(fotoChica, leyenda); }
       catch (e) {
-        if (!(manual && /Gemini 429/.test(e.message) && intento < 6)) throw e;
+        if (!(/Gemini 429/.test(e.message) && intento < 6)) throw e;
         log('Gemini pide esperar: se reintenta en un momento (' + (intento + 1) + '/6).');
-        await mUpd({ manual_mensaje: 'Esperando a la IA (límite de uso)…' });
+        if (seg) await mUpd({ manual_mensaje: 'Esperando a la IA (límite de uso)…' });
         await espera(esperaLimite);
       }
     }
@@ -246,7 +265,7 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
 
   const res = { importadas: 0, revisar: 0, omitidas: 0, errores: 0 };
   let cortadoPorCuota = false;
-  const avance = () => manual ? mUpd({ manual_hechas: res.importadas + res.revisar + res.omitidas + res.errores, manual_importadas: res.importadas, manual_revisar: res.revisar, manual_omitidas: res.omitidas, manual_errores: res.errores, manual_mensaje: null }) : null;
+  const avance = () => seg ? mUpd({ manual_hechas: res.importadas + res.revisar + res.omitidas + res.errores, manual_importadas: res.importadas, manual_revisar: res.revisar, manual_omitidas: res.omitidas, manual_errores: res.errores, manual_mensaje: null }) : null;
   for (const it of cola.slice(0, max)) {
     const subidos = [];
     const fila = { media_id: it.media_id, publicacion_id: it.publicacion_id, permalink: it.permalink, publicado: it.publicado, leyenda: (it.leyenda || '').slice(0, 2000), actualizado: new Date().toISOString() };
@@ -308,10 +327,11 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   if (res.revisar) partes.push(res.revisar + ' para revisar');
   if (res.omitidas) partes.push(res.omitidas + ' omitidas (no eran trabajos)');
   if (res.errores) partes.push(res.errores + ' con error (se reintenta)');
-  if (manual) {
+  if (seg) {
     await mUpd({ manual_estado: cortadoPorCuota ? 'error' : 'listo', manual_fin: new Date().toISOString(), manual_hechas: res.importadas + res.revisar + res.omitidas + res.errores, manual_importadas: res.importadas, manual_revisar: res.revisar, manual_omitidas: res.omitidas, manual_errores: res.errores,
-      manual_mensaje: cortadoPorCuota ? 'Se alcanzó el límite de uso de la IA. Volvé a tocar «Importar ahora» más tarde: sigue con las fotos que faltan y no repite ninguna.' : res.errores ? res.errores + (res.errores === 1 ? ' foto tuvo un error' : ' fotos tuvieron un error') + '; se reintentan al volver a importar.' : null });
-  } else await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: partes.join(', ') || 'Sin cambios.', ultimo_error: res.errores ? 'Hubo fotos con error; se reintentan solas.' : null });
+      manual_mensaje: cortadoPorCuota ? 'Se alcanzó el límite de uso de la IA. Volvé a tocar «' + (ahora ? 'Analizar Instagram ahora' : 'Importar ahora') + '» más tarde: sigue con las fotos que faltan y no repite ninguna.' : res.errores ? res.errores + (res.errores === 1 ? ' foto tuvo un error' : ' fotos tuvieron un error') + '; se reintentan al volver a importar.' : null });
+  }
+  if (!manual) await estadoUpd({ ultima_ejecucion: inicio, ultimo_resultado: partes.join(', ') || 'Sin cambios.', ultimo_error: res.errores ? 'Hubo fotos con error; se reintentan solas.' : null });
   log('Resultado: ' + (partes.join(', ') || 'sin cambios'));
   return res;
 }

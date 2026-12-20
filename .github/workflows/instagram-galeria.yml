@@ -1,18 +1,20 @@
-# Instagram automatico: cada 30 minutos importa a la galeria las fotos NUEVAS de @taniasanabria__
+# Instagram automatico: UNA VEZ A FIN DE MES (el ultimo dia del mes, 20:00 hora de Paraguay) importa a la galeria las fotos NUEVAS de @taniasanabria__
 # (reconoce el tipo de maquillaje con Gemini, pone el logo si no lo tiene y la sube al album que corresponde).
 # Importacion MANUAL por rango de fechas (boton "Importar ahora" del panel): la lanza la Edge Function ig-importar con modo=manual;
 # el rango y el avance viven en ig_estado (manual_*). Puede tardar horas si hay muchas fotos (espera los limites de Gemini).
 # Sin estos secretos no hace nada (termina bien). GitHub -> Settings -> Secrets and variables -> Actions:
 #   IG_ACCESS_TOKEN, GEMINI_API_KEY, SUPABASE_SERVICE_ROLE_KEY
+# En cualquier momento: boton "Analizar Instagram ahora" del panel (Edge Function ig-importar con modo=ahora -> workflow_dispatch modo=ahora).
 # Encender/apagar y revisar lo importado: panel de Tania -> Fotos -> "Instagram automatico".
 name: Instagram a la galeria
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    # Dias 28 a 31 a las 23:00 UTC = 20:00 hora de Paraguay. El paso "Solo el ultimo dia del mes" deja seguir solo si manana es dia 01.
+    - cron: '0 23 28-31 * *'
   workflow_dispatch:
     inputs:
       modo:
-        description: 'manual = importar el rango pedido desde el panel (o con desde/hasta de abajo). Vacio = revision automatica'
+        description: 'manual = importar el rango pedido desde el panel (o con desde/hasta de abajo). ahora = boton "Analizar Instagram ahora" (publicaciones nuevas). Vacio = revision automatica'
         required: false
       desde:
         description: 'Solo modo manual, prueba directa: inicio ISO, ej. 2026-12-01T00:00:00-03:00'
@@ -33,8 +35,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350 # la importacion manual de un rango grande puede tardar (maximo de GitHub: 360)
     steps:
+      - name: Solo el ultimo dia del mes (automatico)
+        id: fin
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" != "schedule" ]; then echo "correr=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(TZ=America/Asuncion date -d tomorrow +%d)" = "01" ]; then
+            echo "Hoy es el ultimo dia del mes (hora de Paraguay): revision automatica de fin de mes."
+            echo "correr=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "Hoy no es el ultimo dia del mes (hora de Paraguay). La revision automatica corre una vez a fin de mes. No se hace nada."
+            echo "correr=0" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verificar secretos
         id: s
+        if: steps.fin.outputs.correr == '1'
         env:
           A: ${{ secrets.IG_ACCESS_TOKEN }}
           B: ${{ secrets.GEMINI_API_KEY }}
@@ -42,24 +58,24 @@ jobs:
         run: |
           if [ -n "$A" ] && [ -n "$B" ] && [ -n "$C" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Instagram automatico sin configurar (faltan secretos). No se hace nada."; fi
       - uses: actions/checkout@v4
-        if: steps.s.outputs.ok == '1'
+        if: steps.fin.outputs.correr == '1' && steps.s.outputs.ok == '1'
         with:
           sparse-checkout: |
             tools/instagram
             img/logo-marca.png
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
-        if: steps.s.outputs.ok == '1'
+        if: steps.fin.outputs.correr == '1' && steps.s.outputs.ok == '1'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: tools/instagram/package-lock.json
       - name: Instalar
-        if: steps.s.outputs.ok == '1'
+        if: steps.fin.outputs.correr == '1' && steps.s.outputs.ok == '1'
         working-directory: tools/instagram
         run: npm ci --omit=dev --no-audit --no-fund
       - name: Importar
-        if: steps.s.outputs.ok == '1'
+        if: steps.fin.outputs.correr == '1' && steps.s.outputs.ok == '1'
         working-directory: tools/instagram
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
@@ -72,7 +88,7 @@ jobs:
           IG_SOLO_CONTAR: ${{ github.event.inputs.solo_contar }}
         run: node importar.mjs
       - name: Marcar importacion manual interrumpida
-        if: (failure() || cancelled()) && steps.s.outputs.ok == '1' && github.event.inputs.modo == 'manual'
+        if: (failure() || cancelled()) && steps.s.outputs.ok == '1' && (github.event.inputs.modo == 'manual' || github.event.inputs.modo == 'ahora')
         working-directory: tools/instagram
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
