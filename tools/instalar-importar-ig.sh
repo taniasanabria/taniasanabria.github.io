@@ -29,7 +29,7 @@ if [ -n "${IG_GITHUB_TOKEN:-}" ]; then
 elif curl -fsS "${AUTH[@]}" "$API/secrets" | grep -q '"IG_GITHUB_TOKEN"'; then
   echo "   Ya existe; se mantiene."
 else
-  echo "   AVISO: falta IG_GITHUB_TOKEN. El boton igual funciona, pero empieza en la proxima revision automatica (fin de mes) en vez de al instante."
+  echo "   AVISO: falta IG_GITHUB_TOKEN. El boton igual funciona, pero empieza en la proxima revision automatica (una vez por dia) en vez de al instante."
 fi
 
 echo "3/3 Desplegando la Edge Function ig-importar..."

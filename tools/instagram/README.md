@@ -2,8 +2,8 @@
 
 Dos cosas independientes. Panel: Fotos -> "Instagram automatico".
 
-## 1. Importacion AUTOMATICA (solo lo nuevo), una vez a fin de mes
-Una vez a fin de mes (el ultimo dia del mes) el workflow `.github/workflows/instagram-galeria.yml` corre `importar.mjs`:
+## 1. Importacion AUTOMATICA (solo lo nuevo), una vez por dia
+Una vez por dia (todos los dias a las 20:00 hora Paraguay) el workflow `.github/workflows/instagram-galeria.yml` corre `importar.mjs`:
 
 1. Lee las ultimas publicaciones de la cuenta profesional de Instagram (Instagram API with Instagram Login, o Graph API con token de sistema de Meta, EAA).
    Solo fotos (IMAGE y las fotos de un carrusel). Videos/reels se saltean. Solo publicaciones posteriores a `ig_estado.desde` (nunca antes del 13/12/2026 13:54, hora de Paraguay).

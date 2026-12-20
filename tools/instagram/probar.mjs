@@ -214,7 +214,7 @@ for (const [nombre, tokenPrueba] of [['IGAA', 'TOKEN-PRUEBA'], ['EAA', 'EAA-TOKE
   IG = { data: muchas(60, 0) };
   pag.tamano = 25;
 
-  // a) automatico: corte de hace 50 h -> lee varias paginas, trae solo lo posterior, todas en la misma corrida (fin de mes) y sin repetir
+  // a) automatico: corte de hace 50 h -> lee varias paginas, trae solo lo posterior, todas en la misma corrida (diario) y sin repetir
   reiniciar(); pag.pedidos = []; db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
   const porCorrida = [];
   for (let k = 0; k < 6; k++) { reqGemini = 0; await ejecutar({ env: E, fetch: fetchFalso, pausa: 0, log: () => {} }); porCorrida.push(reqGemini); }

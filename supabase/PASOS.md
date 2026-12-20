@@ -100,4 +100,4 @@ Una sola vez (o con un comando: `SUPABASE_ACCESS_TOKEN=sbp_xxx IG_GITHUB_TOKEN=g
 2. **Token de GitHub** (cuenta taniasanabria): Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate. Solo el repositorio `taniasanabria.github.io`, permiso **Actions: Read and write** y nada mas. Vencimiento: el maximo.
 3. **Edge Functions -> Secrets:** agregar `IG_GITHUB_TOKEN` con ese token (no guardarlo en ningun otro lado).
 4. **Edge Functions -> Deploy a new function -> Via editor**, nombre `ig-importar`: pegar `supabase/functions/ig-importar/index.ts` y **desactivar "Verify JWT"** (la funcion verifica es_admin() por su cuenta).
-Sin los pasos 2-3 el boton igual funciona, pero empieza en la proxima revision automatica (fin de mes) en vez de al instante.
+Sin los pasos 2-3 el boton igual funciona, pero empieza en la proxima revision automatica (una vez por dia) en vez de al instante.

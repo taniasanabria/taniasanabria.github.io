@@ -1,7 +1,7 @@
 // Fotos -> "Instagram automatico": lo que el importador (GitHub Actions, tools/instagram) trajo de @taniasanabria__.
 // Tania puede encenderlo/apagarlo, ver la ultima revision, mover una foto a otro album, aprobarla o quitarla.
 // Requiere supabase/migracion-instagram-galeria-2026-12-13.sql (si falta, la seccion lo avisa y no molesta).
-// Tres cosas: (1) importacion AUTOMATICA una vez a fin de mes (solo lo nuevo, interruptor), (2) boton "Analizar Instagram ahora" (la misma revision
+// Tres cosas: (1) importacion AUTOMATICA una vez por dia (solo lo nuevo, interruptor), (2) boton "Analizar Instagram ahora" (la misma revision
 // de lo nuevo, en ese momento, sin fechas; Edge Function ig-importar con modo=ahora) y (3) "Importar fotos anteriores": rango Desde/Hasta + boton
 // "Importar ahora" (Edge Function ig-importar -> GitHub Actions) con el avance en vivo desde ig_estado.manual_* (supabase/migracion-instagram-importar-manual-2026-12-13.sql).
 const B = () => window.panelBase;
@@ -84,7 +84,7 @@ function pintar() {
   const { esc } = B();
   const cuenta = (k) => filas.filter((x) => x.estado === k).length;
   const vis = filas.filter((x) => filtro === 'todas' ? x.estado !== 'eliminada' : x.estado === filtro);
-  $('#ig-cuerpo').innerHTML = '<h4 class="ig-tit">Importación automática</h4><p class="suave">Una vez a fin de mes (el último día del mes, a la noche) se revisan las publicaciones nuevas de Instagram (solo lo que se publique de ahora en adelante). Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
+  $('#ig-cuerpo').innerHTML = '<h4 class="ig-tit">Importación automática</h4><p class="suave">Una vez por día (todos los días a la noche) se revisan las publicaciones nuevas de Instagram (solo lo que se publique de ahora en adelante). Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
     + '<div class="ig-cab"><label class="check"><input type="checkbox" id="ig-activo"' + (cfg && cfg.activo ? ' checked' : '') + '> Importar automáticamente</label>'
     + '<span class="suave">Última revisión: ' + esc(fecha(cfg && cfg.ultima_ejecucion)) + (cfg && cfg.ultimo_resultado ? ' · ' + esc(cfg.ultimo_resultado) : '') + '</span>'
     + (cfg && cfg.ultimo_error ? '<span class="ig-err">⚠ ' + esc(cfg.ultimo_error) + '</span>' : '')
@@ -101,7 +101,7 @@ function bloqueAhora() {
   if (!cfg || !('manual_estado' in cfg)) return '';
   const ocupado = enMarcha(cfg) || iniciando;
   return '<div class="ig-ahora"><button type="button" class="btn ig-btn-ahora" data-ig-analizar-ahora' + (ocupado ? ' disabled' : '') + '>🔎 Analizar Instagram ahora</button>'
-    + '<p class="suave">Revisa en este momento las publicaciones nuevas de Instagram y las importa a la galería, sin esperar al fin de mes y sin tener que elegir fechas. Las que ya están no se repiten.</p>'
+    + '<p class="suave">Revisa en este momento las publicaciones nuevas de Instagram y las importa a la galería, sin esperar a la revisión diaria y sin tener que elegir fechas. Las que ya están no se repiten.</p>'
     + '<div class="ig-estado-ahora" id="ig-estado-ahora" role="status" aria-live="polite">' + (esAhora() ? estadoAhora() : '') + '</div></div>';
 }
 
@@ -321,7 +321,7 @@ async function importarIgual(id, valor) {
   const cambios = { estado: 'forzar', album_id: d.album_id, servicio_id: d.servicio_id, intentos: 0, error: null, actualizado: new Date().toISOString() };
   const { error } = await sb.from('ig_importados').update(cambios).eq('id', id);
   if (error) { toast(error.message, true); return; }
-  Object.assign(x, cambios); pintar(); toast('Se importa con «Analizar Instagram ahora» o en la revisión de fin de mes ✓');
+  Object.assign(x, cambios); pintar(); toast('Se importa con «Analizar Instagram ahora» o en la revisión diaria ✓');
 }
 
 async function analizarAhora() {

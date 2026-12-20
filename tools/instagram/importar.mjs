@@ -9,7 +9,7 @@
 // Opcionales: SUPABASE_URL (por defecto el proyecto de Tania), GEMINI_MODEL, IG_MAX_POR_CORRIDA, IG_USER_ID (ID de la cuenta profesional de Instagram, solo token EAA).
 //
 // Dos modos independientes:
-//  * AUTOMATICO (una vez a fin de mes): solo publicaciones NUEVAS (desde ig_estado.desde, nunca antes de DESDE_MINIMO_AUTO). De a 12 por corrida.
+//  * AUTOMATICO (una vez por dia): solo publicaciones NUEVAS (desde ig_estado.desde, nunca antes de DESDE_MINIMO_AUTO). De a 12 por corrida.
 //  * MANUAL (boton "Importar ahora" del panel -> Edge Function ig-importar -> workflow_dispatch con IG_MODO=manual):
 //    importa SOLO las publicaciones entre ig_estado.manual_desde y ig_estado.manual_hasta, todas en la misma corrida,
 //    esperando si Gemini pide pausa, y deja el avance en ig_estado.manual_* para que el panel lo muestre.
@@ -199,7 +199,7 @@ async function ejecutarInterno({ env = process.env, fetch = globalThis.fetch, lo
   const cola = [];
   for (const f of forzados) cola.push({ media_id: f.media_id, publicacion_id: f.publicacion_id, permalink: f.permalink, publicado: f.publicado, leyenda: f.leyenda, forzado: f });
   for (const it of items) { const p = prev.get(it.media_id); if (!p || (p.estado === 'error' && (p.intentos || 0) < MAX_INTENTOS)) cola.push({ ...it, intentos: p ? p.intentos || 0 : 0 }); }
-  const max = manual || ahora ? Infinity : Number(env.IG_MAX_POR_CORRIDA || 300); // fin de mes: todas las del mes en la misma corrida // boton "Analizar Instagram ahora": todas en la misma corrida
+  const max = manual || ahora ? Infinity : Number(env.IG_MAX_POR_CORRIDA || 300); // diario: todas las del dia en la misma corrida // boton "Analizar Instagram ahora": todas en la misma corrida
   const seg = manual || ahora; // deja el avance en manual_* (lo muestra el panel)
   if (ahora) await mUpd({ manual_total: cola.length, manual_mensaje: null });
   if (!cola.length) {
