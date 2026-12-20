@@ -398,3 +398,181 @@
       <p class="suave" id="hora-quien"></p>
       <div id="hora-cita">
         <div class="fila-form">
+          <label>Fecha <input type="date" name="fecha"></label>
+          <label>Hora <input type="time" name="hora" step="900"></label>
+        </div>
+        <label>Duración (minutos) <input type="number" name="dur" min="10" max="720" step="5"></label>
+      </div>
+      <div id="hora-alumna">
+        <p class="suave" id="hora-alumna-n"></p>
+        <label for="hora-sel" id="hora-sel-lbl">Día y horario del curso</label>
+        <select id="hora-sel" name="horario_sel"></select>
+        <div id="hora-sels-extra"></div>
+        <label id="hora-otro-lbl" for="hora-otro">Otro horario (texto)</label>
+        <input id="hora-otro" name="horario_otro" maxlength="200" placeholder="Ej: Lunes 09:00–11:00; Jueves 16:00–18:00">
+      </div>
+      <p class="suave">El cambio también se ve en la app de agenda de Tania.</p>
+      <p class="error" id="hora-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde" value="cancelar" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal" value="guardar">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Registrar pago de un curso ===== -->
+  <dialog id="dlg-pago" aria-labelledby="dlg-pago-titulo">
+    <form id="form-pago" method="dialog" novalidate>
+      <h2 id="dlg-pago-titulo">Matrícula pagada</h2>
+      <p id="pago-resumen" class="suave"></p>
+      <label for="p-metodo">¿Cómo pagó la matrícula?</label>
+      <select id="p-metodo" name="metodo"><option value="transferencia">Transferencia</option><option value="qr">QR</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select>
+      <label for="p-ref">Nro. de comprobante (opcional)</label>
+      <input id="p-ref" name="ref" maxlength="200" autocomplete="off">
+      <label class="check"><input type="checkbox" name="acceso" checked> Darle acceso a las clases ahora (se abre WhatsApp con su código)</label>
+      <p class="error" id="pago-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal">💰 Confirmar matrícula</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Datos de contacto de una alumna (2026-11-29) ===== -->
+  <dialog id="dlg-datos" aria-labelledby="dlg-datos-titulo">
+    <form id="form-datos" method="dialog" novalidate>
+      <h2 id="dlg-datos-titulo">Datos de la alumna</h2>
+      <p id="datos-resumen" class="suave"></p>
+      <label for="d-nombre">Nombre y apellido</label>
+      <input id="d-nombre" name="nombre" autocomplete="off" maxlength="120">
+      <label for="d-telefono">Teléfono / WhatsApp</label>
+      <input id="d-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="off" maxlength="30">
+      <label for="d-email">Email (con este entra al aula)</label>
+      <input id="d-email" name="email" type="email" inputmode="email" autocomplete="off" maxlength="160">
+      <p class="suave chico">Se guarda también en la agenda del celular (ficha de la alumna) y en el aula.</p>
+      <label for="d-modalidad">Modalidad</label>
+      <select id="d-modalidad" name="modalidad"><option value="presencial">🏫 Presencial (en la academia): en el aula ve los meses pagados; examen presencial</option><option value="virtual">💻 Aula virtual (online): avanza por mérito y semanas; examen por videollamada</option></select>
+      <label class="check" id="d-acceso-fila"><input type="checkbox" name="acceso"> Darle acceso al aula ahora (se abre WhatsApp con su enlace y código, para que lo envíes vos)</label>
+      <p class="error" id="datos-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Agregar alumna a mano ===== -->
+  <dialog id="dlg-alumna" aria-labelledby="dlg-alumna-titulo">
+    <form id="form-alumna" method="dialog" novalidate>
+      <h2 id="dlg-alumna-titulo">Agregar alumna</h2>
+      <p class="suave">Para alumnas que se inscribieron por WhatsApp o en el Studio.</p>
+      <label for="al-curso">Curso</label>
+      <select id="al-curso" name="curso" required></select>
+      <label for="al-nombre">Nombre y apellido</label>
+      <input id="al-nombre" name="nombre" autocomplete="off" required maxlength="120">
+      <label for="al-telefono">Teléfono / WhatsApp</label>
+      <input id="al-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="off" required maxlength="30">
+      <label for="al-email">Email (con este entra al aula)</label>
+      <input id="al-email" name="email" type="email" inputmode="email" autocomplete="off" required maxlength="160">
+      <label for="al-modalidad">Modalidad</label>
+      <select id="al-modalidad" name="modalidad"><option value="presencial">🏫 Presencial (en la academia)</option><option value="virtual">💻 Aula virtual (online)</option></select>
+      <label class="check"><input type="checkbox" name="pagada" checked> Ya pagó la matrícula (o el curso no tiene)</label>
+      <label class="check"><input type="checkbox" name="acceso" checked> Darle acceso a las clases ahora</label>
+      <p class="error" id="alumna-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Crear / editar curso ===== -->
+  <dialog id="dlg-curso" class="dlg-ancho" aria-labelledby="dlg-curso-titulo">
+    <form id="form-curso" method="dialog" novalidate>
+      <h2 id="dlg-curso-titulo">Nuevo curso</h2>
+      <label for="cu-nombre">Nombre del curso</label>
+      <input id="cu-nombre" name="nombre" required maxlength="120" placeholder="Ej: Maquillaje Social Express">
+      <label for="cu-descripcion">Descripción corta (se ve en la tarjeta)</label>
+      <textarea id="cu-descripcion" name="descripcion" rows="2" maxlength="400" placeholder="Ej: Aprendé a maquillarte para eventos en una sola jornada."></textarea>
+
+      <fieldset class="flyer-campo">
+        <legend>Flyer</legend>
+        <div class="flyer-vista" id="cu-flyer-vista" hidden><img id="cu-flyer-img" alt="Vista previa del flyer"></div>
+        <p class="suave" id="cu-flyer-info">Se muestra completo en la tarjeta y en la página del curso. Ideal vertical (4:5) o cuadrado; se optimiza solo.</p>
+        <div class="acciones izq">
+          <label class="btn btn-borde btn-subir">📷 <span id="cu-flyer-texto">Subir flyer</span><input type="file" id="cu-flyer" accept="image/jpeg,image/png,image/webp"></label>
+          <button type="button" class="btn btn-borde" id="cu-flyer-editar" hidden>✏️ Editar flyer</button>
+          <button type="button" class="btn btn-borde" id="cu-flyer-quitar" hidden>Quitar flyer</button>
+        </div>
+      </fieldset>
+
+      <div class="dos-col">
+        <div>
+          <label for="cu-matricula">Matrícula en Gs. (se paga al inscribirse)</label>
+          <input id="cu-matricula" name="matricula" inputmode="numeric" placeholder="Ej: 100000 · vacío = sin matrícula">
+        </div>
+        <div>
+          <label for="cu-precio">Precio del curso (se abona aparte)</label>
+          <input id="cu-precio" name="precio" maxlength="80" placeholder="Ej: Gs. 450.000 / mes">
+          <p class="suave">Si se paga por mes, escribí «Gs. 450.000 / mes»: de ahí salen las cuotas de la alumna.</p>
+        </div>
+      </div>
+      <label for="cu-modalidad">Modalidad</label>
+      <input id="cu-modalidad" name="modalidad" maxlength="200" placeholder="Ej: Presencial, 1 clase semanal + material online">
+      <div class="dos-col">
+        <div>
+          <label for="cu-duracion">Duración (texto que se ve en la web)</label>
+          <input id="cu-duracion" name="duracion" maxlength="120" placeholder="Ej: 3 meses">
+        </div>
+        <div>
+          <label for="cu-meses">Meses de cursado (cantidad de cuotas / niveles)</label>
+          <input id="cu-meses" name="meses" type="number" min="1" max="36" inputmode="numeric" placeholder="Ej: 3 · 1 si es un taller de un día">
+        </div>
+      </div>
+      <div class="dos-col">
+        <div>
+          <label for="cu-cupo">Cupo máximo por horario</label>
+          <input id="cu-cupo" name="cupo" type="number" min="1" max="500" inputmode="numeric" placeholder="10">
+          <label for="cu-clases">Clases por semana</label>
+          <select id="cu-clases" name="clases_semana"><option value="1">1 día por semana</option><option value="2">2 días por semana</option><option value="3">3 días por semana</option></select>
+          <p class="suave">La alumna elige esa cantidad de días distintos (un horario por día) y los mantiene todas las semanas hasta terminar.</p>
+        </div>
+        <div>
+          <label>Días y horarios del curso <small id="cu-horarios-cuenta" class="suave"></small></label>
+          <div class="horarios-cabecera" aria-hidden="true"><span>Día</span><span>Desde</span><span></span><span>Hasta</span><span></span></div>
+          <div id="cu-horarios-filas" class="horarios-filas"></div>
+          <div class="horarios-botones"><button type="button" class="btn" id="cu-horario-agregar">+ Agregar día y horario</button>
+          <button type="button" class="btn btn-borde" id="cu-horario-estandar">⟳ Cargar horarios estándar</button></div>
+          <textarea id="cu-horarios" name="horarios" rows="3" maxlength="3000" hidden></textarea>
+        </div>
+      </div>
+      <p class="suave">En la web se ven los lugares libres de cada horario (sin nombres). Si no cargás horarios, el cupo es para todo el curso. Vacío = 10 lugares.</p>
+
+      <fieldset class="opciones-curso">
+        <legend>Opciones (opcional)</legend>
+        <p class="suave">Si el curso tiene modalidades con distinto precio (ej. Regular / Masterclass), cargalas acá; la alumna elige una al inscribirse.</p>
+        <div id="cu-opciones"></div>
+        <button type="button" class="btn btn-borde btn-chico" id="cu-agregar-opcion">＋ Agregar opción</button>
+      </fieldset>
+
+      <label for="cu-contenido-titulo">Título del contenido</label>
+      <input id="cu-contenido-titulo" name="contenido_titulo" maxlength="80" placeholder="Contenido del curso">
+      <label for="cu-contenido">Contenido (un tema por línea; una línea que empieza con # es un subtítulo)</label>
+      <textarea id="cu-contenido" name="contenido" rows="6" maxlength="6000" placeholder="# Módulo 1&#10;Preparación de la piel&#10;Corrección y base"></textarea>
+      <label for="cu-destacados">Destacados (opcional, uno por línea)</label>
+      <textarea id="cu-destacados" name="destacados" rows="3" maxlength="2000" placeholder="Ej: Todos los productos incluidos"></textarea>
+      <label for="cu-nombre-ins">Nombre en la inscripción (opcional)</label>
+      <input id="cu-nombre-ins" name="nombre_inscripcion" maxlength="160" placeholder="Ej: Curso Maquillaje Social Express">
+      <label class="check"><input type="checkbox" name="activo" checked> Mostrar en el sitio</label>
+      <p class="error" id="curso-error" role="alert"></p>
+      <div class="acciones">
+        <button type="button" class="btn btn-borde btn-borrar" id="cu-borrar" hidden>🗑 Eliminar</button>
+        <button type="button" class="btn btn-borde" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-principal" id="cu-guardar">Guardar curso</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
