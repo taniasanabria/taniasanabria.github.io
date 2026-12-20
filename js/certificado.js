@@ -1,16 +1,18 @@
-/* certificado.js · 2026-12-14 (b) · Certificados de lujo de Tania Sanabria Makeup Studio Professional (uno por categoría).
+/* certificado.js · 2026-12-19 · Certificados de lujo de Tania Sanabria Makeup Studio Professional (uno por categoría).
  * Dibuja el certificado en un <canvas> A4 apaisado: papel marfil, marco y adornos en oro rosado del tono del logo nuevo
- * (img/cert/logo.webp, sin fondo), foto de Tania (la profesora) difuminada y semitransparente en el panel izquierdo, sin marco,
- * la modelo de fondo, letras con fuentes propias (Cinzel, Cormorant, Great Vibes, Pinyon) y el código de verificación en texto.
- * Arma el PDF sin librerías y abre un editor (nombre, curso, duración, fecha y diseño) con vista previa en vivo.
+ * (img/cert/logo.webp, sin fondo), foto de Tania (la profesora) difuminada y semitransparente a la izquierda (siempre la misma),
+ * y a la derecha, como fondo, una foto del álbum de la galería que corresponde a la categoría (Supabase: fotos/albumes;
+ * si no hay conexión queda la foto clásica img/cert/modelo.webp). Artístico / Efectos FX usa el álbum Artístico FX & Halloween
+ * y un diseño propio de galería de arte (marco negro tinta, pinceladas de color, foto artística en color).
+ * Arma el PDF sin librerías y abre un editor (nombre, curso, duración, fecha, diseño y foto de la modelo) con vista previa en vivo.
  * Lo usan el panel (/admin/, que también se abre dentro de la agenda) y el aula.
- * Cambiar las fotos: tools/cert-fotos.sh (deja img/cert/tania.webp y img/cert/modelo.webp). Cambiar el logo: tools/cert-logo.py. */
+ * Cambiar las fotos fijas: tools/cert-fotos.sh (deja img/cert/tania.webp y img/cert/modelo.webp). Cambiar el logo: tools/cert-logo.py. */
 (function () {
   'use strict';
   if (window.CertificadoTS) return;
   const SRC = (document.currentScript && document.currentScript.src) || location.href;
   const BASE = new URL('../', SRC).href;               // raíz del sitio (este archivo está en /js/)
-  const V = '20261214d';
+  const V = '20261219a';
   const FOTOS_V = '202612140103';
   // Encuadre de la foto de Tania en el panel (fy: 0 = arriba, 1 = abajo; zoom > 1 acerca).
   const FOTO_TANIA = { zoom: 1, fx: 0.5, fy: 0.12 };
@@ -45,12 +47,87 @@
     if (/automaquill/.test(t)) return 'automaquillaje';
     if (/avanzad/.test(t)) return 'avanzado';
     if (/inicial/.test(t)) return 'inicial';
-    if (/artistic/.test(t)) return 'artistico';
+    if (/artistic|\bfx\b|efecto|halloween/.test(t)) return 'artistico';
     if (/fotograf/.test(t)) return 'fotografia';
     return 'general';
   }
 
-  // ------------------------------------------------------------------ recursos (fuentes, fotos, QR)
+  // ------------------------------------------------------------------ foto de la modelo según la categoría (álbum de la galería)
+  // Cada diseño toma la foto de fondo derecha de su álbum (o de la galería de su curso). La foto de Tania no cambia nunca.
+  const GALERIA = {
+    inicial: { titulo: 'Maquillador Inicial', fuentes: [{ servicio: 'curso-maquillador-inicial' }, { album: 'academia' }] },
+    avanzado: { titulo: 'Maquillador Avanzado', fuentes: [{ servicio: 'curso-maquillador-avanzado' }, { album: 'academia' }] },
+    automaquillaje: { titulo: 'Automaquillaje Premium', fuentes: [{ servicio: 'curso-automaquillaje' }, { album: 'academia' }] },
+    artistico: { titulo: 'Artístico FX & Halloween', fuentes: [{ album: 'fx' }, { servicio: 'curso-maquillaje-artistico' }, { servicio: 'maquillaje-artistico-fx' }] },
+    fotografia: { titulo: 'Fotografía Beauty', fuentes: [{ servicio: 'curso-fotografia-beauty' }, { album: 'academia' }] },
+    perfeccionamiento: { titulo: 'Social & Alta Gama', fuentes: [{ album: 'social' }, { servicio: 'maquillaje-alta-gama-blindado' }] },
+    general: { titulo: 'Social & Alta Gama', fuentes: [{ album: 'social' }] },
+  };
+  const temaDeDatos = (d) => (d && d.tema && TEMAS[d.tema] ? d.tema : temaDe(d));
+  let pSB = null;
+  function sbCfg() {
+    if (!pSB) pSB = import(BASE + 'js/config.js').then((m) => m.SUPABASE || null).catch(() => null);
+    return pSB;
+  }
+  function conTiempo(promesa, ms) {
+    return new Promise((ok, no) => { const t = setTimeout(() => no(new Error('TIEMPO')), ms); promesa.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); }); });
+  }
+  const pAlbumes = {};
+  /** Fotos del álbum que corresponde a un diseño: [{ id, url, mini, w, h }]. Si no hay conexión devuelve []. */
+  function albumDe(tema) {
+    if (!pAlbumes[tema]) pAlbumes[tema] = (async () => {
+      const g = GALERIA[tema] || GALERIA.general; const sb = await sbCfg(); if (!sb || !sb.url) return [];
+      for (const f of g.fuentes) {
+        const filtro = f.album ? 'album_id=eq.' + encodeURIComponent(f.album) : 'servicio_id=eq.' + encodeURIComponent(f.servicio);
+        try {
+          const r = await conTiempo(fetch(sb.url + '/rest/v1/fotos?select=id,origen,ruta,anchos,formato,ancho,alto,orden&' + filtro
+            + '&activo=eq.true&order=orden.asc,creado.asc,id.asc&limit=400', { headers: { apikey: sb.anonKey, Authorization: 'Bearer ' + sb.anonKey } }), 9000);
+          if (!r.ok) continue;
+          const filas = await r.json(); if (!Array.isArray(filas) || !filas.length) continue;
+          return filas.filter((x) => x.ruta).map((x) => {
+            const an = Array.isArray(x.anchos) && x.anchos.length ? x.anchos.slice().sort((a, b) => a - b) : [480];
+            const ext = x.formato === 'jpg' ? 'jpg' : 'webp';
+            const base = x.origen === 'sitio' ? BASE + 'img/' + x.ruta : sb.url + '/storage/v1/object/public/fotos/' + encodeURIComponent(x.ruta);
+            const grande = an.find((a) => a >= 960) || an[an.length - 1];
+            const u = (a) => base + '-' + a + '.' + (x.origen === 'sitio' ? 'webp' : ext);
+            return { id: String(x.id), url: u(grande), mini: u(an[0]), w: x.ancho || 0, h: x.alto || 0 };
+          });
+        } catch (e) { /* sin conexión: se prueba la siguiente fuente o queda la foto original */ }
+      }
+      return [];
+    })();
+    return pAlbumes[tema];
+  }
+  const pFotos = {};
+  function cargarFoto(url) {
+    if (!pFotos[url]) pFotos[url] = conTiempo(new Promise((ok) => {
+      const i = new Image(); if (!/^(data:|blob:)/.test(url) && !url.startsWith(BASE)) i.crossOrigin = 'anonymous';
+      i.decoding = 'async'; i.onload = () => ok(i.naturalWidth ? i : null); i.onerror = () => ok(null); i.src = url;
+    }), 15000).catch(() => null);
+    return pFotos[url];
+  }
+  /** Foto automática: la primera vertical y con buena resolución del álbum (si no hay, la primera). Estable entre descargas. */
+  function indiceAuto(lista) {
+    const buena = (f) => f.h > f.w * 1.15 && (!f.w || f.w >= 600);
+    let i = lista.findIndex(buena); if (i < 0) i = lista.findIndex((f) => f.h >= f.w); return i < 0 ? 0 : i;
+  }
+  /**
+   * Foto de la modelo para estos datos. d.fotoModelo: '' o 'auto' (la del álbum), 'original' (la foto clásica),
+   * o el id de una foto del álbum. d.fotoPropia: imagen subida a mano (data URL), tiene prioridad.
+   * Devuelve { img, id, modo } o null (se usa la foto clásica).
+   */
+  async function fotoElegida(d) {
+    if (d.fotoPropia) { const img = await cargarFoto(d.fotoPropia); if (img) return { img, id: 'propia', modo: 'propia' }; }
+    if (d.fotoModelo === 'original') return null;
+    const tema = temaDeDatos(d); const lista = await albumDe(tema); if (!lista.length) return null;
+    const orden = [];
+    if (d.fotoModelo && d.fotoModelo !== 'auto') { const i = lista.findIndex((f) => f.id === d.fotoModelo); if (i >= 0) orden.push(i); }
+    const ia = indiceAuto(lista); for (let k = 0; k < lista.length && orden.length < 4; k++) { const i = (ia + k) % lista.length; if (!orden.includes(i)) orden.push(i); }
+    for (const i of orden) { const img = await cargarFoto(lista[i].url); if (img) return { img, id: lista[i].id, modo: lista[i].id === d.fotoModelo ? 'elegida' : 'auto' }; }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ recursos (fuentes, fotos)
   const FUENTES = [
     ['TSC Cinzel', 'cinzel.woff2', { weight: '400 900' }],
     ['TSC Cormorant', 'cormorant-garamond-normal.woff2', { weight: '300 700' }],
@@ -70,10 +147,13 @@
     if (!pImg[k]) pImg[k] = new Promise((ok) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
     return pImg[k];
   }
-  async function recursos() {
-    const [, logo, tania, modelo] = await Promise.all([fuentes(), imagen('logo', BASE + 'img/cert/logo.webp?v=' + V),
+  async function recursos(d) {
+    const [, logo, tania, modeloBase] = await Promise.all([fuentes(), imagen('logo', BASE + 'img/cert/logo.webp?v=' + V),
       imagen('tania', BASE + 'img/cert/tania.webp?v=' + FOTOS_V), imagen('modelo', BASE + 'img/cert/modelo.webp?v=' + FOTOS_V)]);
-    return { logo, tania, modelo };
+    // La foto de Tania (izquierda) es siempre la misma. La modelo (derecha) sale del álbum de la categoría, salvo que se elija otra.
+    let modelo = modeloBase, foto = null;
+    if (d) { try { foto = await fotoElegida(d); } catch (e) { foto = null; } if (foto && foto.img) modelo = foto.img; }
+    return { logo, tania, modelo, modeloBase, foto };
   }
 
   // ------------------------------------------------------------------ utilidades de dibujo
@@ -243,6 +323,82 @@
     ctx.restore();
   }
 
+  // ------------------------------------------------------------------ diseño Artístico / Efectos FX (distinto del clásico marfil)
+  // Composición editorial de galería de arte: papel marfil, marco negro tinta con filetes oro rosado, esquinas en L,
+  // pinceladas y salpicaduras de color contenidas en cada esquina y un sello con aro de pinceladas de color.
+  // La foto de Tania (izquierda) se dibuja exactamente igual que en el diseño clásico; la foto artística va a la derecha en color.
+  const ARTE = { tinta: '#221a2b', colores: ['#c2185b', '#e0a100', '#00838f', '#6a1b9a', '#e0561b'] };
+  /** Pincelada curva de (x0,y0) a (x1,y1) siguiendo la esquina, gruesa en el medio y fina en las puntas. */
+  function pinceladaCurva(ctx, x0, y0, x1, y1, cx, cy, color, an) {
+    const N = 36, izq = [], der = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, u = 1 - t;
+      const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
+      const dx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * u * (cy - y0) + 2 * t * (y1 - cy); const L = Math.hypot(dx, dy) || 1;
+      const w = (an / 2) * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.7 * (1 - 0.35 * t);
+      izq.push([x - dy / L * w, y + dx / L * w]); der.push([x + dy / L * w, y - dx / L * w]);
+    }
+    ctx.save(); ctx.fillStyle = color; ctx.beginPath(); izq.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    der.reverse().forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  function salpicadura(ctx, x, y, r, color, semilla) {
+    let s = semilla || 7; const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    ctx.save(); ctx.fillStyle = color;
+    ctx.beginPath(); const n = 30;
+    for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, rr = r * (0.78 + 0.16 * Math.sin(a * 3 + semilla) + 0.08 * rnd()); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+    ctx.closePath(); ctx.fill();
+    for (let k = 0; k < 7; k++) { const a = rnd() * Math.PI * 2, d = r * (1.35 + rnd() * 1.2); punto(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.07 + rnd() * 0.13)); }
+    ctx.restore();
+  }
+  /** Pincelada curva: sale gruesa y termina en punta. */
+  function pincelada(ctx, x, y, largo, an, ang, curva, color) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, -an / 2);
+    ctx.bezierCurveTo(largo * 0.35, -an / 2 + curva, largo * 0.7, curva * 1.2 - an / 6, largo, curva * 1.4);
+    ctx.bezierCurveTo(largo * 0.7, curva * 1.2 + an / 6, largo * 0.35, an / 2 + curva, 0, an / 2);
+    ctx.quadraticCurveTo(-an * 0.35, 0, 0, -an / 2); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  function marcoArtistico(ctx, IN) {
+    const tinta = ARTE.tinta, C = ARTE.colores;
+    ctx.save();
+    ctx.strokeStyle = oro(ctx, 0, 0, W, H); ctx.lineWidth = 0.8; ctx.strokeRect(5.4, 5.4, W - 10.8, H - 10.8);
+    ctx.strokeStyle = tinta; ctx.lineWidth = 0.7; ctx.strokeRect(7.6, 7.6, W - 15.2, H - 15.2);
+    ctx.strokeStyle = oro(ctx, 0, 0, W, H); ctx.lineWidth = 0.28; ctx.strokeRect(IN, IN, W - 2 * IN, H - 2 * IN);
+    ctx.restore();
+    const pos = [[IN, IN, 1, 1], [W - IN, IN, -1, 1], [IN, H - IN, 1, -1], [W - IN, H - IN, -1, -1]];
+    pos.forEach(([x, y, sx, sy], k) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy);
+      ctx.beginPath(); ctx.rect(-IN + 8.6, -IN + 8.6, 44, 44); ctx.clip();   // todo dentro del marco negro
+      ctx.globalAlpha = 0.9;
+      // tres pinceladas curvas que acompañan la esquina, de la más larga (afuera) a la más corta
+      pinceladaCurva(ctx, 3.2, 30, 30, 3.2, 3.6, 3.6, C[k % 5], 3.2);
+      pinceladaCurva(ctx, 8.2, 25, 25, 8.2, 9.4, 9.4, C[(k + 2) % 5], 2.5);
+      pinceladaCurva(ctx, 3.6, 17.5, 17.5, 3.6, 4.6, 4.6, C[(k + 3) % 5], 1.6);
+      salpicadura(ctx, 13.5, 13.5, 2.3, C[(k + 1) % 5], 11 + k * 5);
+      ctx.globalAlpha = 0.72;
+      for (const [dx, dy, rr] of [[33.5, 3.4, 0.75], [3.4, 34, 0.65], [37, 6.2, 0.45]]) { ctx.fillStyle = C[(k + 4) % 5]; punto(ctx, dx, dy, rr); }
+      ctx.restore();
+      // esquina en L negra, por encima de las pinceladas
+      ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy); ctx.strokeStyle = tinta; ctx.lineWidth = 1.15;
+      ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(0, 0); ctx.lineTo(0, 17); ctx.stroke();
+      ctx.restore();
+    });
+    ctx.save(); ctx.fillStyle = oro(ctx, 0, 0, W, H);
+    for (const [x, y] of [[W / 2, 7.6], [W / 2, H - 7.6], [7.6, H / 2], [W - 7.6, H / 2]]) rombo(ctx, x, y, 1.7);
+    ctx.restore();
+  }
+  /** Sello artístico: mismo sello dorado con un aro de pinceladas de color alrededor. */
+  function selloArtistico(ctx, cx, cy, r, T) {
+    const C = ARTE.colores;
+    ctx.save(); ctx.lineCap = 'round';
+    for (let k = 0; k < 5; k++) {
+      const a0 = -Math.PI / 2 + k * (Math.PI * 2 / 5) + 0.12, a1 = a0 + Math.PI * 2 / 5 - 0.24;
+      ctx.strokeStyle = C[k]; ctx.globalAlpha = 0.82; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 2.4, a0, a1); ctx.stroke();
+    }
+    ctx.restore();
+    sello(ctx, cx, cy, r, T);
+  }
+
   // ------------------------------------------------------------------ el certificado
   function fechaTexto(iso) {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return String(iso || '');
@@ -266,13 +422,14 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     const IN = 13.6;
     // --- fondos: la foto de Tania (izquierda) y la modelo (derecha), las dos igual de tenues y difuminadas hacia el papel
-    const fondo = (im, lado, fx, fy) => {
+    const artistico = (d.tema && TEMAS[d.tema] ? d.tema : temaDe(d)) === 'artistico';
+    const fondo = (im, lado, fx, fy, color) => {
       if (!im) return;
       const fw = 94, x0 = lado === 'izq' ? IN : W - IN - fw;
       const off = document.createElement('canvas'); const k = Math.max(1, escala);
       off.width = Math.ceil(W * k); off.height = Math.ceil(H * k);
       const o = off.getContext('2d'); o.setTransform(k, 0, 0, k, 0, 0);
-      try { o.filter = 'grayscale(1) sepia(.55) contrast(1.05)'; } catch (e) {}
+      try { o.filter = color ? 'saturate(1.12) contrast(1.04)' : 'grayscale(1) sepia(.55) contrast(1.05)'; } catch (e) {}
       cubrir(o, im, x0, IN, fw, H - 2 * IN, fx, fy);
       try { o.filter = 'none'; } catch (e) {}
       o.globalCompositeOperation = 'destination-in';
@@ -294,8 +451,10 @@
       off.width = off.height = 1;
     };
     fondo(R.tania, 'izq', FOTO_TANIA.fx, FOTO_TANIA.fy);
-    fondo(R.modelo, 'der', FOTO_MODELO.fx, FOTO_MODELO.fy);
+    fondo(R.modelo, 'der', FOTO_MODELO.fx, FOTO_MODELO.fy, artistico);
     guilloche(ctx, W / 2, 110, 78, 'rgba(150,95,75,.06)');
+    if (artistico) { marcoArtistico(ctx, IN); }
+    else {
     // --- marco exterior (una sola hoja de papel marfil adentro)
     ctx.save(); sombraOro(ctx, true);
     ctx.strokeStyle = oro(ctx, 0, 0, W, H); ctx.lineWidth = 2.6; ctx.strokeRect(6.3, 6.3, W - 12.6, H - 12.6);
@@ -306,6 +465,7 @@
     for (const [x, y] of [[W / 2, 9.4], [W / 2, H - 9.4], [9.4, H / 2], [W - 9.4, H / 2]]) rombo(ctx, x, y, 1.9);
     ctx.restore();
     esquinas(ctx, T.esquina, IN);
+    }
 
     // --- cuerpo
     const cx = W / 2, maxW = 164;   // todo el conjunto centrado en la hoja
@@ -355,14 +515,14 @@
     ctx.fillStyle = oro(ctx, c3 - 28, fy, c3 + 28, fy + 1); ctx.fillRect(c3 - 27, fy, 54, 0.32);
     ctx.fillStyle = '#4a3718'; fuente(ctx, 'TSC Cinzel', 2.45, 700); texto(ctx, 'TANIA SANABRIA – INSTRUCTORA', c3, fy + 4.4, 0.32);
     fuente(ctx, 'TSC Cormorant', 3.1, 500, 'italic'); ctx.fillStyle = '#6b5a40'; texto(ctx, 'Makeup Studio Professional', c3, fy + 8.6, 0);
-    sello(ctx, cx, fy - 4.5, 13.2, T);
+    (artistico ? selloArtistico : sello)(ctx, cx, fy - 4.5, 13.2, T);
     ctx.restore();
   }
 
   // ------------------------------------------------------------------ salida: lienzo, PDF, imagen
   const PX_MM_ALTA = 3508 / W;   // 300 ppp
   async function lienzo(d, pxmm) {
-    const R = await recursos(); const c = document.createElement('canvas');
+    const R = await recursos(d); const c = document.createElement('canvas');
     c.width = Math.round(W * pxmm); c.height = Math.round(H * pxmm);
     dibujar(c.getContext('2d'), d, R, c.width / W); return c;
   }
@@ -433,6 +593,11 @@
       + '.tsc-f input,.tsc-f select{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;padding:.65rem .75rem;border:1px solid #d6c9b2;border-radius:10px;background:#fff;color:#1b1610;min-height:46px}'
       + '.tsc-acc{display:flex;flex-wrap:wrap;gap:.6rem}.tsc-btn{border:1px solid #cdbb98;background:#fff;color:#1b1610;border-radius:999px;padding:.75rem 1.2rem;font:inherit;font-weight:700;cursor:pointer;min-height:46px}'
       + '.tsc-btn.oro{background:linear-gradient(135deg,#8a6524,#d9b45a 45%,#a77a2c);color:#fff;border-color:#8a6524;text-shadow:0 1px 1px rgba(0,0,0,.25)}.tsc-btn[disabled]{opacity:.55;cursor:wait}'
+      + '.tsc-fotos{margin-top:1rem;padding:.75rem;border:1px solid #eadfcb;border-radius:12px;background:#fff;display:grid;gap:.55rem}.tsc-fotos-cab{display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:baseline;justify-content:space-between;font-size:.9rem;color:#5e554b}'
+      + '.tsc-fotos-estado{font-size:.8rem;color:#7a7064}.tsc-miniaturas{display:flex;gap:.45rem;overflow-x:auto;padding:.2rem .1rem .45rem;-webkit-overflow-scrolling:touch;min-height:92px}'
+      + '.tsc-min{flex:0 0 auto;width:64px;height:86px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#f3ead9;cursor:pointer}'
+      + '.tsc-min img{width:100%;height:100%;object-fit:cover;display:block}.tsc-min[aria-selected=true]{border-color:#a0715b;box-shadow:0 0 0 2px rgba(160,113,91,.35)}'
+      + '.tsc-btn.tsc-chico{padding:.45rem .85rem;min-height:40px;font-size:.88rem}.tsc-subir{display:inline-flex;align-items:center;cursor:pointer}'
       + '.tsc-msg{font-size:.9rem;color:#5e554b;min-height:1.2em}.tsc-msg.ok{color:#2f6b32}.tsc-msg.error{color:#a3352b}.tsc-nota{font-size:.82rem;color:#7a7064;margin:0}'
       + '@media (min-width:860px){.tsc-b{grid-template-columns:1.35fr 1fr;align-items:start}}@media (max-width:520px){.tsc-f{grid-template-columns:1fr}}';
     document.head.appendChild(s);
@@ -453,19 +618,71 @@
       + '<label>Duración<input name="duracion" autocomplete="off" maxlength="40" placeholder="Ej.: 3 horas · 7 meses"></label>'
       + '<label>Fecha<input name="fecha" type="date"></label>'
       + '<label class="ancho">Diseño<select name="tema">' + Object.keys(TEMAS).map((k) => '<option value="' + k + '">' + esc(TEMAS[k].etiqueta) + '</option>').join('') + '</select></label>'
-      + '</form><div class="tsc-acc" style="margin-top:.9rem"><button type="button" class="tsc-btn oro" data-pdf>⬇ Descargar PDF</button><button type="button" class="tsc-btn" data-img>🖼 Descargar imagen</button>'
+      + '</form>'
+      + '<div class="tsc-fotos"><div class="tsc-fotos-cab"><strong>Foto de fondo de la modelo (derecha)</strong><span class="tsc-fotos-estado" role="status"></span></div>'
+      + '<div class="tsc-miniaturas" role="listbox" aria-label="Fotos del álbum de la categoría"></div>'
+      + '<div class="tsc-acc tsc-fotos-acc"><button type="button" class="tsc-btn tsc-chico" data-foto-auto>✨ Automática</button>'
+      + '<button type="button" class="tsc-btn tsc-chico" data-foto-orig>Foto clásica</button>'
+      + '<label class="tsc-btn tsc-chico tsc-subir">⬆ Subir otra foto<input type="file" accept="image/*" hidden data-foto-subir></label></div>'
+      + '<p class="tsc-nota">Se elige sola una foto del álbum de la categoría. Tocá otra foto del mismo álbum o subí una propia si no te convence. La foto de Tania (izquierda) siempre es la misma.</p></div><div class="tsc-acc" style="margin-top:.9rem"><button type="button" class="tsc-btn oro" data-pdf>⬇ Descargar PDF</button><button type="button" class="tsc-btn" data-img>🖼 Descargar imagen</button>'
       + (puedeCompartir() ? '<button type="button" class="tsc-btn" data-comp>Compartir</button>' : '') + '</div>'
       + '<p class="tsc-msg" role="status"></p>'
       + (d0.codigo ? '<p class="tsc-nota">Código ' + esc(d0.codigo) + '. Lo que cambies acá queda guardado y la página de verificación muestra los mismos datos.</p>' : '') + '</div></div>';
     document.body.appendChild(dlg);
     const f = dlg.querySelector('form'), cv = dlg.querySelector('canvas'), msg = dlg.querySelector('.tsc-msg'), carg = dlg.querySelector('.tsc-cargando');
     for (const k of ['nombre', 'curso', 'duracion', 'fecha', 'tema']) f.elements[k].value = d0[k] || '';
-    const leer = () => ({ ...d0, nombre: f.elements.nombre.value.trim(), curso: f.elements.curso.value.trim(), duracion: f.elements.duracion.value.trim(), fecha: f.elements.fecha.value, tema: f.elements.tema.value });
-    let ultimoGuardado = o.yaGuardado === false ? '' : JSON.stringify(leer()); let R = null; let t = 0;
-    const pintar = () => { if (!R) return; dibujar(cv.getContext('2d'), leer(), R, cv.width / W); };
-    recursos().then((r) => { R = r; carg.remove(); pintar(); });
+    const foto = { fotoModelo: d0.fotoModelo || '', fotoPropia: d0.fotoPropia || '' };
+    const leer = () => ({ ...d0, nombre: f.elements.nombre.value.trim(), curso: f.elements.curso.value.trim(), duracion: f.elements.duracion.value.trim(), fecha: f.elements.fecha.value, tema: f.elements.tema.value, fotoModelo: foto.fotoModelo, fotoPropia: foto.fotoPropia });
+    // Lo que se guarda en la base no incluye la foto (solo nombre, curso, duración, fecha y diseño).
+    const claveGuardado = () => { const d = leer(); delete d.fotoModelo; delete d.fotoPropia; return JSON.stringify(d); };
+    let ultimoGuardado = o.yaGuardado === false ? '' : claveGuardado(); let R = null; let t = 0; let pintado = 0;
+    const zonaFotos = dlg.querySelector('.tsc-fotos'), minis = dlg.querySelector('.tsc-miniaturas'), estadoFotos = dlg.querySelector('.tsc-fotos-estado');
+    let temaMinis = null;
+    async function pintarMiniaturas(d, r) {
+      const tema = temaDeDatos(d); const lista = await albumDe(tema);
+      if (temaMinis !== tema) {
+        temaMinis = tema;
+        minis.innerHTML = lista.length ? lista.map((x, i) => '<button type="button" class="tsc-min" role="option" data-foto-id="' + esc(x.id) + '" aria-selected="false" title="Foto ' + (i + 1) + '"><img decoding="async" alt="Foto ' + (i + 1) + ' del álbum" src="' + esc(x.mini) + '"></button>').join('')
+          : '<p class="tsc-nota">No se pudo cargar el álbum ahora; se usa la foto clásica. Podés subir otra foto.</p>';
+      }
+      const usada = r && r.foto ? r.foto.id : 'original';
+      for (const b of minis.querySelectorAll('.tsc-min')) b.setAttribute('aria-selected', String(b.dataset.fotoId === usada));
+      const sel = minis.querySelector('[aria-selected=true]'); if (sel && temaMinis === tema) try { sel.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+      const alb = (GALERIA[tema] || GALERIA.general).titulo;
+      estadoFotos.textContent = usada === 'propia' ? 'Foto subida por vos' : usada === 'original' ? 'Foto clásica' : (r && r.foto && r.foto.modo === 'elegida' ? 'Elegida del álbum ' : 'Automática del álbum ') + alb;
+    }
+    const pintar = async () => {
+      const n = ++pintado; const d = leer(); const r = await recursos(d);
+      if (n !== pintado || !dlg.isConnected) return;
+      R = r; if (carg && carg.isConnected) carg.remove(); dibujar(cv.getContext('2d'), d, R, cv.width / W);
+      pintarMiniaturas(d, r);
+    };
+    pintar();
+    let temaPrevio = f.elements.tema.value;
     f.addEventListener('input', () => { clearTimeout(t); t = setTimeout(pintar, 120); });
-    f.addEventListener('change', pintar);
+    f.addEventListener('change', (e) => {
+      if (e.target === f.elements.tema && f.elements.tema.value !== temaPrevio) { temaPrevio = f.elements.tema.value; foto.fotoModelo = ''; foto.fotoPropia = ''; }   // otra categoría: su foto automática
+      pintar();
+    });
+    zonaFotos.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.fotoId) { foto.fotoModelo = b.dataset.fotoId; foto.fotoPropia = ''; }
+      else if (b.hasAttribute('data-foto-auto')) { foto.fotoModelo = ''; foto.fotoPropia = ''; }
+      else if (b.hasAttribute('data-foto-orig')) { foto.fotoModelo = 'original'; foto.fotoPropia = ''; }
+      else return;
+      pintar();
+    });
+    zonaFotos.querySelector('[data-foto-subir]').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
+      try {
+        const url = URL.createObjectURL(file); const im = await cargarFoto(url); URL.revokeObjectURL(url);
+        if (!im) throw new Error('No se pudo abrir esa imagen.');
+        // se reduce a un tamaño razonable para el certificado (hasta 1800 px) y se guarda en memoria
+        const k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        foto.fotoPropia = c.toDataURL('image/jpeg', 0.9); foto.fotoModelo = ''; c.width = c.height = 1; pintar();
+      } catch (er) { aviso('No se pudo abrir esa imagen. Probá con otra foto.', 'error'); }
+    });
     f.addEventListener('submit', (e) => e.preventDefault());
     const aviso = (txt, tipo) => { msg.textContent = txt; msg.className = 'tsc-msg' + (tipo ? ' ' + tipo : ''); };
     const botones = [...dlg.querySelectorAll('.tsc-btn')];
@@ -473,7 +690,7 @@
       const d = leer(); if (!d.nombre) { aviso('Escribí el nombre de la alumna.', 'error'); f.elements.nombre.focus(); return; }
       botones.forEach((b) => { b.disabled = true; }); aviso('Preparando el archivo…');
       try {
-        const actual = JSON.stringify(d);
+        const actual = claveGuardado();
         if (o.guardar && actual !== ultimoGuardado) { await o.guardar(d); ultimoGuardado = actual; }
         const r = await fn(d); aviso(r === 'app' ? '✓ Guardado en Descargas del celular.' : listo, 'ok');
       } catch (e) { if (e && e.name === 'AbortError') aviso(''); else aviso((e && e.message) || 'No se pudo preparar el certificado.', 'error'); }
@@ -496,7 +713,7 @@
     el.innerHTML = '<div class="tsc-prev"><canvas width="1485" height="1050"></canvas><div class="tsc-cargando">Preparando tu certificado…</div></div>'
       + '<div class="tsc-acc" style="margin-top:1rem"><button type="button" class="tsc-btn oro" data-pdf>⬇ Descargar PDF</button><button type="button" class="tsc-btn" data-img>🖼 Descargar imagen</button></div><p class="tsc-msg" role="status"></p>';
     const cv = el.querySelector('canvas'), msg = el.querySelector('.tsc-msg');
-    recursos().then((R) => { const c = el.querySelector('.tsc-cargando'); if (c) c.remove(); dibujar(cv.getContext('2d'), d, R, cv.width / W); });
+    recursos(d).then((R) => { const c = el.querySelector('.tsc-cargando'); if (c) c.remove(); dibujar(cv.getContext('2d'), d, R, cv.width / W); });
     el.addEventListener('click', async (e) => {
       const b = e.target.closest('button'); if (!b) return; const fn = b.hasAttribute('data-pdf') ? descargarPDF : b.hasAttribute('data-img') ? descargarImagen : null; if (!fn) return;
       b.disabled = true; msg.textContent = 'Preparando el archivo…'; msg.className = 'tsc-msg';
@@ -514,5 +731,5 @@
   }
   const limpiarCurso = (c) => String(c || '').replace(/^\s*Perfeccionamiento(\s+de\s+un\s+d[ií]a)?\s*[:\-–—]\s*/i, '').trim();
 
-  window.CertificadoTS = { TEMAS, temaDe, dibujar, recursos, lienzo, pdf, pdfDe, jpeg, descargarPDF, descargarImagen, descargarVarios, abrirEditor, montarVista, duracionDe, limpiarCurso, fechaTexto, W, H };
+  window.CertificadoTS = { TEMAS, temaDe, dibujar, recursos, lienzo, pdf, pdfDe, jpeg, descargarPDF, descargarImagen, descargarVarios, abrirEditor, montarVista, duracionDe, limpiarCurso, fechaTexto, W, H, albumDe, fotoElegida, GALERIA };
 })();
