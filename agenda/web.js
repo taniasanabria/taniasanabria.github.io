@@ -36,8 +36,10 @@ const s=SERVICIOS.find(x=>x.id===r.variante_id&&x.cat==='perfeccionamiento')||SE
  if(nuevo){t={id:r.app_id||('w-'+r.id),webId:r.id,nombre:r.cliente_nombre,tel:r.cliente_telefono,email:r.cliente_email||'',servicio:s?s.id:(r.servicio_id||''),servicioNombre:r.servicio_nombre,
    personas:r.personas||1,pagoOp:r.pago||'sena',pagos:[],precio:r.total_gs!=null?num(r.total_gs):precio1(r.precio_ref)||(s?s.precio:0),sena:precio1(r.sena_ref)||(s?s.sena:0),
    dur:r.inicio&&r.fin?Math.round((new Date(r.fin)-new Date(r.inicio))/6e4):(s?s.dur:60),
+   ...(Array.isArray(r.detalle_personas)&&r.detalle_personas.length?{detallePersonas:r.detalle_personas}:{}),
    notas:r.origen==='app'?(r.notas||''):['Reserva desde la web'+(r.costo_extra?' · domingo/feriado/fuera de horario (+'+gs(num(r.recargo_gs)||50000)+')':'')+(num(r.adicional_ondas_gs)?' · peinado en ondas (+'+gs(num(r.adicional_ondas_gs))+')':''),r.notas].filter(Boolean).join('\n')};DB.turnos.push(t)}
- if(r.origen!=='app'){t.ondas=num(r.adicional_ondas_gs)||0;t.recargo=num(r.recargo_gs)||0}
+ if(r.origen!=='app'){t.ondas=num(r.adicional_ondas_gs)||0;t.recargo=num(r.recargo_gs)||0;if(Array.isArray(r.detalle_personas)&&r.detalle_personas.length)t.detallePersonas=r.detalle_personas}
+ else if(nuevo){t.ondas=num(r.adicional_ondas_gs)||0;t.recargo=num(r.recargo_gs)||0}
  // Solo se pisan campos cuando CAMBIARON en la web (así se respetan los cambios hechos en la app). Pagos y notas nunca.
  if(nuevo||prev.estado!==r.estado){const e=r.app_estado&&EST_A2W_R[r.app_estado]===r.estado?r.app_estado:ESTW[r.estado]||'pendiente';if(!(t.estado==='realizada'&&e!=='cancelada'))t.estado=e}
  if(nuevo||prev.inicio!==r.inicio||prev.fp!==r.fecha_preferida||prev.hp!==r.hora_preferida){t.fecha=w.fecha;t.hora=w.hora;if(w.coord){t.aCoordinar=true;t.horaPh=w.hora}else delete t.aCoordinar;
@@ -130,8 +132,8 @@ if(N&&N.webReady){N.webReady();netBar();setTimeout(()=>{try{onWebResume()}catch(
    Primera vez con 1.3.0: todo lo cargado a mano se sube solo (backfill). */
 const EST_A2W_R={pendiente:'pendiente',confirmada:'aprobada',realizada:'pagada',cancelada:'cancelada'};
 const EST_A2W_I={pendiente:'pendiente',activa:'pagada',finalizada:'pagada',baja:'cancelada'};
-function datosT(t){const s=svc(t.servicio);return{nombre:t.nombre||'',tel:t.tel||'',email:t.email||'',servicio:t.servicio||'',servicio_nombre:t.servicioNombre||s.nombre||'',
- fecha:t.fecha||'',hora:t.hora||'',dur:num(t.dur)||s.dur||60,a_coordinar:sinHora(t),estado:t.estado||'pendiente',precio:num(t.precio),pagado:pagadoT(t),personas:num(t.personas)||1,notas:t.notas||'',...(t.origen==='calendario'&&t.calKey?{fuente:'calendario',cal_evento:t.calKey}:{})}}
+function datosT(t){const s=svc(t.servicio),det=typeof normDetallePersonas==='function'?normDetallePersonas(t.detallePersonas,t.servicio):null,durT=typeof durOcupa==='function'?durOcupa(t):(num(t.dur)||s.dur||60);return{nombre:t.nombre||'',tel:t.tel||'',email:t.email||'',servicio:t.servicio||'',servicio_nombre:t.servicioNombre||s.nombre||'',
+ fecha:t.fecha||'',hora:t.hora||'',dur:durT,a_coordinar:sinHora(t),estado:t.estado||'pendiente',precio:num(t.precio),pagado:pagadoT(t),personas:num(t.personas)||1,ondas:num(t.ondas)||0,recargo:num(t.recargo)||0,detalle_personas:det||null,notas:t.notas||'',...(t.origen==='calendario'&&t.calKey?{fuente:'calendario',cal_evento:t.calKey}:{})}}
 function datosA(a){const c=cur(a.curso),q=a.cuotas||[],p=prox(a);return{nombre:a.nombre||'',tel:a.tel||'',email:a.email||'',curso:a.curso||'',curso_nombre:a.cursoNombre||c.nombre||'',
  horario:a.horario||'',inicio:a.inicio||'',estado:a.estado||'activa',matricula:num(a.matricula),mat_pagada:!!a.matPagada,cuota:num(a.cuota),mensual:c.tipo==='mensual',
  cuotas_total:q.length,cuotas_pagadas:q.filter(x=>x.pagado).length,deuda:deudaA(a),proximo_venc:p?p.venc:null,notas:a.notas||'',susp:a.susp||'',pausaDias:num(a.pausaDias),...(a.modalidad?{modalidad:a.modalidad}:{})}}

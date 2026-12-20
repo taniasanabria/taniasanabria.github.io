@@ -13,11 +13,41 @@ import { SUPABASE } from './config.js';
 /** t191u · Minutos que ocupa en la agenda el servicio que se está reservando.
  *  Maquillaje: 30 min (Tania maquilla en media hora), así 14:00 y 14:30 conviven.
  *  Cursos de perfeccionamiento y demás servicios: su duración real. */
-export function duracionBloqueo(datos, sv) {
+export function duracionBloqueo(datos, sv, opts) {
+  const o = opts || {};
+  const det = Array.isArray(o.detallePersonas) && o.detallePersonas.length ? o.detallePersonas : null;
+  if (det) {
+    const mapa = o.serviciosMap || {};
+    let total = 0;
+    for (const it of det) {
+      const cant = Math.max(1, Math.min(500, Number(it.cantidad) || 1));
+      const info = mapa[it.servicio_id] || datos || sv || {};
+      const catIt = info.categoria || info.cat || 'maquillaje';
+      const esCursoIt = !!(info.perfAgenda || info.curso1d);
+      const durIt = info.duracionMin || info.dur || 60;
+      const conOndas = !!it.ondas && catIt !== 'academia';
+      total += cant * (catIt === 'maquillaje' && !esCursoIt ? (conOndas ? 60 : 30) : durIt + (conOndas ? 30 : 0));
+    }
+    return Math.max(30, total);
+  }
   const d = (datos && datos.duracionMin) || (sv && sv.duracionMin) || 60;
   const cat = (datos && datos.categoria) || (sv && sv.categoria);
   const esCurso = !!(datos && (datos.perfAgenda || datos.curso1d));
-  return cat === 'maquillaje' && !esCurso ? Math.min(d, 30) : d;
+  const conOndas = !!o.ondas && cat !== 'academia';
+  if (cat === 'maquillaje' && !esCurso) {
+    const cant = Math.max(1, Math.min(500, Number(o.personas) || 1));
+    return cant * (conOndas ? 60 : 30);
+  }
+  return d + (conOndas ? 30 : 0);
+}
+
+/** Formatea minutos como "30 min", "1 h", "1 h 30 min". */
+export function fmtDuracion(min) {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return m + ' min';
+  return r ? h + ' h ' + r + ' min' : h + ' h';
 }
 
 const DIAS = { do: 0, lu: 1, ma: 2, mi: 3, ju: 4, vi: 5, sa: 6 };

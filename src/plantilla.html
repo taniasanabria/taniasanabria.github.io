@@ -280,8 +280,19 @@
       </label>
       <label class="check" id="r-ondas-campo" hidden>
         <input type="checkbox" id="r-ondas" name="ondas">
-        <span>Añadir <strong>Peinado en ondas (rulos)</strong> · + <span id="r-ondas-monto">Gs. 130.000</span></span>
+        <span>Añadir <strong>Peinado en ondas (rulos)</strong> · + <span id="r-ondas-monto">Gs. 130.000</span> <small class="opcional">(1 h en total)</small></span>
       </label>
+      <div class="grupo-box" id="r-grupo-campo" hidden>
+        <div class="grupo-cab">
+          <div>
+            <strong>¿Vienen 2 o más personas?</strong>
+            <p class="campo-ayuda">Cada persona puede elegir su maquillaje y si incluye peinado (30 min sin peinado · 1 h con peinado).</p>
+          </div>
+          <button type="button" class="btn-grupo-add" id="r-grupo-activar">＋ Agregar otra persona</button>
+        </div>
+        <div class="grupo-lista" id="r-grupo-lista" hidden></div>
+        <button type="button" class="btn-grupo-add btn-grupo-mas" id="r-grupo-mas" hidden>＋ Agregar otra persona</button>
+      </div>
       <div class="resumen-total" id="r-resumen-total" aria-live="polite" hidden></div>
       <div class="campo">
         <label for="r-notas">Comentarios <span class="opcional">(opcional)</span></label>

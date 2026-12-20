@@ -7,7 +7,7 @@ import { detalleServicio, fotosDisponibles, indiceReservas, rutaFoto, seccionCat
 import { iniciarCarruseles, refrescarCarruseles } from './carrusel.js?v=20261214e';
 import { crearVisor } from './visor.js?v=20261214f';
 import { pintarMes, pintarHoras } from './agenda-ui.js?v=20261212a';
-import { sumarClases, escucharOcupacion, duracionBloqueo } from './ocupacion.js?v=20261219a';
+import { sumarClases, escucharOcupacion, duracionBloqueo, fmtDuracion } from './ocupacion.js?v=20261220c';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -205,15 +205,21 @@ async function generarHorasLibres(datos, silencioso = false) {
   let libres; let ocupados = [];
   try {
     // horarios_del_dia: todos los horarios con libre/ocupado (sin datos de nadie). Si aún no existe, horarios_libres.
+    const durReq = duracionActualReserva(datos);
     let todos = null;
     if (hayHorariosDelDia) {
-      try { todos = await rpc('horarios_del_dia', { p_fecha: fecha, p_servicio: datos.id }); } catch { hayHorariosDelDia = false; }
+      try {
+        const pH = { p_fecha: fecha, p_servicio: datos.id };
+        if (durReq) pH.p_duracion_min = durReq;
+        todos = await rpc('horarios_del_dia', pH);
+      } catch {
+        try { todos = await rpc('horarios_del_dia', { p_fecha: fecha, p_servicio: datos.id }); } catch { hayHorariosDelDia = false; }
+      }
     }
     if (Array.isArray(todos)) { libres = todos.filter((h) => h.libre); ocupados = todos.filter((h) => !h.libre); }
     else libres = await rpc('horarios_libres', { p_fecha: fecha, p_servicio: datos.id });
     // Clases presenciales de alumnas: también ocupan (si la base todavía no las cuenta, se suman acá).
-    const sv = (catalogo.servicios || []).find((x) => x.id === (datos.servicioId || datos.id));
-    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, duracionBloqueo(datos, sv)));
+    ({ libres, ocupados } = await sumarClases(rpc, fecha, libres, ocupados, durReq));
   } catch (err) {
     if (n !== pedidoHoras) return;
     if (silencioso) return;
@@ -268,15 +274,22 @@ async function pintarTiraDias(datos) {
   await cargarFeriados();
   let mapa = null;
   if (modoSupabase && datos && datos.usaTurno) {
-    const clave = datos.id + '|' + mesVisible;
+    const durReq = duracionActualReserva(datos);
+    const clave = datos.id + '|' + mesVisible + '|' + (durReq || 0);
     const c = cacheDias.get(clave);
     if (c && Date.now() - c.t < 60000) mapa = c.mapa;
     else {
       const desde = mesVisible + '-01' < hoy ? hoy : mesVisible + '-01';
       try {
         let dias;
-        try { dias = await rpc('calendario_reservas', { p_servicio: datos.id, p_desde: desde, p_dias: 42 }); }
-        catch { dias = (await rpc('dias_con_turnos', { p_servicio: datos.id, p_desde: desde, p_dias: 31 })).map((d) => ({ ...d, normales: d.costo_extra ? 0 : d.libres, viejo: true })); calendarioViejo = true; }
+        try {
+          const pC = { p_servicio: datos.id, p_desde: desde, p_dias: 42 };
+          if (durReq) pC.p_duracion_min = durReq;
+          dias = await rpc('calendario_reservas', pC);
+        } catch {
+          try { dias = await rpc('calendario_reservas', { p_servicio: datos.id, p_desde: desde, p_dias: 42 }); }
+          catch { dias = (await rpc('dias_con_turnos', { p_servicio: datos.id, p_desde: desde, p_dias: 31 })).map((d) => ({ ...d, normales: d.costo_extra ? 0 : d.libres, viejo: true })); calendarioViejo = true; }
+        }
         mapa = Object.fromEntries((dias || []).map((d) => [d.fecha, d]));
         cacheDias.set(clave, { t: Date.now(), mapa });
       } catch { mapa = null; }
@@ -390,30 +403,153 @@ function actualizarAvisoExtra() {
   actualizarTotal();
 }
 
+// t197u: lista editable de personas cuando reservan 2 o más (cada una elige maquillaje y si incluye peinado).
+let grupoPersonas = [];
+
+function serviciosMaquillaje() {
+  return Object.values(reservas || {}).filter((x) => x && x.categoria === 'maquillaje' && !x.perfAgenda);
+}
+
+function duracionActualReserva(datos) {
+  if (!datos) return 60;
+  const sv = (catalogo && catalogo.servicios || []).find((x) => x.id === (datos.servicioId || datos.id));
+  if (grupoPersonas.length) {
+    return duracionBloqueo(datos, sv, { detallePersonas: grupoPersonas, serviciosMap: reservas });
+  }
+  const ondas = !$('#r-ondas-campo').hidden && $('#r-ondas').checked;
+  const personas = !$('#r-personas-campo').hidden && $('#r-personas').value ? Math.max(1, Number($('#r-personas').value) || 1) : 1;
+  return duracionBloqueo(datos, sv, { ondas, personas: datos.categoria === 'maquillaje' ? personas : 1, serviciosMap: reservas });
+}
+
+function renderGrupoPersonas() {
+  const box = $('#r-grupo-campo');
+  const lista = $('#r-grupo-lista');
+  const btnAct = $('#r-grupo-activar');
+  const btnMas = $('#r-grupo-mas');
+  const datos = reservas[$('#r-servicio').value];
+  const esMaq = !!(datos && datos.categoria === 'maquillaje' && !datos.perfAgenda);
+  if (!box) return;
+  box.hidden = !esMaq;
+  if (!esMaq) {
+    grupoPersonas = [];
+    lista.hidden = true; lista.innerHTML = '';
+    btnMas.hidden = true;
+    return;
+  }
+  const activo = grupoPersonas.length > 0;
+  $('#r-ondas-campo').hidden = activo;
+  btnAct.hidden = activo;
+  lista.hidden = !activo;
+  btnMas.hidden = !activo;
+  if (!activo) { lista.innerHTML = ''; return; }
+  const ops = serviciosMaquillaje();
+  const ondasGs = ONDAS_GS();
+  lista.innerHTML = grupoPersonas.map((it, idx) => {
+    const d = reservas[it.servicio_id] || datos;
+    const cant = Math.max(1, Math.min(500, Number(it.cantidad) || 1));
+    const pUnit = numGs(d && d.precio);
+    const sub = cant * (pUnit + (it.ondas ? ondasGs : 0));
+    const dur = cant * (it.ondas ? 60 : 30);
+    return `<div class="grupo-item" data-gi="${idx}">
+      <div class="grupo-item-top">
+        <span>${cant > 1 ? `Grupo ${idx + 1} (${cant} personas)` : `Persona ${idx + 1}`}</span>
+        ${grupoPersonas.length > 1 ? `<button type="button" class="grupo-item-del" data-gdel="${idx}" aria-label="Quitar">✕ Quitar</button>` : ''}
+      </div>
+      <div class="grupo-item-grid">
+        <div>
+          <label>Maquillaje</label>
+          <select data-gsvc="${idx}">${ops.map((o) => `<option value="${esc(o.id)}"${o.id === it.servicio_id ? ' selected' : ''}>${esc(o.nombre)} (${esc(o.precio || '')})</option>`).join('')}</select>
+        </div>
+        <div>
+          <label>Cant.</label>
+          <input type="number" min="1" max="500" inputmode="numeric" data-gcant="${idx}" value="${cant}">
+        </div>
+      </div>
+      <div class="grupo-item-pie">
+        <label class="check"><input type="checkbox" data-gondas="${idx}"${it.ondas ? ' checked' : ''}><span>Peinado en ondas (+ ${gs(ondasGs)})</span></label>
+        <span class="grupo-item-sub">${fmtDuracion(dur)} · ${gs(sub)}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+let timerRecalcHoras = null;
+function refrescarDisponibilidadPorDuracion() {
+  const datos = reservas[$('#r-servicio').value];
+  if (!datos) return;
+  clearTimeout(timerRecalcHoras);
+  timerRecalcHoras = setTimeout(() => {
+    pintarTiraDias(datos);
+    if ($('#r-fecha').value) generarHoras({ silencioso: true });
+  }, 120);
+}
+
 /** Precio base + peinado en ondas + recargo (domingo/feriado/fuera de horario). El servidor lo vuelve a calcular. */
 function calcularTotal() {
   const datos = reservas[$('#r-servicio').value];
   if (!datos || (datos.categoria === 'academia' && !datos.perfAgenda) || datos.id === 'consulta') return null;
-  const base = numGs(datos.precio);
-  const ondas = $('#r-ondas').checked ? ONDAS_GS() : 0;
+  const ondasGs = ONDAS_GS();
   const recargo = esFueraDeHorario() ? RECARGO_GS() : 0;
-  return { base, ondas, recargo, total: base ? base + ondas + recargo : 0, desde: /a partir|desde/i.test(datos.precio || '') };
+  if (grupoPersonas.length) {
+    let base = 0; let ondas = 0; let sena = 0; let personas = 0; let duracion = 0; let desde = false;
+    const items = grupoPersonas.map((it) => {
+      const d = reservas[it.servicio_id] || datos;
+      const cant = Math.max(1, Math.min(500, Number(it.cantidad) || 1));
+      const pUnit = numGs(d && d.precio);
+      const sUnit = numGs(d && d.sena);
+      const oUnit = it.ondas ? ondasGs : 0;
+      const durUnit = it.ondas ? 60 : 30;
+      if (/a partir|desde/i.test((d && d.precio) || '')) desde = true;
+      base += cant * pUnit;
+      ondas += cant * oUnit;
+      sena += cant * sUnit;
+      personas += cant;
+      duracion += cant * durUnit;
+      return { servicio_id: d.id, nombre: d.nombre, cantidad: cant, ondas: !!it.ondas, subtotal: cant * (pUnit + oUnit), duracion: cant * durUnit };
+    });
+    return { base, ondas, recargo, sena, personas, duracion, total: base + ondas + recargo, desde, items };
+  }
+  const cant = datos.categoria === 'maquillaje' && !$('#r-personas-campo').hidden && $('#r-personas').value ? Math.max(1, Math.min(500, Number($('#r-personas').value) || 1)) : 1;
+  const base = numGs(datos.precio) * cant;
+  const ondas = ($('#r-ondas').checked ? ondasGs : 0) * cant;
+  const sena = numGs(datos.sena) * cant;
+  const duracion = duracionActualReserva(datos);
+  return { base, ondas, recargo, sena, personas: cant, duracion, total: base ? base + ondas + recargo : 0, desde: /a partir|desde/i.test(datos.precio || ''), items: null };
 }
 
 function actualizarTotal() {
   const caja = $('#r-resumen-total');
   const t = calcularTotal();
-  if (!t || !t.base || (!t.ondas && !t.recargo)) {
+  const datos = reservas[$('#r-servicio').value];
+  const mostrar = !!(t && t.base && (t.items || t.personas > 1 || t.ondas || t.recargo));
+  if (!mostrar) {
     caja.hidden = true; caja.innerHTML = '';
   } else {
     caja.hidden = false;
-    caja.innerHTML = `<p><span>Servicio</span><span>${t.desde ? 'desde ' : ''}${gs(t.base)}</span></p>`
-      + (t.ondas ? `<p><span>Peinado en ondas (rulos)</span><span>+ ${gs(t.ondas)}</span></p>` : '')
-      + (t.recargo ? `<p><span>Domingo / feriado / fuera de horario</span><span>+ ${gs(t.recargo)}</span></p>` : '')
-      + `<p class="rt-total"><span>Total${t.desde ? ' estimado' : ''}</span><span>${gs(t.total)}</span></p>`;
+    let html = '';
+    if (t.items) {
+      html = t.items.map((it) => `<p><span>${it.cantidad}× ${esc(it.nombre)}${it.ondas ? ' + peinado' : ''} <small>(${fmtDuracion(it.duracion)})</small></span><span>${gs(it.subtotal)}</span></p>`).join('');
+    } else {
+      html = `<p><span>${t.personas > 1 ? t.personas + '× ' : ''}Servicio</span><span>${t.desde ? 'desde ' : ''}${gs(t.base)}</span></p>`
+        + (t.ondas ? `<p><span>Peinado en ondas (rulos)${t.personas > 1 ? ' × ' + t.personas : ''}</span><span>+ ${gs(t.ondas)}</span></p>` : '');
+    }
+    if (t.recargo) html += `<p><span>Domingo / feriado / fuera de horario</span><span>+ ${gs(t.recargo)}</span></p>`;
+    html += `<p class="rt-total"><span>Total${t.desde ? ' estimado' : ''}${t.personas > 1 ? ` (${t.personas} personas)` : ''}</span><span>${gs(t.total)}</span></p>`;
+    if (t.duracion) html += `<p class="rt-meta"><span>Tiempo reservado en agenda</span><span>${fmtDuracion(t.duracion)}</span></p>`;
+    caja.innerHTML = html;
   }
-  const datos = reservas[$('#r-servicio').value];
-  if (datos && datos.sena && t && t.base) $('#r-pago-total').textContent = (t.ondas || t.recargo) ? gs(t.total) : (datos.precio || 'a confirmar');
+  const titH = $('#r-horas-titulo');
+  if (titH && t && t.duracion && (t.personas > 1 || t.ondas)) {
+    titH.textContent = `2. Elegí el horario (bloque de ${fmtDuracion(t.duracion)})`;
+  } else if (titH) {
+    titH.textContent = '2. Elegí el horario';
+  }
+  if (datos && datos.sena && t && t.base) {
+    const senaTxt = t.sena && (t.personas > 1 || t.items) ? gs(t.sena) : datos.sena;
+    $('#r-sena').textContent = senaTxt;
+    $('#r-pago-sena').textContent = senaTxt;
+    $('#r-pago-total').textContent = (t.items || t.personas > 1 || t.ondas || t.recargo) ? gs(t.total) : (datos.precio || 'a confirmar');
+  }
 }
 
 function actualizarServicio() {
@@ -427,12 +563,18 @@ function actualizarServicio() {
   } else if (datos && datos.categoria === 'academia') {
     info.innerHTML = `${esc(info.textContent)} · <button type="button" class="btn-link" data-reservar="${esc(datos.id)}">Inscribite online y pagá por transferencia o QR</button>`;
   }
+  if (!datos || datos.categoria !== 'maquillaje' || datos.perfAgenda) {
+    grupoPersonas = [];
+  } else if (grupoPersonas.length) {
+    grupoPersonas[0].servicio_id = datos.id;
+  }
   $('#r-tocado-campo').hidden = !(datos && datos.permiteTocado);
-  $('#r-ondas-campo').hidden = !(datos && datos.categoria !== 'academia' && datos.id !== 'consulta');
+  $('#r-ondas-campo').hidden = !(datos && datos.categoria !== 'academia' && datos.id !== 'consulta') || grupoPersonas.length > 0;
   $('#r-ondas-monto').textContent = gs(ONDAS_GS());
-  if ($('#r-ondas-campo').hidden) $('#r-ondas').checked = false;
+  if ($('#r-ondas-campo').hidden && !grupoPersonas.length) $('#r-ondas').checked = false;
   if ($('#r-tocado-campo').hidden) $('#r-tocado').checked = false;
-  $('#r-personas-campo').hidden = !(datos && (datos.esEvento || /^maquillaje-(social|alta)/.test(datos.id)));
+  $('#r-personas-campo').hidden = !(datos && datos.esEvento);
+  renderGrupoPersonas();
   const conSena = !!(datos && datos.sena);
   $('#r-politica').hidden = !conSena;
   if (conSena) {
@@ -442,6 +584,7 @@ function actualizarServicio() {
     $('#form-reserva').querySelector('input[name="pago"][value="seña"]').checked = true;
   }
   $('#r-acepto').checked = false;
+  actualizarTotal();
   generarHoras();
 }
 
@@ -466,6 +609,7 @@ function abrirReserva(idServicio, origen, { forzar = false } = {}) {
   $('#reserva-ok').hidden = true;
   $('#r-error').textContent = '';
   $$('.campo-invalido', form).forEach((el) => el.classList.remove('campo-invalido'));
+  grupoPersonas = [];
   const sel = $('#r-servicio');
   sel.value = idServicio && reservas[idServicio] ? idServicio : '';
   $('#r-fecha').min = hoyPY();
@@ -584,13 +728,20 @@ async function enviarReserva(e) {
   const aCoordinar = f.hora.value === 'a coordinar';
   const horaLocal = aCoordinar ? '' : (opcionHora && opcionHora.dataset.hora) || f.hora.value;
   const horaTexto = aCoordinar ? 'A coordinar' : `${horaLocal} hs`;
-  let servicio = datos.nombre;
-  if (f.tocado.checked) servicio += ' + Añadir Tocado Exclusivo';
-  if (!$('#r-ondas-campo').hidden && f.ondas.checked) servicio += ' + Peinado en ondas';
-  const personas = !$('#r-personas-campo').hidden && f.personas.value ? Number(f.personas.value) : null;
   const extra = esFueraDeHorario();
   const totales = calcularTotal();
-  const ondas = !$('#r-ondas-campo').hidden && f.ondas.checked;
+  const detallePayload = grupoPersonas.length
+    ? grupoPersonas.map((it) => ({ servicio_id: it.servicio_id, cantidad: Math.max(1, Math.min(500, Number(it.cantidad) || 1)), ondas: !!it.ondas }))
+    : null;
+  const personas = detallePayload
+    ? (totales ? totales.personas : detallePayload.reduce((a, x) => a + x.cantidad, 0))
+    : (!$('#r-personas-campo').hidden && f.personas.value ? Number(f.personas.value) : null);
+  const ondas = detallePayload ? detallePayload.some((x) => x.ondas) : (!$('#r-ondas-campo').hidden && f.ondas.checked);
+  let servicio = detallePayload && totales && totales.items
+    ? `${totales.personas} personas: ` + totales.items.map((it) => `${it.cantidad > 1 ? it.cantidad + '× ' : ''}${it.nombre}${it.ondas ? ' + peinado' : ''}`).join(' + ')
+    : datos.nombre;
+  if (f.tocado.checked) servicio += ' + Añadir Tocado Exclusivo';
+  if (!detallePayload && ondas) servicio += ' + Peinado en ondas';
 
   const lineas = [
     '📱 *--- NUEVA SOLICITUD WEB ---*',
@@ -598,19 +749,24 @@ async function enviarReserva(e) {
     `📞 *Teléfono:* ${f.telefono.value.trim()}`,
     `💅 *Servicio:* ${servicio}`,
   ];
-  if (datos.precio) lineas.push(`💰 *Valor de Referencia:* ${datos.precio}`);
+  if (detallePayload && totales && totales.items) {
+    totales.items.forEach((it) => lineas.push(`   • ${it.cantidad}× ${it.nombre}${it.ondas ? ' + Peinado en ondas' : ''} (${fmtDuracion(it.duracion)}) — ${gs(it.subtotal)}`));
+  } else if (datos.precio) {
+    lineas.push(`💰 *Valor de Referencia:* ${datos.precio}`);
+  }
   lineas.push(`📅 *Fecha preferida:* ${fechaTexto}`);
-  lineas.push(`🕒 *Horario preferido:* ${horaTexto}`);
-  if (personas) lineas.push(`👥 *Personas:* ${personas}`);
-  if (ondas) lineas.push(`💇‍♀️ *Peinado en ondas (rulos):* + ${gs(ONDAS_GS())}`);
+  lineas.push(`🕒 *Horario preferido:* ${horaTexto}${totales && totales.duracion ? ` (${fmtDuracion(totales.duracion)})` : ''}`);
+  if (personas && personas > 1) lineas.push(`👥 *Personas:* ${personas}`);
+  if (!detallePayload && ondas) lineas.push(`💇‍♀️ *Peinado en ondas (rulos):* + ${gs(ONDAS_GS())}`);
   if (extra && totales) lineas.push(`⚠️ *Domingo / feriado / fuera de horario:* + ${gs(RECARGO_GS())}`);
-  if (totales && totales.base && (totales.ondas || totales.recargo)) lineas.push(`🧾 *Total${totales.desde ? ' estimado' : ''}:* ${gs(totales.total)}`);
+  if (totales && totales.base && (detallePayload || (personas && personas > 1) || totales.ondas || totales.recargo)) lineas.push(`🧾 *Total${totales.desde ? ' estimado' : ''}:* ${gs(totales.total)}`);
   if (f.notas.value.trim()) lineas.push(`📝 *Comentarios:* ${f.notas.value.trim()}`);
+  const senaTxt = totales && totales.sena && (detallePayload || (personas && personas > 1)) ? gs(totales.sena) : datos.sena;
   if (datos.sena) {
-    const pago = f.pago.value === 'total' ? `Total (${totales && totales.base && (totales.ondas || totales.recargo) ? gs(totales.total) : datos.precio || 'a confirmar'})` : `Solo la seña (${datos.sena})`;
+    const pago = f.pago.value === 'total' ? `Total (${totales && totales.base && (detallePayload || (personas && personas > 1) || totales.ondas || totales.recargo) ? gs(totales.total) : datos.precio || 'a confirmar'})` : `Solo la seña (${senaTxt})`;
     lineas.push(`💳 *Forma de reserva:* ${pago}`);
   }
-  lineas.push(datos.sena ? `✅ *Acepta política de seña previa (${datos.sena}).*` : '✅ *Consultas y diseño personalizado (Sin seña previa).*');
+  lineas.push(datos.sena ? `✅ *Acepta política de seña previa (${senaTxt}).*` : '✅ *Consultas y diseño personalizado (Sin seña previa).*');
   lineas.push('*---------------------------------------*');
   lineas.push(`¡Hola Tania! Me contacto porque quisiera ${datos.accion}, por favor.`);
   // api.whatsapp.com directo: la redirección de wa.me rompe los emojis del texto.
@@ -622,7 +778,10 @@ async function enviarReserva(e) {
 
   if (!modoSupabase) { mostrarReservaOk({ registrada: false, url, resumen, abrir: true }); return; }
 
-  const notas = [f.tocado.checked ? 'Quiere añadir Tocado Exclusivo.' : '', ondas ? 'Peinado en ondas (rulos).' : '', f.notas.value.trim()].filter(Boolean).join(' ');
+  const detNotas = detallePayload && totales && totales.items
+    ? 'Detalle: ' + totales.items.map((it) => `${it.cantidad}x ${it.nombre}${it.ondas ? ' + peinado' : ''}`).join(', ') + '.'
+    : '';
+  const notas = [f.tocado.checked ? 'Quiere añadir Tocado Exclusivo.' : '', !detallePayload && ondas ? 'Peinado en ondas (rulos).' : '', detNotas, f.notas.value.trim()].filter(Boolean).join(' ');
   const args = {
     p_servicio: datos.id,
     p_nombre: f.nombre.value.trim(),
@@ -635,9 +794,8 @@ async function enviarReserva(e) {
     p_fecha_preferida: f.fecha.value,
     p_hora_preferida: aCoordinar ? 'a coordinar' : horaLocal,
   };
-  // p_ondas solo si se eligió: así las reservas sin peinado funcionan aunque la base todavía no tenga el parámetro.
-  // El servidor suma el adicional y el recargo (no se confía en el navegador).
   if (ondas) args.p_ondas = true;
+  if (detallePayload) args.p_detalle_personas = detallePayload;
   if (!aCoordinar) {
     args.p_inicio = datos.usaTurno ? f.hora.value : `${f.fecha.value}T${horaLocal}:00${desfaseZona(catalogo.negocio.zonaHoraria || 'Etc/GMT+3', f.fecha.value)}`;
   }
@@ -645,7 +803,12 @@ async function enviarReserva(e) {
   boton.disabled = true;
   $('#r-enviar-texto').textContent = 'Enviando…';
   try {
-    const r = await rpc('crear_reserva', args);
+    let r;
+    try { r = await rpc('crear_reserva', args); }
+    catch (errRpc) {
+      if (args.p_detalle_personas) { const { p_detalle_personas, ...sinDet } = args; r = await rpc('crear_reserva', sinDet); }
+      else throw errRpc;
+    }
     if (!r || r.ok === false) throw Object.assign(new Error('reserva'), { codigo: (r && r.error) || 'ERROR' });
     mostrarReservaOk({ registrada: true, url, resumen, id: r.id, texto: lineas.join('\n'), borrador: r.estado === 'borrador' });
   } catch (err) {
@@ -674,7 +837,74 @@ function prepararReserva() {
   $('#r-fecha').addEventListener('change', generarHoras);
   $('#r-hora').addEventListener('change', () => { actualizarAvisoExtra(); refrescarHoras(); });
   $('#r-fecha').addEventListener('change', marcarDiaElegido);
-  $('#r-ondas').addEventListener('change', actualizarTotal);
+  $('#r-ondas').addEventListener('change', () => { actualizarTotal(); refrescarDisponibilidadPorDuracion(); });
+  $('#r-grupo-activar').addEventListener('click', () => {
+    const datos = reservas[$('#r-servicio').value];
+    if (!datos || datos.categoria !== 'maquillaje') return;
+    grupoPersonas = [
+      { servicio_id: datos.id, cantidad: 1, ondas: $('#r-ondas').checked },
+      { servicio_id: datos.id, cantidad: 1, ondas: false },
+    ];
+    renderGrupoPersonas();
+    actualizarTotal();
+    refrescarDisponibilidadPorDuracion();
+  });
+  $('#r-grupo-mas').addEventListener('click', () => {
+    const datos = reservas[$('#r-servicio').value];
+    const baseId = (grupoPersonas[grupoPersonas.length - 1] && grupoPersonas[grupoPersonas.length - 1].servicio_id) || (datos && datos.id);
+    grupoPersonas.push({ servicio_id: baseId, cantidad: 1, ondas: false });
+    renderGrupoPersonas();
+    actualizarTotal();
+    refrescarDisponibilidadPorDuracion();
+  });
+  $('#r-grupo-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-gdel]');
+    if (!b) return;
+    const idx = Number(b.dataset.gdel);
+    grupoPersonas.splice(idx, 1);
+    if (grupoPersonas.length === 1 && (Number(grupoPersonas[0].cantidad) || 1) === 1) {
+      $('#r-servicio').value = grupoPersonas[0].servicio_id;
+      $('#r-ondas').checked = !!grupoPersonas[0].ondas;
+      grupoPersonas = [];
+    }
+    renderGrupoPersonas();
+    actualizarTotal();
+    refrescarDisponibilidadPorDuracion();
+  });
+  const onGrupoCambio = (e) => {
+    const el = e.target;
+    if (el.dataset.gsvc !== undefined) {
+      const i = Number(el.dataset.gsvc);
+      if (grupoPersonas[i]) grupoPersonas[i].servicio_id = el.value;
+      if (i === 0) $('#r-servicio').value = el.value;
+    } else if (el.dataset.gcant !== undefined) {
+      const i = Number(el.dataset.gcant);
+      if (grupoPersonas[i]) grupoPersonas[i].cantidad = Math.max(1, Math.min(500, Number(el.value) || 1));
+    } else if (el.dataset.gondas !== undefined) {
+      const i = Number(el.dataset.gondas);
+      if (grupoPersonas[i]) grupoPersonas[i].ondas = !!el.checked;
+    } else return;
+    renderGrupoPersonas();
+    actualizarTotal();
+    refrescarDisponibilidadPorDuracion();
+  };
+  $('#r-grupo-lista').addEventListener('change', onGrupoCambio);
+  $('#r-grupo-lista').addEventListener('input', (e) => {
+    if (e.target.dataset.gcant === undefined) return;
+    const i = Number(e.target.dataset.gcant);
+    const v = Math.max(1, Math.min(500, Number(e.target.value) || 1));
+    if (grupoPersonas[i]) grupoPersonas[i].cantidad = v;
+    const itemEl = e.target.closest('.grupo-item');
+    const subEl = itemEl && itemEl.querySelector('.grupo-item-sub');
+    const topSp = itemEl && itemEl.querySelector('.grupo-item-top span');
+    const d = reservas[grupoPersonas[i].servicio_id];
+    const pUnit = numGs(d && d.precio);
+    const dur = v * (grupoPersonas[i].ondas ? 60 : 30);
+    if (subEl) subEl.textContent = `${fmtDuracion(dur)} · ${gs(v * (pUnit + (grupoPersonas[i].ondas ? ONDAS_GS() : 0)))}`;
+    if (topSp) topSp.textContent = v > 1 ? `Grupo ${i + 1} (${v} personas)` : `Persona ${i + 1}`;
+    actualizarTotal();
+    refrescarDisponibilidadPorDuracion();
+  });
   $('#r-dias-tira-lista').addEventListener('click', (e) => {
     const b = e.target.closest('.mes-nav[data-mes]');
     if (!b || b.disabled) return;

@@ -289,6 +289,11 @@ function tarjetaCita(r, { nueva = false } = {}) {
   if (r.costo_extra) etiquetas.push('<span class="etiqueta extra">Costo adicional</span>');
   if (r.sena_ref || r.pago === 'total') etiquetas.push(`<span class="etiqueta">${r.pago === 'total' ? 'Paga el total' + (r.precio_ref ? ': ' + esc(r.precio_ref) : '') : 'Seña ' + esc(r.sena_ref || '')}</span>`);
   if (r.personas) etiquetas.push(`<span class="etiqueta">${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}</span>`);
+  if (r.total_gs) etiquetas.push(`<span class="etiqueta">Total: Gs. ${Number(r.total_gs).toLocaleString('es-PY')}</span>`);
+  if (r.inicio && (r.fin_bloqueo || r.fin)) {
+    const minsB = Math.round((new Date(r.fin_bloqueo || r.fin) - new Date(r.inicio)) / 6e4);
+    if (minsB > 0) etiquetas.push(`<span class="etiqueta">⏱ ${minsB >= 60 ? Math.floor(minsB / 60) + ' h' + (minsB % 60 ? ' ' + (minsB % 60) + ' min' : '') : minsB + ' min'}</span>`);
+  }
   if (!r.bloquea && r.inicio) etiquetas.push('<span class="etiqueta">No ocupa agenda</span>');
   etiquetas.push(`<span class="etiqueta">${r.origen === 'web' ? 'Desde la web' : r.origen === 'app' ? (r.app_fuente === 'calendario' ? '📅 Desde el calendario (app)' : '📱 Desde la app') : 'Cargada a mano'}</span>`);
   let acciones = '';
@@ -309,6 +314,7 @@ function tarjetaCita(r, { nueva = false } = {}) {
   return `<article class="cita estado-${r.estado}${nueva ? ' nueva' : ''}" data-reserva="${r.id}">
     <div class="cita-cuando">${esc(textoCuando(r))}</div>
     <div class="cita-servicio">${esc(r.servicio_nombre)}</div>
+    ${Array.isArray(r.detalle_personas) && r.detalle_personas.length ? `<p class="cita-notas">👥 ${r.detalle_personas.map((x) => `${Number(x.cantidad) || 1}× ${esc(x.nombre || x.servicio_id)}${x.ondas ? ' + peinado' : ''}`).join(' · ')}</p>` : ''}
     <div class="cita-cliente">${esc(r.cliente_nombre)} · <a href="tel:${esc(r.cliente_telefono.replace(/[^\d+]/g, ''))}">${esc(r.cliente_telefono)}</a>${r.cliente_email ? ` · <a href="mailto:${esc(r.cliente_email)}">${esc(r.cliente_email)}</a>` : ''}</div>
     ${r.notas ? `<p class="cita-notas">📝 ${esc(r.notas)}</p>` : ''}
     <div class="etiquetas">${etiquetas.join('')}</div>

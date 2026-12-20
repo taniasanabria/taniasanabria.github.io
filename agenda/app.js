@@ -69,11 +69,35 @@ const saldoT=t=>Math.max(0,num(t.precio)-pagadoT(t));
 function estadoPago(t){const p=pagadoT(t);if(p>=num(t.precio)&&num(t.precio)>0)return['Pagado','ok'];if(p>=num(t.sena)&&p>0)return['Seña ok','warn'];if(p>0)return['Seña parcial','warn'];return['Sin seña','bad']}
 const ESTT={pendiente:['Pendiente','warn'],confirmada:['Confirmada','ok'],realizada:['Concluido','ok'],cancelada:['Cancelada','bad']};
 const activos=()=>DB.turnos.filter(t=>t.estado!=='cancelada');
-/** t191u · Un turno de maquillaje ocupa 30 min en la agenda: otro turno 30 min despues (14:00 y 14:30) es valido.
- *  Estetica/eventos y cursos de perfeccionamiento siguen ocupando su duracion. */
+/** t191u + t197u/t198u · Maquillaje ocupa 30 min por persona sin peinado y 60 min (1 h) con peinado.
+ *  Si hay detallePersonas (2+ personas o distintos servicios), se suma la duracion de todas.
+ *  Estetica/eventos y cursos de perfeccionamiento siguen ocupando su duracion real. */
 const BLOQUE_MAQUILLAJE_MIN=30;
-function esMaquillajeTurno(t){if(!t||!t.servicio)return false;const s=svc(t.servicio);return !!s&&s.cat==='maquillaje'&&!s.curso1d}
-function durOcupa(t){const d=num(t&&t.dur)||60;return esMaquillajeTurno(t)?Math.min(d,BLOQUE_MAQUILLAJE_MIN):d}
+const ONDAS_GS=130000;
+function fmtDurMin(m){const n=Math.max(0,Math.round(Number(m)||0)),h=Math.floor(n/60),r=n%60;return !h?n+' min':(r?h+' h '+r+' min':h+' h')}
+function esMaquillajeSvc(id){if(!id)return false;const s=svc(id);return !!s&&s.cat==='maquillaje'&&!s.curso1d}
+function esMaquillajeTurno(t){if(!t||!t.servicio)return false;return esMaquillajeSvc(t.servicio)}
+function normDetallePersonas(det,defSvc){if(!Array.isArray(det)||!det.length)return null;
+ return det.map(it=>{const sid=(it&&it.servicio_id)||defSvc||'maquillaje-social',s=svc(sid),cant=Math.max(1,Math.min(500,num(it&&it.cantidad)||1)),ondas=!!(it&&it.ondas)&&s.cat!=='academia';
+  const esMaq=esMaquillajeSvc(sid),durUnit=esMaq?(ondas?60:30):(num(s.dur)||60)+(ondas?30:0),pUnit=num(s.precio),sUnit=num(s.sena),oUnit=ondas?ONDAS_GS:0;
+  return{servicio_id:sid,nombre:s.nombre,cantidad:cant,ondas,precio_unit:pUnit,sena_unit:sUnit,ondas_gs:oUnit,dur_min:durUnit}})}
+function calcMultipersona(t){const s=svc(t&&t.servicio),rec=num(t&&t.recargo),det=normDetallePersonas(t&&t.detallePersonas,t&&t.servicio);
+ if(det){let personas=0,dur=0,base=0,ondas=0,sena=0;const partes=[];
+  det.forEach(it=>{personas+=it.cantidad;dur+=it.cantidad*it.dur_min;base+=it.cantidad*it.precio_unit;ondas+=it.cantidad*it.ondas_gs;sena+=it.cantidad*it.sena_unit;
+   partes.push((it.cantidad>1?it.cantidad+'× ':'')+it.nombre+(it.ondas?' + peinado':''))});
+  const resumen=personas>1||det.length>1?(personas+' personas: '+partes.join(' + ')):(partes[0]||s.nombre);
+  return{personas,dur,base,ondas,sena,total:base+ondas+rec,det,resumen}}
+ if(esMaquillajeTurno(t)){const cant=Math.max(1,Math.min(500,num(t&&t.personas)||1)),conO=num(t&&t.ondas)>0||t&&t.ondas===true;
+  const dur=cant*(conO?60:30),base=num(s.precio)*cant,ondas=conO?ONDAS_GS*cant:0,sena=num(s.sena)*cant;
+  const resumen=cant>1?(cant+' personas: '+s.nombre+(conO?' + peinado':'')):(s.nombre+(conO?' + peinado':''));
+  return{personas:cant,dur,base,ondas,sena,total:base+ondas+rec,det:null,resumen}}
+ const d=num(t&&t.dur)||num(s.dur)||60,conO=num(t&&t.ondas)>0||t&&t.ondas===true,ondas=conO&&s.cat!=='academia'?ONDAS_GS:0;
+ const base=s.porHora?num(s.precio)*Math.max(1,Math.round(d/60)):num(s.precio);
+ return{personas:Math.max(1,num(t&&t.personas)||1),dur:d,base,ondas,sena:num(s.sena),total:base+ondas+rec,det:null,resumen:s.nombre+(conO?' + peinado':'')}}
+function durOcupa(t){if(!t)return 60;const det=normDetallePersonas(t.detallePersonas,t.servicio);
+ if(det)return Math.max(30,det.reduce((a,it)=>a+it.cantidad*it.dur_min,0));
+ if(esMaquillajeTurno(t)){const cant=Math.max(1,Math.min(500,num(t.personas)||1));return cant*((num(t.ondas)>0||t.ondas===true)?60:BLOQUE_MAQUILLAJE_MIN)}
+ return num(t.dur)||60}
 function conflictos(t){const a=mins(t.hora),b=a+durOcupa(t);return activos().filter(o=>o.id!==t.id&&o.fecha===t.fecha&&mins(o.hora)<b&&a<mins(o.hora)+durOcupa(o))}
 /** t135u · Clases presenciales que chocan con [hora, hora+dur) ese día (las virtuales no ocupan horario). */
 function clasesChoque(t){if(!t.fecha||!t.hora)return[];const a=mins(t.hora),b=a+durOcupa(t);
@@ -87,7 +111,7 @@ const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStar
 /** Todo lo que ocupa ese horario: turnos + clases. */
 const choques=t=>conflictos(t).concat(clasesChoque(t));
 function fueraHorario(f,h,dur){const d=pd(f).getDay(),r=NEGOCIO.horario[d];if(!r)return 'Domingo: solo con turno previo y costo adicional.';if(mins(h)<mins(r[0])||mins(h)+dur>mins(r[1]))return 'Fuera del horario habitual ('+r[0]+'–'+r[1]+'): aplica costo adicional.';return ''}
-function msgTurno(t){const s=svc(t.servicio);return `¡Hola ${nom1(t.nombre)}! 💄 Soy Tania Sanabria. Te recuerdo tu turno de *${s.nombre}*${t.ondas?' + peinado en ondas':''} el *${fLarga(t.fecha)}* a las *${t.hora} hs*.\n📍 ${NEGOCIO.direccion}.`+(NEGOCIO.mapa?`\n🗺️ Ubicación: ${NEGOCIO.mapa}`:'')+`\nRecordá venir con el rostro limpio. 10 min de tolerancia. ¡Te espero! ✨`}
+function msgTurno(t){const s=svc(t.servicio),c=calcMultipersona(t),lbl=(t.detallePersonas&&t.detallePersonas.length||num(t.personas)>1)?c.resumen:(s.nombre+(t.ondas?' + peinado en ondas':''));return `¡Hola ${nom1(t.nombre)}! 💄 Soy Tania Sanabria. Te recuerdo tu turno de *${lbl}* el *${fLarga(t.fecha)}* a las *${t.hora} hs*.\n📍 ${NEGOCIO.direccion}.`+(NEGOCIO.mapa?`\n🗺️ Ubicación: ${NEGOCIO.mapa}`:'')+`\nRecordá venir con el rostro limpio. 10 min de tolerancia. ¡Te espero! ✨`}
 
 /* ---------- Alumnas ---------- */
 function genCuotas(a){const c=cur(a.curso);const out=[];const n=c.tipo==='mensual'?num(a.meses||c.meses):1;const d0=pd(a.inicio);const dia=c.tipo==='mensual'?(num(a.diaVenc)||d0.getDate()):d0.getDate();
@@ -153,9 +177,11 @@ let _renderHtml=null,_renderV=null;
 function render(){const h=({hoy:vHoy,agenda:vAgenda,clientas:vClientas,alumnas:vAlumnas,ajustes:vAjustes})[V]();const v=$('#view');
  if(h===_renderHtml&&V===_renderV&&v.childNodes.length)return;_renderHtml=h;_renderV=V;v.innerHTML=h}
 function renderForzar(){_renderHtml=null;render()}
-function cardT(t,showDate){const s=svc(t.servicio),c=cat(s.cat),[ep,ec]=estadoPago(t),[et,etc]=ESTT[t.estado]||ESTT.pendiente,sal=saldoT(t),late=t.fecha<today()&&sal>0&&t.estado!=='cancelada';
- return `<div class="card ${late?'over':''}" data-t="${t.id}"><div class="bar" style="background:${c.color}"></div><div class="tm">${typeof sinHora==='function'&&sinHora(t)?'<b style="font-size:12px;line-height:1.1">A coor-<br>dinar</b>':'<b>'+t.hora+'</b>'}<small>${showDate?fCorta(t.fecha):num(t.dur)+' min'}</small></div>
- <div class="bd"><b>${esc(t.nombre)}</b><p>${esc(SERVICIOS.find(x=>x.id===t.servicio)?s.nombre:(t.servicioNombre||s.nombre))}</p><p style="margin-top:5px"><span class="chip ${etc}">${et}</span> <span class="chip ${ec}">${ep}</span>${t.webId?' <span class="chip">🌐 Web</span>':''}${typeof chipComp==='function'?chipComp(t):''}</p></div>
+function cardT(t,showDate){const s=svc(t.servicio),c=cat(s.cat),[ep,ec]=estadoPago(t),[et,etc]=ESTT[t.estado]||ESTT.pendiente,sal=saldoT(t),late=t.fecha<today()&&sal>0&&t.estado!=='cancelada',durM=durOcupa(t),pers=Math.max(1,num(t.personas)||1);
+ const det=normDetallePersonas(t.detallePersonas,t.servicio);
+ const srvTxt=det&&det.length>1?det.map(x=>(x.cantidad>1?x.cantidad+'× ':'')+x.nombre+(x.ondas?' + peinado':'')).join(' · '):(SERVICIOS.find(x=>x.id===t.servicio)?s.nombre:(t.servicioNombre||s.nombre))+(num(t.ondas)>0&&!det?' + peinado':'');
+ return `<div class="card ${late?'over':''}" data-t="${t.id}"><div class="bar" style="background:${c.color}"></div><div class="tm">${typeof sinHora==='function'&&sinHora(t)?'<b style="font-size:12px;line-height:1.1">A coor-<br>dinar</b>':'<b>'+t.hora+'</b>'}<small>${showDate?fCorta(t.fecha):fmtDurMin(durM)}</small></div>
+ <div class="bd"><b>${esc(t.nombre)}</b><p>${esc(srvTxt)}</p><p style="margin-top:5px"><span class="chip ${etc}">${et}</span> <span class="chip ${ec}">${ep}</span>${pers>1?' <span class="chip">👥 '+pers+' pers.</span>':''}${t.webId?' <span class="chip">🌐 Web</span>':''}${typeof chipComp==='function'?chipComp(t):''}</p></div>
  <div class="rt">${sal?`<small>Saldo</small><div class="money">${gs(sal)}</div>`:'<span class="chip ok">✓</span>'}</div>
  <button class="wa" data-wat="${t.id}" aria-label="WhatsApp">✆</button></div>`}
 /** 1.14.0 · Modalidad: 'presencial' (en la academia) o 'virtual' (aula online). Sin dato → la de la web, si no presencial. */
@@ -222,14 +248,35 @@ function sheet(t,html,bind){$('#sheetT').textContent=t;$('#sheetB').innerHTML=ht
 function close(){$('#sheet').classList.add('hidden');stack=[];render()}
 window.goBack=()=>{if(!$('#sheet').classList.contains('hidden')){close();return true}if(!$('#sb').classList.contains('hidden')){$('#sbX').click();return true}if(V!=='hoy'){go('hoy');return true}return false};
 
-function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?calSel:today());nuevoFecha=null;t=t||{id:uid(),fecha:fN,hora:'10:00',servicio:'',estado:'pendiente',pagos:[],personas:1,pagoOp:'sena'};
+function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?calSel:today());nuevoFecha=null;t=t?JSON.parse(JSON.stringify(t)):{id:uid(),fecha:fN,hora:'10:00',servicio:'',estado:'pendiente',pagos:[],personas:1,pagoOp:'sena'};
  let selCat=t.servicio?svc(t.servicio).cat:'maquillaje';
+ const maqSvcs=()=>SERVICIOS.filter(s=>s.cat==='maquillaje'&&!s.curso1d);
+ const aplicarRecalc=(b)=>{const c=calcMultipersona(t);t.personas=c.personas;t.dur=c.dur;t.precio=c.total;t.sena=c.sena;t.ondas=c.ondas;
+  if(c.det){t.detallePersonas=c.det;t.servicio=c.det[0].servicio_id;t.servicioNombre=c.resumen}else if(t.servicio){t.servicioNombre=c.resumen}
+  if(!b)return;const fp=b.querySelector('#fp'),fd=b.querySelector('#fd'),fpr=b.querySelector('#fpr'),fse=b.querySelector('#fse');
+  if(fp)fp.value=t.personas;if(fd)fd.value=t.dur;if(fpr)fpr.value=t.precio?num(t.precio).toLocaleString('es-PY'):'';if(fse)fse.value=t.sena!=null?num(t.sena).toLocaleString('es-PY'):''};
+ const bloqueMp=()=>{const esMaq=esMaquillajeTurno(t)||(Array.isArray(t.detallePersonas)&&t.detallePersonas.length>0);if(!esMaq)return '';
+  const det=normDetallePersonas(t.detallePersonas,t.servicio),ops=maqSvcs();
+  if(!det){const conO=num(t.ondas)>0||t.ondas===true;
+   return `<div class="mp-box" id="mp-box"><div class="mp-top"><b>Personas y peinado</b><small>30 min sin peinado · 1 h con peinado</small></div>
+    <label class="mp-chk"><input type="checkbox" id="f-ondas" ${conO?'checked':''}><span>💇‍♀️ Peinado en ondas (rulos) · + ${gs(ONDAS_GS)} c/u</span></label>
+    <button type="button" class="mp-btn" id="mp-init">＋ Agregar otra persona (distinto maquillaje o peinado)</button></div>`}
+  return `<div class="mp-box" id="mp-box"><div class="mp-top"><b>Personas en esta reserva (${det.reduce((a,x)=>a+x.cantidad,0)})</b><small>Tiempo total: ${fmtDurMin(det.reduce((a,x)=>a+x.cantidad*x.dur_min,0))}</small></div>
+   <div class="mp-list">${det.map((it,i)=>`<div class="mp-row" data-mi="${i}">
+    <div class="mp-row-h"><span>${it.cantidad>1?'Grupo '+(i+1)+' ('+it.cantidad+' pers.)':'Persona '+(i+1)}</span>${det.length>1?`<button type="button" class="mp-del" data-mdel="${i}">✕ Quitar</button>`:''}</div>
+    <div class="mp-grid"><select data-msvc="${i}">${ops.map(o=>`<option value="${o.id}" ${o.id===it.servicio_id?'selected':''}>${esc(o.nombre)} (${gs(o.precio)})</option>`).join('')}</select>
+     <input type="number" min="1" max="500" inputmode="numeric" data-mcant="${i}" value="${it.cantidad}" aria-label="Cantidad"></div>
+    <div class="mp-pie"><label class="mp-chk"><input type="checkbox" data-mondas="${i}" ${it.ondas?'checked':''}><span>Peinado (+ ${gs(ONDAS_GS)})</span></label>
+     <span class="mp-sub">${fmtDurMin(it.cantidad*it.dur_min)} · ${gs(it.cantidad*(it.precio_unit+it.ondas_gs))}</span></div>
+   </div>`).join('')}</div>
+   <button type="button" class="mp-btn" id="mp-add">＋ Agregar otra persona</button></div>`};
  const H=()=>`<label class="f">Categoría</label><div class="cats">${CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<button class="cat ${c.id===selCat?'on':''}" data-cat="${c.id}">${c.titulo}<small>${c.desc}</small></button>`).join('')}</div>
  <label class="f">Servicio</label><div id="svcs">${SERVICIOS.filter(s=>s.cat===selCat).map(s=>`<button class="svc ${s.id===t.servicio?'on':''}" data-svc="${s.id}">${s.nombre}<small>${s.txt} · Seña ${s.sena?gs(s.sena):'a convenir'}</small></button>`).join('')}</div>
+ ${bloqueMp()}
  <label class="f">Clienta</label><input id="fn" placeholder="Nombre y apellido" value="${esc(t.nombre)}" list="clis"><datalist id="clis">${[...new Set(DB.turnos.map(x=>x.nombre))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
- <div class="row"><div><label class="f">Teléfono / WhatsApp</label><div style="display:flex;gap:6px"><input id="ft" type="tel" placeholder="0981 123 456" value="${esc(t.tel)}"><button class="pick" data-pick aria-label="Elegir de contactos">👤</button></div></div><div><label class="f">Personas</label><input id="fp" type="number" min="1" value="${t.personas||1}"></div></div>
+ <div class="row"><div><label class="f">Teléfono / WhatsApp</label><div style="display:flex;gap:6px"><input id="ft" type="tel" placeholder="0981 123 456" value="${esc(t.tel)}"><button class="pick" data-pick aria-label="Elegir de contactos">👤</button></div></div><div><label class="f">Personas</label><input id="fp" type="number" min="1" max="500" value="${t.personas||1}" ${Array.isArray(t.detallePersonas)&&t.detallePersonas.length?'readonly':''}></div></div>
  <div class="row"><div><label class="f">Fecha</label><input id="ff" type="date" value="${t.fecha}"></div><div><label class="f">Hora</label><input id="fh" type="time" step="900" value="${t.hora}"></div></div>
- <div class="row"><div><label class="f">Duración (min)</label><input id="fd" type="number" value="${t.dur||svc(t.servicio).dur}"></div><div><label class="f">Estado</label><select id="fs">${Object.entries(ESTT).map(([k,v])=>`<option value="${k}" ${t.estado===k?'selected':''}>${v[0]}</option>`).join('')}</select></div></div>
+ <div class="row"><div><label class="f">Duración (min)</label><input id="fd" type="number" value="${durOcupa(t)}"></div><div><label class="f">Estado</label><select id="fs">${Object.entries(ESTT).map(([k,v])=>`<option value="${k}" ${t.estado===k?'selected':''}>${v[0]}</option>`).join('')}</select></div></div>
  <div id="warn"></div>${typeof bloqueComp==='function'?bloqueComp(t,'reservas'):''}
  <div class="row"><div><label class="f">Precio total (Gs.)</label><input id="fpr" inputmode="numeric" value="${t.precio?num(t.precio).toLocaleString('es-PY'):''}"></div><div><label class="f">Seña requerida</label><input id="fse" inputmode="numeric" value="${t.sena!=null?num(t.sena).toLocaleString('es-PY'):''}"></div></div>
  <label class="f">Opción de pago elegida</label><div class="seg" id="pop"><button data-pop="sena" class="${t.pagoOp!=='total'?'on':''}">Solo la seña</button><button data-pop="total" class="${t.pagoOp==='total'?'on':''}">El total</button></div>
@@ -240,16 +287,24 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
  <label class="f">Notas</label><textarea id="fno" rows="3" placeholder="Detalles, tocado, dirección del evento…">${esc(t.notas)}</textarea>
  <button class="btn gold" id="ok">${nuevo?'Agendar turno':'Guardar cambios'}</button>
  ${nuevo?'':btnApr(t,'r')+'<button class="btn wab" id="wab">✆ Enviar recordatorio por WhatsApp</button><button class="btn danger" id="del">Eliminar turno</button>'}`;
- const read=b=>{t.nombre=b.querySelector('#fn').value.trim();t.tel=b.querySelector('#ft').value.trim();t.personas=num(b.querySelector('#fp').value)||1;t.fecha=b.querySelector('#ff').value;t.hora=b.querySelector('#fh').value;t.dur=num(b.querySelector('#fd').value)||60;t.estado=b.querySelector('#fs').value;t.precio=num(b.querySelector('#fpr').value);t.sena=num(b.querySelector('#fse').value);t.notas=b.querySelector('#fno').value};
- const upd=b=>{read(b);const s=svc(t.servicio);let w='';if(t.servicio&&t.fecha&&t.hora){const cf=choques(t);if(cf.length)w+=`<div class="alert bad">⚠️ Ese horario ya está ocupado: ${cf.map(o=>esc(o.nombre)+' ('+(o.clase?o.hora+(o.hasta?'–'+o.hasta:''):o.hora+', '+svc(o.servicio).nombre)+')').join('; ')}</div>`;const fh=fueraHorario(t.fecha,t.hora,t.dur);if(fh)w+=`<div class="alert warn">${fh}</div>`;if(t.fecha<today()&&t.estado==='pendiente')w+=`<div class="alert warn">La fecha ya pasó.</div>`;if(!w)w='<div class="alert ok">✓ Horario disponible</div>'}
+ const read=b=>{t.nombre=b.querySelector('#fn').value.trim();t.tel=b.querySelector('#ft').value.trim();t.personas=Math.max(1,Math.min(500,num(b.querySelector('#fp').value)||1));t.fecha=b.querySelector('#ff').value;t.hora=b.querySelector('#fh').value;t.dur=num(b.querySelector('#fd').value)||60;t.estado=b.querySelector('#fs').value;t.precio=num(b.querySelector('#fpr').value);t.sena=num(b.querySelector('#fse').value);t.notas=b.querySelector('#fno').value};
+ const upd=b=>{read(b);const s=svc(t.servicio),durBloq=durOcupa(t);let w='';if(t.servicio&&t.fecha&&t.hora){const cf=choques(t);if(cf.length)w+=`<div class="alert bad">⚠️ Ese horario ya está ocupado: ${cf.map(o=>esc(o.nombre)+' ('+(o.clase?o.hora+(o.hasta?'–'+o.hasta:''):o.hora+', '+svc(o.servicio).nombre)+')').join('; ')}</div>`;const fh=fueraHorario(t.fecha,t.hora,durBloq);if(fh)w+=`<div class="alert warn">${fh}</div>`;if(t.fecha<today()&&t.estado==='pendiente')w+=`<div class="alert warn">La fecha ya pasó.</div>`;if(!w)w=`<div class="alert ok">✓ Horario disponible (${fmtDurMin(durBloq)})</div>`}
   if(t.fecha&&typeof ocupDia==='function')w+=ocupDia(t);
   b.querySelector('#warn').innerHTML=w;
   b.querySelector('#pays').innerHTML=(t.pagos||[]).map((p,i)=>`<div class="pay"><span>${esc(p.tipo)} · ${esc(p.metodo)} · ${fCorta(p.fecha)}</span><span class="money">${gs(p.monto)} <button data-dp="${i}">✕</button></span></div>`).join('')||'<div style="font-size:13px;color:var(--suave)">Aún no se registraron pagos.</div>';
   const pg=pagadoT(t),sal=saldoT(t),[ep,ec]=estadoPago(t);if(typeof horariosLibresDe==='function'&&typeof sinHora==='function'&&sinHora(t)&&t.fecha)horariosLibresDe(t);
-  b.querySelector('#sum').innerHTML=(t.ondas?`<div><span>💇‍♀️ Peinado en ondas (rulos)</span><span>+ ${gs(t.ondas)}</span></div>`:'')+(t.recargo?`<div><span>⏰ Domingo/feriado/fuera de horario</span><span>+ ${gs(t.recargo)}</span></div>`:'')+`<div><span>Total${t.ondas||t.recargo?' (incluye adicionales)':''}</span><span>${gs(t.precio)}</span></div><div><span>Seña requerida</span><span>${gs(t.sena)}</span></div><div><span>Pagado</span><span style="color:var(--ok)">${gs(pg)}</span></div><div class="tot"><span>Saldo <span class="chip ${ec}">${ep}</span></span><span>${gs(sal)}</span></div>`};
+  const det=normDetallePersonas(t.detallePersonas,t.servicio);
+  const detHtml=det?det.map(it=>`<div><span>${it.cantidad}× ${esc(it.nombre)}${it.ondas?' + peinado':''} (${fmtDurMin(it.cantidad*it.dur_min)})</span><span>${gs(it.cantidad*(it.precio_unit+it.ondas_gs))}</span></div>`).join(''):'';
+  b.querySelector('#sum').innerHTML=detHtml+(det?'':(num(t.ondas)>0?`<div><span>💇‍♀️ Peinado en ondas (rulos)</span><span>+ ${gs(t.ondas)}</span></div>`:''))+(t.recargo?`<div><span>⏰ Domingo/feriado/fuera de horario</span><span>+ ${gs(t.recargo)}</span></div>`:'')+`<div><span>Tiempo bloqueado</span><span>${fmtDurMin(durBloq)}</span></div><div><span>Total${t.personas>1?' ('+t.personas+' pers.)':(t.ondas||t.recargo?' (incluye adicionales)':'')}</span><span>${gs(t.precio)}</span></div><div><span>Seña requerida</span><span>${gs(t.sena)}</span></div><div><span>Pagado</span><span style="color:var(--ok)">${gs(pg)}</span></div><div class="tot"><span>Saldo <span class="chip ${ec}">${ep}</span></span><span>${gs(sal)}</span></div>`};
  const bind=b=>{b.onclick=e=>{const x=e.target.closest('button');if(!x)return;if(x.hasAttribute('data-pick')){N?N.pickContact():toast('Disponible en Android');return}
   if(x.dataset.cat){read(b);selCat=x.dataset.cat;b.innerHTML=H();upd(b)}
-  else if(x.dataset.svc){read(b);t.servicio=x.dataset.svc;const s=svc(t.servicio);t.precio=s.porHora?s.precio*Math.max(1,Math.round(t.dur/60)):s.precio;t.sena=s.sena;t.dur=s.dur;b.innerHTML=H();upd(b)}
+  else if(x.dataset.svc){read(b);t.servicio=x.dataset.svc;if(!esMaquillajeSvc(t.servicio))delete t.detallePersonas;else if(Array.isArray(t.detallePersonas)&&t.detallePersonas.length)t.detallePersonas[0].servicio_id=t.servicio;
+   aplicarRecalc();b.innerHTML=H();upd(b)}
+  else if(x.id==='mp-init'){read(b);const sid=t.servicio||'maquillaje-social';t.detallePersonas=[{servicio_id:sid,cantidad:Math.max(1,num(t.personas)||1),ondas:num(t.ondas)>0},{servicio_id:sid,cantidad:1,ondas:false}];aplicarRecalc();b.innerHTML=H();upd(b)}
+  else if(x.id==='mp-add'){read(b);const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];const last=det[det.length-1];det.push({servicio_id:(last&&last.servicio_id)||t.servicio||'maquillaje-social',cantidad:1,ondas:false});t.detallePersonas=det;aplicarRecalc();b.innerHTML=H();upd(b)}
+  else if(x.dataset.mdel!==undefined){read(b);const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];det.splice(+x.dataset.mdel,1);
+   if(det.length<=1){const u=det[0];t.servicio=(u&&u.servicio_id)||t.servicio;t.personas=(u&&u.cantidad)||1;t.ondas=(u&&u.ondas)?ONDAS_GS*t.personas:0;delete t.detallePersonas}else{t.detallePersonas=det}
+   aplicarRecalc();b.innerHTML=H();upd(b)}
   else if(x.dataset.pop){read(b);t.pagoOp=x.dataset.pop;b.querySelectorAll('[data-pop]').forEach(y=>y.classList.toggle('on',y===x))}
   else if(x.id==='addp'){read(b);const m=num(b.querySelector('#pm').value);if(!m)return toast('Ingresá el monto');t.pagos.push({monto:m,tipo:b.querySelector('#pt').value,metodo:b.querySelector('#pme').value,fecha:today()});b.querySelector('#pm').value='';upd(b);toast('Pago registrado')}
   else if(x.dataset.dp){read(b);t.pagos.splice(+x.dataset.dp,1);upd(b)}
@@ -261,7 +316,16 @@ function formTurno(t){const nuevo=!t;const fN=nuevoFecha||(calSel&&V==='agenda'?
   else if(x.id==='dep'){read(b);avisarDeposito('r',t)}
   else if(x.id==='wab'){read(b);wa(t.tel,msgTurno(t))}
   else if(x.id==='del'){if(borrarItem('r',t)){close();toast(t.webId?'Eliminado · cancelado también en la web':'Eliminado')}}};
-  b.oninput=e=>{if(['ff','fh','fd','fpr','fse','fs'].includes(e.target.id))upd(b);if(e.target.id==='fn'){const p=DB.turnos.find(o=>o.nombre===e.target.value&&o.id!==t.id);if(p&&!b.querySelector('#ft').value){b.querySelector('#ft').value=p.tel}}};
+  b.onchange=e=>{const el=e.target;
+   if(el.id==='f-ondas'){read(b);t.ondas=el.checked?ONDAS_GS*Math.max(1,num(t.personas)||1):0;aplicarRecalc(b);upd(b)}
+   else if(el.dataset.msvc!==undefined){read(b);const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];if(det[+el.dataset.msvc])det[+el.dataset.msvc].servicio_id=el.value;t.detallePersonas=det;aplicarRecalc();b.innerHTML=H();upd(b)}
+   else if(el.dataset.mondas!==undefined){read(b);const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];if(det[+el.dataset.mondas])det[+el.dataset.mondas].ondas=el.checked;t.detallePersonas=det;aplicarRecalc();b.innerHTML=H();upd(b)}
+   else if(el.dataset.mcant!==undefined){read(b);const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];if(det[+el.dataset.mcant])det[+el.dataset.mcant].cantidad=Math.max(1,Math.min(500,num(el.value)||1));t.detallePersonas=det;aplicarRecalc();b.innerHTML=H();upd(b)}};
+  b.oninput=e=>{const el=e.target;
+   if(el.id==='fp'&&!(Array.isArray(t.detallePersonas)&&t.detallePersonas.length)){read(b);if(esMaquillajeTurno(t)){aplicarRecalc(b)}upd(b);return}
+   if(el.dataset.mcant!==undefined){const det=normDetallePersonas(t.detallePersonas,t.servicio)||[];const i=+el.dataset.mcant;if(det[i]){det[i].cantidad=Math.max(1,Math.min(500,num(el.value)||1));t.detallePersonas=det;aplicarRecalc(b);const row=el.closest('.mp-row'),sub=row&&row.querySelector('.mp-sub');if(sub)sub.textContent=fmtDurMin(det[i].cantidad*det[i].dur_min)+' · '+gs(det[i].cantidad*(det[i].precio_unit+det[i].ondas_gs));upd(b)}return}
+   if(['ff','fh','fd','fpr','fse','fs'].includes(el.id))upd(b);
+   if(el.id==='fn'){const p=DB.turnos.find(o=>o.nombre===el.value&&o.id!==t.id);if(p&&!b.querySelector('#ft').value){b.querySelector('#ft').value=p.tel}}};
   b.innerHTML=H();upd(b)};
  sheet(nuevo?'Nuevo turno':'Turno de '+t.nombre,'',bind)}
 
