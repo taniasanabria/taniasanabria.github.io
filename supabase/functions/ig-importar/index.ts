@@ -1,10 +1,12 @@
 // Edge Function "ig-importar": boton "Importar ahora" del panel (Fotos > Instagram automatico > Importar fotos anteriores).
 // POST { desde: "AAAA-MM-DD", hasta: "AAAA-MM-DD" }  (hora de Paraguay; Desde 00:00, Hasta inclusive hasta 23:59).
+// POST { modo: "ahora" }  boton "Analizar Instagram ahora": revisa e importa en ese momento las publicaciones NUEVAS (lo mismo que la
+// revision automatica de fin de mes), sin fechas. Lanza el workflow con modo=ahora; el avance queda en ig_estado.manual_*.
 // Solo para la cuenta admin (JWT de Tania, verificado con public.es_admin()). No guarda ni devuelve secretos.
 // 1) valida las fechas, 2) toma el turno de forma atomica en ig_estado (si ya hay una importacion en marcha, responde 409),
 // 3) lanza el workflow instagram-galeria.yml de GitHub (workflow_dispatch, modo manual). El workflow lee el rango desde ig_estado.
 // Secretos de la funcion (Supabase > Edge Functions > Secrets): IG_GITHUB_TOKEN = token fino de GitHub limitado a este repositorio,
-// con el unico permiso "Actions: lectura y escritura". Sin el token el pedido queda en cola y la corrida automatica lo toma (hasta 30 min).
+// con el unico permiso "Actions: lectura y escritura". Sin el token el pedido queda en cola y la corrida automatica lo toma (fin de mes).
 // SUPABASE_URL, SUPABASE_ANON_KEY y SUPABASE_SERVICE_ROLE_KEY los agrega Supabase solos.
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -21,6 +23,7 @@ async function esAdmin(auth: string) {
 }
 const hoyPY = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Asuncion', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const diaValido = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d + 'T12:00:00-03:00')) && new Date(d + 'T12:00:00-03:00').toISOString().slice(0, 10) === d;
+const DESDE_MINIMO_AUTO = '2026-12-13T16:54:18.440Z'; // mismo piso que tools/instagram/importar.mjs
 const sb = (ruta: string, init: RequestInit = {}) => fetch(URL_SB + '/rest/v1/' + ruta, { ...init, headers: { apikey: SERVICE, Authorization: 'Bearer ' + SERVICE, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
 
 Deno.serve(async (req) => {
@@ -29,15 +32,26 @@ Deno.serve(async (req) => {
   const auth = req.headers.get('Authorization') ?? '';
   if (!auth.startsWith('Bearer ') || !(await esAdmin(auth))) return json({ ok: false, error: 'no_autorizado', mensaje: 'No tenés permiso para hacer esto.' }, 401);
 
-  let cuerpo: { desde?: unknown; hasta?: unknown } = {};
+  let cuerpo: { desde?: unknown; hasta?: unknown; modo?: unknown } = {};
   try { cuerpo = await req.json(); } catch { /* sin cuerpo */ }
   const { desde, hasta } = cuerpo;
-  if (!diaValido(desde) || !diaValido(hasta)) return json({ ok: false, error: 'fechas', mensaje: 'Elegí las dos fechas: Desde y Hasta.' }, 400);
-  const hoy = hoyPY();
-  if (desde > hoy || hasta > hoy) return json({ ok: false, error: 'futuro', mensaje: 'Las fechas no pueden ser futuras.' }, 400);
-  if (hasta < desde) return json({ ok: false, error: 'rango', mensaje: '“Hasta” no puede ser anterior a “Desde”.' }, 400);
-  const desdeISO = new Date(desde + 'T00:00:00-03:00').toISOString();
-  const hastaISO = new Date(hasta + 'T23:59:59.999-03:00').toISOString();
+  const ahoraModo = cuerpo.modo === 'ahora';
+  let desdeISO: string, hastaISO: string;
+  if (ahoraModo) {
+    // Respaldo: si el lanzamiento inmediato falla, la corrida automatica (fin de mes) toma el pedido como rango desde el corte del
+    // automatico hasta ahora, que trae las mismas publicaciones nuevas (sin repetir las ya importadas).
+    let corte = Date.parse(DESDE_MINIMO_AUTO);
+    try { const c = await sb('ig_estado?id=eq.1&select=desde'); const f = c.ok ? await c.json() : []; const d = Date.parse(f?.[0]?.desde); if (Number.isFinite(d)) corte = Math.max(corte, d); } catch { /* se usa el minimo */ }
+    desdeISO = new Date(corte).toISOString();
+    hastaISO = new Date().toISOString();
+  } else {
+    if (!diaValido(desde) || !diaValido(hasta)) return json({ ok: false, error: 'fechas', mensaje: 'Elegí las dos fechas: Desde y Hasta.' }, 400);
+    const hoy = hoyPY();
+    if (desde > hoy || hasta > hoy) return json({ ok: false, error: 'futuro', mensaje: 'Las fechas no pueden ser futuras.' }, 400);
+    if (hasta < desde) return json({ ok: false, error: 'rango', mensaje: '“Hasta” no puede ser anterior a “Desde”.' }, 400);
+    desdeISO = new Date(desde + 'T00:00:00-03:00').toISOString();
+    hastaISO = new Date(hasta + 'T23:59:59.999-03:00').toISOString();
+  }
 
   // Turno atomico: solo si no hay otra importacion en marcha (con señales de vida en los ultimos 10 minutos).
   const ahora = new Date().toISOString();
@@ -58,11 +72,11 @@ Deno.serve(async (req) => {
       const g = await fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/' + WORKFLOW + '/dispatches', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ig-importar', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref: 'main', inputs: { modo: 'manual' } }),
+        body: JSON.stringify({ ref: 'main', inputs: { modo: ahoraModo ? 'ahora' : 'manual' } }),
       });
       inmediato = g.status === 204;
       if (!inmediato) console.log('GitHub respondio ' + g.status);
     } catch (e) { console.log('GitHub no respondio: ' + String(e).slice(0, 100)); }
   } else console.log('Falta el secreto IG_GITHUB_TOKEN: queda en cola para la proxima revision.');
-  return json({ ok: true, inmediato, mensaje: inmediato ? 'Importación iniciada.' : 'Quedó en cola: empieza en la próxima revisión (hasta 30 minutos).' });
+  return json({ ok: true, inmediato, mensaje: inmediato ? (ahoraModo ? 'Análisis iniciado.' : 'Importación iniciada.') : 'Quedó en cola: no se pudo iniciar ahora. Probá de nuevo en un momento; si no, se hace en la revisión de fin de mes.' });
 });

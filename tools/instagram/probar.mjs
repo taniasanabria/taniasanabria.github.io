@@ -214,11 +214,11 @@ for (const [nombre, tokenPrueba] of [['IGAA', 'TOKEN-PRUEBA'], ['EAA', 'EAA-TOKE
   IG = { data: muchas(60, 0) };
   pag.tamano = 25;
 
-  // a) automatico: corte de hace 50 h -> lee varias paginas, trae solo lo posterior, de a 12 por corrida y sin repetir
+  // a) automatico: corte de hace 50 h -> lee varias paginas, trae solo lo posterior, todas en la misma corrida (fin de mes) y sin repetir
   reiniciar(); pag.pedidos = []; db.ig_estado[0].desde = new Date(ahora - 50 * H).toISOString();
   const porCorrida = [];
   for (let k = 0; k < 6; k++) { reqGemini = 0; await ejecutar({ env: E, fetch: fetchFalso, pausa: 0, log: () => {} }); porCorrida.push(reqGemini); }
-  ok(porCorrida.join(',') === '12,12,12,12,3,0' && idsP().length === 51 && new Set(idsP()).size === 51 && pag.pedidos.includes(50), nombre + ' automatico: 51 publicaciones nuevas, 12 por corrida, varias paginas, sin repetir (' + porCorrida.join(',') + ')');
+  ok(porCorrida.join(',') === '51,0,0,0,0,0' && idsP().length === 51 && new Set(idsP()).size === 51 && pag.pedidos.includes(50), nombre + ' automatico: 51 publicaciones nuevas, todas en la misma corrida, varias paginas, sin repetir (' + porCorrida.join(',') + ')');
   ok(db.ig_estado[0].manual_estado === 'inactivo' && /importadas|Sin/.test(db.ig_estado[0].ultimo_resultado), nombre + ' automatico: no toca el estado de la importacion manual');
 
   // b) automatico: el piso protege aunque el corte guardado sea viejo
@@ -307,6 +307,21 @@ const rl2 = await ejecutar({ env, fetch: fetchFalso, pausa: 0, log: () => {} });
 ok(rl2.importadas === 1, 'automatico sin la migracion manual: sigue funcionando como antes');
 pag.tamano = 0;
 pag.tamano = 0; IG = IG_ORIGINAL;
+
+// m) boton "Analizar Instagram ahora" (IG_MODO=ahora): solo lo nuevo, todas en una corrida, avance en manual_*, aunque el automatico este apagado
+reiniciar(); IG = { data: muchas(20, 0) }; pag.tamano = 0; db.ig_estado[0].desde = new Date(ahora - 10 * H).toISOString(); db.ig_estado[0].activo = false;
+Object.assign(db.ig_estado[0], { manual_estado: 'pendiente', manual_desde: new Date(ahora - 10 * H).toISOString(), manual_hasta: new Date(ahora).toISOString(), manual_actualizado: new Date().toISOString() });
+reqGemini = 0;
+const rm = await ejecutar({ env: { ...env, IG_MODO: 'ahora' }, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(idsP().length === 11 && idsP()[0] === 0 && idsP()[10] === 10 && reqGemini === 11, 'ahora: importa solo las publicaciones nuevas (11 de las ultimas 10 h), todas juntas y aunque el automatico este apagado (' + idsP().length + ')');
+ok(db.ig_estado[0].manual_estado === 'listo' && db.ig_estado[0].manual_total === 11 && db.ig_estado[0].manual_hechas === 11 && !!db.ig_estado[0].ultima_ejecucion, 'ahora: deja el avance "listo" para el panel y actualiza la ultima revision');
+reqGemini = 0; Object.assign(db.ig_estado[0], { manual_estado: 'pendiente', manual_actualizado: new Date().toISOString() });
+await ejecutar({ env: { ...env, IG_MODO: 'ahora' }, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(reqGemini === 0 && db.ig_estado[0].manual_estado === 'listo' && db.ig_estado[0].manual_total === 0 && /publicaciones nuevas/.test(db.ig_estado[0].manual_mensaje || ''), 'ahora: sin novedades queda "listo" y avisa que no habia publicaciones nuevas');
+db.ig_estado[0].manual_estado = 'en_curso'; db.ig_estado[0].manual_actualizado = new Date().toISOString();
+const rm3 = await ejecutar({ env: { ...env, IG_MODO: 'ahora' }, fetch: fetchFalso, pausa: 0, log: () => {} });
+ok(rm3.omitido === 'ahora-ocupado' && db.ig_estado[0].manual_estado === 'en_curso', 'ahora: si ya hay una importacion en marcha no la pisa');
+db.ig_estado[0].activo = true;
 
 // Guardar fotos con logo para mirarlas
 for (const c of conLogo) await writeFile(salida + '/logo-' + c.id + (c.logo ? '-con-logo' : '-sin-cambios') + '.jpg', c.imagen);

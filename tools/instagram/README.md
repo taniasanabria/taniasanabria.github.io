@@ -2,8 +2,8 @@
 
 Dos cosas independientes. Panel: Fotos -> "Instagram automatico".
 
-## 1. Importacion AUTOMATICA (solo lo nuevo)
-Cada 30 minutos el workflow `.github/workflows/instagram-galeria.yml` corre `importar.mjs`:
+## 1. Importacion AUTOMATICA (solo lo nuevo), una vez a fin de mes
+Una vez a fin de mes (el ultimo dia del mes) el workflow `.github/workflows/instagram-galeria.yml` corre `importar.mjs`:
 
 1. Lee las ultimas publicaciones de la cuenta profesional de Instagram (Instagram API with Instagram Login, o Graph API con token de sistema de Meta, EAA).
    Solo fotos (IMAGE y las fotos de un carrusel). Videos/reels se saltean. Solo publicaciones posteriores a `ig_estado.desde` (nunca antes del 13/12/2026 13:54, hora de Paraguay).
@@ -30,6 +30,9 @@ Desde = 00:00 del primer dia, Hasta = hasta las 23:59 del ultimo (hora de Paragu
 5. Respaldo: si el lanzamiento inmediato falla (por ejemplo, token vencido), el pedido queda "pendiente" y la corrida automatica siguiente lo hace.
 6. Si el workflow falla o se cancela, el paso final lo marca como interrumpido (`marcar-fallo.mjs`).
 7. No toca `ultima_ejecucion` ni el interruptor del automatico (la manual funciona aunque el automatico este apagado).
+
+## 3. Boton "Analizar Instagram ahora"
+Panel: boton dorado **Analizar Instagram ahora**, debajo del interruptor del automatico. Llama a la Edge Function `ig-importar` con `{ modo: "ahora" }`, que toma el turno en `ig_estado` y lanza el workflow con `workflow_dispatch` modo=ahora. Esa corrida hace la misma revision que el automatico (solo publicaciones nuevas + las marcadas "Importar igual"), todas en la misma corrida, y deja el avance en `ig_estado.manual_*`. Funciona aunque el automatico este apagado. Requiere volver a desplegar la Edge Function `ig-importar`.
 
 Instalacion (una vez): `supabase/migracion-instagram-importar-manual-2026-12-13.sql` + secreto IG_GITHUB_TOKEN + desplegar la funcion. Todo junto: `bash tools/instalar-importar-ig.sh` (ver el encabezado).
 Prueba directa desde GitHub, sin panel: Actions -> "Instagram a la galeria" -> Run workflow con modo=manual, desde/hasta ISO y solo_contar=1 (cuenta las fotos sin importar nada).

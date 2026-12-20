@@ -1,7 +1,8 @@
 // Fotos -> "Instagram automatico": lo que el importador (GitHub Actions, tools/instagram) trajo de @taniasanabria__.
 // Tania puede encenderlo/apagarlo, ver la ultima revision, mover una foto a otro album, aprobarla o quitarla.
 // Requiere supabase/migracion-instagram-galeria-2026-12-13.sql (si falta, la seccion lo avisa y no molesta).
-// Dos cosas separadas: (1) importacion AUTOMATICA (solo lo nuevo, interruptor) y (2) "Importar fotos anteriores": rango Desde/Hasta + boton
+// Tres cosas: (1) importacion AUTOMATICA una vez a fin de mes (solo lo nuevo, interruptor), (2) boton "Analizar Instagram ahora" (la misma revision
+// de lo nuevo, en ese momento, sin fechas; Edge Function ig-importar con modo=ahora) y (3) "Importar fotos anteriores": rango Desde/Hasta + boton
 // "Importar ahora" (Edge Function ig-importar -> GitHub Actions) con el avance en vivo desde ig_estado.manual_* (supabase/migracion-instagram-importar-manual-2026-12-13.sql).
 const B = () => window.panelBase;
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,6 +27,11 @@ const CORTE_MIN = 10 * 60000; // una importacion sin señales de vida por 10 min
 const enMarcha = (c) => !!c && ['pendiente', 'en_curso'].includes(c.manual_estado) && Date.now() - new Date(c.manual_actualizado || 0).getTime() < CORTE_MIN;
 const interrumpida = (c) => !!c && ['pendiente', 'en_curso'].includes(c.manual_estado) && !enMarcha(c);
 let filas = [], filtro = 'todas', cfg = null, rango = { desde: '', hasta: '' }, temporizador = null, iniciando = false;
+// Qué pidió el último botón de esta sesión: 'ahora' (Analizar Instagram ahora) o 'rango' (Importar fotos anteriores). Solo cambia los textos del avance.
+let pedido = null;
+try { pedido = sessionStorage.getItem('ig-pedido'); } catch { /* sin almacenamiento */ }
+function marcarPedido(v) { pedido = v; try { sessionStorage.setItem('ig-pedido', v); } catch { /* sin almacenamiento */ } }
+const esAhora = () => pedido === 'ahora';
 
 function destinos() {
   const { estado } = B();
@@ -46,6 +52,7 @@ function estilos() {
   st.textContent = '#ig-auto summary{cursor:pointer;font-weight:600}#ig-auto .ig-cab{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.6rem 0}#ig-auto .ig-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.8rem;margin-top:.6rem}'
     + '#ig-auto .ig-item{border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:.6rem;display:flex;flex-direction:column;gap:.4rem}#ig-auto .ig-item img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#f3eee9}'
     + '#ig-auto .ig-tit{margin:.9rem 0 .2rem;font-size:1rem}#ig-auto .ig-manual{margin:.9rem 0;padding:.8rem 1rem;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:rgba(201,162,74,.06)}#ig-auto .ig-manual h4{margin:0 0 .3rem;font-size:1rem}#ig-auto .ig-rango{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .8rem;margin:.4rem 0}#ig-auto .ig-rango label{margin:0}#ig-auto .ig-rango input[type=date]{width:auto;min-width:160px;margin-top:.3rem}#ig-auto .ig-estado-manual{margin-top:.6rem}#ig-auto .ig-estado-manual progress{width:100%;height:12px;accent-color:#a8832e}#ig-auto .ig-ok{color:#2f6b3a}'
+    + '#ig-auto .ig-ahora{margin:.6rem 0 .9rem;padding:.9rem 1rem;border:1px solid rgba(168,131,46,.45);border-radius:12px;background:linear-gradient(135deg,rgba(201,162,74,.16),rgba(201,162,74,.04))}#ig-auto .ig-ahora p{margin:.35rem 0 .7rem}#ig-auto .ig-btn-ahora{font-size:1.05rem;font-weight:700;padding:.8rem 1.4rem;min-height:48px;width:100%;max-width:420px;background:linear-gradient(135deg,#c9a24a,#a8832e);color:#fff;border:0;box-shadow:0 4px 14px rgba(168,131,46,.35)}#ig-auto .ig-btn-ahora:disabled{opacity:.6;cursor:progress}#ig-auto .ig-estado-ahora{margin-top:.6rem}#ig-auto .ig-estado-ahora progress{width:100%;height:12px;accent-color:#a8832e}'
     + '#ig-auto .ig-sin{aspect-ratio:4/5;display:grid;place-items:center;border-radius:8px;background:#f3eee9;color:#7a6a60;text-align:center;padding:1rem}#ig-auto .ig-acc{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros{display:flex;flex-wrap:wrap;gap:.4rem}#ig-auto .ig-filtros [aria-pressed="true"]{font-weight:700;outline:2px solid currentColor}#ig-auto .ig-err{color:#a33}';
   document.head.append(st);
 }
@@ -77,14 +84,51 @@ function pintar() {
   const { esc } = B();
   const cuenta = (k) => filas.filter((x) => x.estado === k).length;
   const vis = filas.filter((x) => filtro === 'todas' ? x.estado !== 'eliminada' : x.estado === filtro);
-  $('#ig-cuerpo').innerHTML = '<h4 class="ig-tit">Importación automática</h4><p class="suave">Cada 30 minutos se revisan las publicaciones nuevas de Instagram (solo lo que se publique de ahora en adelante). Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
+  $('#ig-cuerpo').innerHTML = '<h4 class="ig-tit">Importación automática</h4><p class="suave">Una vez a fin de mes (el último día del mes, a la noche) se revisan las publicaciones nuevas de Instagram (solo lo que se publique de ahora en adelante). Las fotos (no los videos) se reconocen solas, se les pone el logo si no lo tienen y se suben al álbum que corresponde. Si hay dudas quedan “Para revisar”.</p>'
     + '<div class="ig-cab"><label class="check"><input type="checkbox" id="ig-activo"' + (cfg && cfg.activo ? ' checked' : '') + '> Importar automáticamente</label>'
     + '<span class="suave">Última revisión: ' + esc(fecha(cfg && cfg.ultima_ejecucion)) + (cfg && cfg.ultimo_resultado ? ' · ' + esc(cfg.ultimo_resultado) : '') + '</span>'
     + (cfg && cfg.ultimo_error ? '<span class="ig-err">⚠ ' + esc(cfg.ultimo_error) + '</span>' : '')
+    + '</div>'
+    + bloqueAhora()
+    + '<div class="ig-cab">'
     + (cfg && cfg.token_expira && new Date(cfg.token_expira) - Date.now() < 10 * 864e5 ? '<span class="ig-err">⚠ La conexión con Instagram vence el ' + esc(fecha(cfg.token_expira)) + '. Avisale a Harold.</span>' : '') + '</div>'
     + bloqueManual()
     + '<div class="ig-filtros">' + [['todas', 'Todas'], ['revisar', 'Para revisar (' + cuenta('revisar') + ')'], ['importada', 'Importadas'], ['omitida', 'No importadas (' + cuenta('omitida') + ')'], ['eliminada', 'Quitadas']].map(([k, t]) => '<button type="button" class="btn btn-chico btn-borde" data-ig-filtro="' + k + '" aria-pressed="' + (filtro === k) + '">' + esc(t) + '</button>').join('') + '</div>'
     + (vis.length ? '<div class="ig-lista">' + vis.map(tarjeta).join('') + '</div>' : '<p class="vacio">' + (filas.length ? 'No hay fotos en esta lista.' : 'Todavía no se importó ninguna foto. Aparecen acá después de publicar en Instagram.') + '</p>');
+}
+
+function bloqueAhora() {
+  if (!cfg || !('manual_estado' in cfg)) return '';
+  const ocupado = enMarcha(cfg) || iniciando;
+  return '<div class="ig-ahora"><button type="button" class="btn ig-btn-ahora" data-ig-analizar-ahora' + (ocupado ? ' disabled' : '') + '>🔎 Analizar Instagram ahora</button>'
+    + '<p class="suave">Revisa en este momento las publicaciones nuevas de Instagram y las importa a la galería, sin esperar al fin de mes y sin tener que elegir fechas. Las que ya están no se repiten.</p>'
+    + '<div class="ig-estado-ahora" id="ig-estado-ahora" role="status" aria-live="polite">' + (esAhora() ? estadoAhora() : '') + '</div></div>';
+}
+
+// Avance del botón "Analizar Instagram ahora" (usa ig_estado.manual_*, igual que la importación por rango).
+function estadoAhora() {
+  const { esc } = B();
+  if (iniciando) return '<span class="suave">⏳ Iniciando el análisis de Instagram…</span>';
+  const c = cfg; if (!c || !c.manual_estado || c.manual_estado === 'inactivo') return '';
+  const n = (v) => Number(v) || 0;
+  if (interrumpida(c)) return '<span class="ig-err">⚠ El análisis de Instagram se interrumpió. Podés volver a tocar «Analizar Instagram ahora»: sigue con lo que faltó y no repite nada.</span>';
+  if (c.manual_estado === 'pendiente') return '<span class="suave">⏳ Iniciando el análisis de Instagram…</span>';
+  if (c.manual_estado === 'en_curso') {
+    const t = c.manual_total;
+    return '<div><strong>Analizando Instagram…</strong> ' + (t == null ? 'Leyendo Instagram…' : n(c.manual_hechas) + ' de ' + t + (t === 1 ? ' foto nueva' : ' fotos nuevas')) + '</div>'
+      + (t ? '<progress max="' + t + '" value="' + Math.min(n(c.manual_hechas), t) + '"></progress>' : '<progress></progress>')
+      + (c.manual_mensaje ? '<div class="suave">' + esc(c.manual_mensaje) + '</div>' : '')
+      + '<div class="suave">Podés seguir usando el panel: el análisis sigue solo.</div>';
+  }
+  if (c.manual_estado === 'listo') {
+    const imp = n(c.manual_importadas) + n(c.manual_revisar);
+    if (!imp && !n(c.manual_hechas)) return '<span class="ig-ok">✓ Listo: no había publicaciones nuevas en Instagram.</span>';
+    const extra = [n(c.manual_revisar) ? n(c.manual_revisar) + ' para revisar' : '', n(c.manual_omitidas) ? n(c.manual_omitidas) + ' no importadas (flyers u otros)' : '', n(c.manual_errores) ? n(c.manual_errores) + ' con error' : ''].filter(Boolean);
+    return '<div class="ig-ok"><strong>✓ Listo: ' + imp + (imp === 1 ? ' foto nueva importada' : ' fotos nuevas importadas') + '.</strong></div>'
+      + (extra.length ? '<div class="suave">' + esc(extra.join(' · ')) + '</div>' : '') + (c.manual_mensaje ? '<div class="suave">' + esc(c.manual_mensaje) + '</div>' : '');
+  }
+  if (c.manual_estado === 'error') return '<span class="ig-err">⚠ No se pudo completar el análisis de Instagram. ' + esc(c.manual_mensaje || 'Volvé a intentarlo.') + '</span>';
+  return '';
 }
 
 function bloqueManual() {
@@ -147,8 +191,10 @@ function vigilar() {
   temporizador = setTimeout(paso, 1500);
 }
 function refrescarManual() {
-  const e = $('#ig-estado-manual'); if (e) e.innerHTML = estadoManual();
-  const b = $('[data-ig-importar-ahora]'); if (b) b.disabled = enMarcha(cfg) || iniciando;
+  const e = $('#ig-estado-manual'); if (e) e.innerHTML = esAhora() ? '' : estadoManual();
+  const ea = $('#ig-estado-ahora'); if (ea) ea.innerHTML = esAhora() ? estadoAhora() : '';
+  const ocupado = enMarcha(cfg) || iniciando;
+  for (const b of document.querySelectorAll('[data-ig-importar-ahora],[data-ig-analizar-ahora]')) b.disabled = ocupado;
 }
 
 async function importarAhora() {
@@ -161,6 +207,7 @@ async function importarAhora() {
   if (h < d) { toast('“Hasta” no puede ser anterior a “Desde”', true); return; }
   if (enMarcha(cfg) || iniciando) { toast('Ya hay una importación en marcha', true); return; }
   if (!confirm('¿Importar las fotos de Instagram publicadas del ' + diaLargo(d) + ' al ' + diaLargo(h) + '?\n\nSe agregan a la galería y empieza ahora.')) return;
+  marcarPedido('rango');
   iniciando = true; refrescarManual();
   try {
     const { data, error } = await sb.functions.invoke('ig-importar', { body: { desde: d, hasta: h } });
@@ -173,7 +220,7 @@ async function importarAhora() {
       else toast('No se pudo iniciar la importación. Probá de nuevo en un momento.', true);
       return;
     }
-    toast(data && data.inmediato === false ? 'Quedó en cola: empieza en la próxima revisión (hasta 30 minutos)' : 'Importación iniciada ✓');
+    toast(data && data.inmediato === false ? 'Quedó en cola: no se pudo iniciar ahora. Probá de nuevo en un momento.' : 'Importación iniciada ✓');
     const r = await sb.from('ig_estado').select('*').eq('id', 1).maybeSingle();
     if (r.data) cfg = { ...cfg, ...r.data };
   } catch (e) { toast('No se pudo iniciar la importación. Probá de nuevo en un momento.', true); }
@@ -203,6 +250,7 @@ function tarjeta(x) {
 }
 
 async function clic(ev) {
+  if (ev.target.closest('[data-ig-analizar-ahora]')) return analizarAhora();
   if (ev.target.closest('[data-ig-importar-ahora]')) return importarAhora();
   const f = ev.target.closest('[data-ig-filtro]'); if (f) { filtro = f.dataset.igFiltro; pintar(); return; }
   const ok = ev.target.closest('[data-ig-ok]'); if (ok) return aprobar(ok.dataset.igOk);
@@ -273,7 +321,31 @@ async function importarIgual(id, valor) {
   const cambios = { estado: 'forzar', album_id: d.album_id, servicio_id: d.servicio_id, intentos: 0, error: null, actualizado: new Date().toISOString() };
   const { error } = await sb.from('ig_importados').update(cambios).eq('id', id);
   if (error) { toast(error.message, true); return; }
-  Object.assign(x, cambios); pintar(); toast('Se importa en la próxima revisión (hasta 30 min) ✓');
+  Object.assign(x, cambios); pintar(); toast('Se importa con «Analizar Instagram ahora» o en la revisión de fin de mes ✓');
+}
+
+async function analizarAhora() {
+  const { sb, toast } = B();
+  if (enMarcha(cfg) || iniciando) { toast('Ya hay una importación en marcha', true); return; }
+  marcarPedido('ahora');
+  iniciando = true; refrescarManual();
+  try {
+    const { data, error } = await sb.functions.invoke('ig-importar', { body: { modo: 'ahora' } });
+    if (error) {
+      let cuerpo = null; try { cuerpo = error.context && (await error.context.json()); } catch { /* sin detalle */ }
+      const st = error.context && error.context.status;
+      if (cuerpo && cuerpo.error === 'en_curso') toast('Ya hay una importación en marcha', true);
+      else if (cuerpo && cuerpo.error === 'fechas') toast('El botón todavía no está activado. Probá de nuevo más tarde.', true); // funcion todavia sin el modo "ahora"
+      else if (cuerpo && cuerpo.mensaje) toast(cuerpo.mensaje, true);
+      else if (st === 404 || /Failed to send|fetch/i.test(error.message || '')) toast('El botón todavía no está listo. Probá de nuevo más tarde.', true);
+      else toast('No se pudo iniciar el análisis. Probá de nuevo en un momento.', true);
+      return;
+    }
+    toast(data && data.inmediato === false ? 'Quedó en cola: no se pudo iniciar ahora. Probá de nuevo en un momento.' : 'Analizando Instagram ahora ✓');
+    const r = await sb.from('ig_estado').select('*').eq('id', 1).maybeSingle();
+    if (r.data) cfg = { ...cfg, ...r.data };
+  } catch (e) { toast('No se pudo iniciar el análisis. Probá de nuevo en un momento.', true); }
+  finally { iniciando = false; refrescarManual(); vigilar(); }
 }
 
 window.panelIG = { cargar: () => { if (B() && $('#f-barra-sel')) { contenedor(); estilos(); cargar(); } } };
