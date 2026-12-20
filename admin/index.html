@@ -17,11 +17,11 @@
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
   <script src="vendor/supabase.js" defer></script>
   <script src="mensajes-aprobacion.js?v=20261213b"></script>
-  <script type="module" src="admin.js?v=20261220c"></script>
+  <script type="module" src="admin.js?v=20261220d"></script>
   <script src="../js/certificado.js?v=20261219a"></script>
   <script type="module" src="certificados.js?v=20261214a"></script>
   <script type="module" src="extras.js?v=20261214a"></script>
-  <script type="module" src="aula-admin.js?v=20261220c"></script>
+  <script type="module" src="aula-admin.js?v=20261220d"></script>
   <script type="module" src="perfeccionamiento.js?v=20261214a"></script>
   <script type="module" src="instagram.js?v=20261220a"></script>
   <script src="../js/vendor/qrcode.js" defer></script>
@@ -401,7 +401,8 @@
           <label>Fecha <input type="date" name="fecha"></label>
           <label>Hora <input type="time" name="hora" step="900"></label>
         </div>
-        <label>Duración (minutos) <input type="number" name="dur" min="10" max="720" step="5"></label>
+        <label>Duración (minutos) <input type="number" name="dur" min="10" max="15000" step="5"></label>
+        <p class="suave" id="hora-dur-leg" aria-live="polite"></p>
       </div>
       <div id="hora-alumna">
         <p class="suave" id="hora-alumna-n"></p>

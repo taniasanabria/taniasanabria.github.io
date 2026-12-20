@@ -464,6 +464,7 @@ function renderGrupoPersonas() {
           <label>Cant.</label>
           <input type="number" min="1" max="500" inputmode="numeric" data-gcant="${idx}" value="${cant}">
         </div>
+        <button type="button" class="btn-grupo-recalc" data-grecalc="${idx}" aria-label="Recalcular cantidad">↻ Recalcular</button>
       </div>
       <div class="grupo-item-pie">
         <label class="check"><input type="checkbox" data-gondas="${idx}"${it.ondas ? ' checked' : ''}><span>Peinado en ondas (+ ${gs(ondasGs)})</span></label>
@@ -858,6 +859,18 @@ function prepararReserva() {
     refrescarDisponibilidadPorDuracion();
   });
   $('#r-grupo-lista').addEventListener('click', (e) => {
+    const rb = e.target.closest('[data-grecalc]');
+    if (rb) {
+      const i = Number(rb.dataset.grecalc);
+      const inp = $(`[data-gcant="${i}"]`, $('#r-grupo-lista'));
+      if (grupoPersonas[i]) grupoPersonas[i].cantidad = Math.max(1, Math.min(500, Number(inp && inp.value) || 1));
+      renderGrupoPersonas();
+      actualizarTotal();
+      refrescarDisponibilidadPorDuracion();
+      const tt = calcularTotal();
+      aviso(`✓ Recalculado: ${tt.personas} persona${tt.personas > 1 ? 's' : ''} · ${fmtDuracion(tt.duracion)} · ${gs(tt.total)}`);
+      return;
+    }
     const b = e.target.closest('[data-gdel]');
     if (!b) return;
     const idx = Number(b.dataset.gdel);

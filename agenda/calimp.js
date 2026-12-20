@@ -215,7 +215,7 @@ function ventana(forzar){if(enVentana&&!forzar)return;let t=null;while(cola.leng
  enVentana=true;const s=svc(t.servicio),mas=cola.length-1;
  const opts=(t.servicio&&!SERVICIOS.some(x=>x.id===t.servicio)?`<option value="${esc(t.servicio)}" selected>${esc(t.servicioNombre||svc(t.servicio).nombre)} (ya no se ofrece)</option>`:'')+CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
  const senaSug=num(t.sena)||num(s.sena)||0;
- sheet('💄 Nuevo maquillaje en tu calendario',`<div class="alert ok" style="text-align:left">📅 <b>${fLarga(t.fecha)} · ${t.hora}</b> (${num(t.dur)} min)<br><small>En tu calendario: “${esc(CIX.titulo(t))}”</small></div>
+ sheet('💄 Nuevo maquillaje en tu calendario',`<div class="alert ok" style="text-align:left">📅 <b>${fLarga(t.fecha)} · ${t.hora}</b> (${typeof fmtDurMin==='function'?fmtDurMin(num(t.dur)):num(t.dur)+' min'})<br><small>En tu calendario: “${esc(CIX.titulo(t))}”</small></div>
   <div class="ci-top">
    <label class="f ci-big">💄 Tipo de maquillaje</label><select id="ciS" class="ci-bigsel">${opts}</select>
    <label class="f ci-big">💰 Seña recibida (Gs.)</label><input id="ciSeR" class="ci-bigin" inputmode="numeric" value="" placeholder="Monto que te pagó">

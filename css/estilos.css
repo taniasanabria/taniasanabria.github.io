@@ -772,7 +772,10 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
 .grupo-item-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .82rem; font-weight: 600; color: var(--tinta); }
 .grupo-item-del { appearance: none; border: 0; background: transparent; color: #a33; font-size: .85rem; cursor: pointer; padding: .15rem .45rem; border-radius: 6px; }
 .grupo-item-del:hover { background: #fdecec; }
-.grupo-item-grid { display: grid; grid-template-columns: 1fr 78px; gap: .5rem; align-items: end; }
+.grupo-item-grid { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: .5rem; align-items: end; }
+.grupo-item-grid .btn-grupo-recalc { grid-column: 1 / -1; justify-self: end; }
+.grupo-item-grid > div { min-width: 0; }
+.btn-grupo-recalc { appearance: none; border: 1px solid var(--oro); background: #fbf4e4; color: var(--tinta); font: inherit; font-size: .8rem; font-weight: 700; padding: .5rem .7rem; border-radius: 9px; cursor: pointer; white-space: nowrap; }
 .grupo-item-grid label { font-size: .74rem; color: var(--texto-suave); display: block; margin-bottom: .2rem; }
 .grupo-item-grid select, .grupo-item-grid input { width: 100%; padding: .48rem .55rem; border: 1px solid var(--linea); border-radius: 9px; font: inherit; font-size: .85rem; background: #fff; }
 .grupo-item-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; font-size: .8rem; }

@@ -505,6 +505,9 @@ function abrirCambioHora(tipo, x) {
     f.hora.value = x.inicio ? horaDe(x.inicio) : (/^\d{1,2}:\d{2}/.test(x.hora_preferida || '') ? x.hora_preferida.slice(0, 5).padStart(5, '0') : '');
     const s = estado.servicios.find((y) => y.id === x.servicio_id);
     f.dur.value = x.inicio && x.fin ? Math.round((new Date(x.fin) - new Date(x.inicio)) / 6e4) : (s ? s.duracion_min : 60);
+    if (Array.isArray(x.detalle_personas) && x.detalle_personas.length) f.dur.value = x.detalle_personas.reduce((acc, it) => acc + Math.max(1, Number(it.cantidad) || 1) * (Number(it.dur_min) || 30), 0);
+    else if (x.inicio && x.fin_bloqueo) f.dur.value = Math.round((new Date(x.fin_bloqueo) - new Date(x.inicio)) / 6e4);
+    mostrarDurLegible();
   } else {
     const s = estado.servicios.find((y) => y.id === x.servicio_id);
     const hs = (s && s.extra && Array.isArray(s.extra.horarios) ? s.extra.horarios : []).slice().sort((a, b) => ordenHorario(a) - ordenHorario(b));
@@ -551,7 +554,7 @@ async function guardarCambioHora(e) {
   const f = e.target; const err = $('#hora-error'); const btn = f.querySelector('[type="submit"]');
   let q;
   if (edHora.tipo === 'r') {
-    const dur = Math.min(Math.max(parseInt(f.dur.value, 10) || 60, 10), 720);
+    const dur = Math.min(Math.max(parseInt(f.dur.value, 10) || 60, 10), 15000);
     if (!f.fecha.value || !f.hora.value) { err.textContent = 'Completá fecha y hora.'; return; }
     const ini = instante(f.fecha.value, f.hora.value);
     const sEd = estado.servicios.find((y) => y.id === edHora.x.servicio_id);
@@ -2602,3 +2605,8 @@ document.addEventListener('click', async (e) => {
   const tab = $$('.tabs [data-tab]').find((x) => x.getAttribute('aria-selected') === 'true');
   if (tab && cargadores[tab.dataset.tab]) cargadores[tab.dataset.tab]();
 });
+
+// Duración legible en horas y minutos (pt199u)
+function fmtDurHM(min) { const n = Math.max(0, Math.round(Number(min) || 0)); const h = Math.floor(n / 60); const r = n % 60; return !h ? n + ' min' : (r ? h + ' h ' + r + ' min' : h + ' h'); }
+function mostrarDurLegible() { const f = $('#form-hora'); const el = $('#hora-dur-leg'); if (!f || !el || !f.dur) return; el.textContent = 'Equivale a ' + fmtDurHM(f.dur.value); }
+document.addEventListener('input', (e) => { if (e.target && e.target.name === 'dur' && e.target.form && e.target.form.id === 'form-hora') mostrarDurLegible(); });
