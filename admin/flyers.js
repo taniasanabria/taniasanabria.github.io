@@ -4,6 +4,17 @@
  * de los álbumes de galería en Supabase (o del catálogo local como respaldo).
  */
 import { SUPABASE } from '../js/config.js';
+import {
+  CATEGORIAS_FLYER,
+  CATEGORIAS_META,
+  DISENOS_TARJETA,
+  categoriaParaItem,
+  miniSvgFlyer,
+  miniSvgTarjeta,
+  renderFlyerConDiseno,
+  renderTarjetaFrenteDiseno,
+  renderTarjetaDorsoDiseno,
+} from './flyers-disenos.js?v=20261220b';
 
 const B = () => window.panelBase || null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -545,343 +556,21 @@ function drawMarcoExterior(ctx, W, H, T, pad = 28) {
   ctx.restore();
 }
 
-// ------------------------------------------------------------------ Renderizador principal de FLYER
-async function renderFlyer(canvas, f, assets) {
-  const esHistoria = f.formato === 'historia';
-  const W = 1080;
-  const H = esHistoria ? 1920 : 1350;
-  if (canvas.width !== W || canvas.height !== H) {
-    canvas.width = W;
-    canvas.height = H;
-  }
-  const ctx = canvas.getContext('2d');
-  const T = TEMAS[f.tema] || TEMAS['editorial-marfil'];
-  const metal = gradiente(ctx, 60, 0, W - 60, 0, T.accentGrad);
-
-  // 1. Fondo y marco exterior
-  drawFondoTema(ctx, W, H, T);
-  drawMarcoExterior(ctx, W, H, T, 28);
-
-  const M = 68; // margen interior de contenido
-  const CW = W - M * 2;
-
-  // 2. Cabecera: Logo oro rosado + Etiqueta de categoría
-  const headY = esHistoria ? 78 : 56;
-  const headH = esHistoria ? 112 : 94;
-  if (f.mostrarLogo && assets.logo) {
-    if (T.oscuro) {
-      drawLogo(ctx, assets.logo, M + 42, headY + headH / 2, 88, headH, T.logoBright, true);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '700 22px "FL Cinzel", Georgia, serif';
-      ctx.fillStyle = T.ink;
-      ctx.fillText('TANIA SANABRIA', M + 96, headY + headH / 2 - 11);
-      ctx.font = '500 12px "FL Montserrat", sans-serif';
-      ctx.fillStyle = T.sub;
-      ctx.fillText('MAKEUP STUDIO PROFESSIONAL', M + 96, headY + headH / 2 + 14);
-      ctx.restore();
-    } else {
-      drawLogo(ctx, assets.logo, M + 74, headY + headH / 2, 148, headH + 10, T.logoBright, false);
-    }
-  } else {
-    ctx.save();
-    ctx.font = '700 24px "FL Cinzel", Georgia, serif';
-    ctx.fillStyle = T.ink;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('TANIA SANABRIA', M, headY + headH / 2 - 10);
-    ctx.font = '500 14px "FL Montserrat", sans-serif';
-    ctx.fillStyle = T.sub;
-    ctx.fillText('MAKEUP STUDIO PROFESSIONAL', M, headY + headH / 2 + 16);
-    ctx.restore();
-  }
-
-  // Pill de categoría a la derecha
-  const etq = String(f.etiqueta || 'MAKEUP STUDIO').trim().toUpperCase();
-  if (etq) {
-    ctx.save();
-    ctx.font = '700 19px "FL Montserrat", sans-serif';
-    const tw = Math.min(ctx.measureText(etq).width + 44, CW - 180);
-    const bh = 44;
-    const bx = W - M - tw;
-    const by = headY + (headH - bh) / 2;
-    roundRectPath(ctx, bx, by, tw, bh, 22);
-    ctx.fillStyle = T.badgeBg;
-    ctx.fill();
-    ctx.strokeStyle = metal;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.fillStyle = T.badgeInk;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(etq, bx + tw / 2, by + bh / 2 + 1, tw - 24);
-    ctx.restore();
-  }
-
-  // 3. Foto principal (Hero)
-  const photoY = headY + headH + (esHistoria ? 28 : 16);
-  const photoH = esHistoria ? 760 : 515;
-  const photoW = CW;
-  const fotoHero = assets.fotoPrincipal || assets.modelo;
-
-  ctx.save();
-  ctx.shadowColor = T.oscuro ? 'rgba(0,0,0,0.58)' : 'rgba(56,34,24,0.22)';
-  ctx.shadowBlur = 34;
-  ctx.shadowOffsetY = 14;
-  if (T.frameStyle === 'artistico') chamferRectPath(ctx, M, photoY, photoW, photoH, 42);
-  else roundRectPath(ctx, M, photoY, photoW, photoH, 24);
-  ctx.fillStyle = T.oscuro ? '#160d14' : '#e8dbcd';
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  if (T.frameStyle === 'artistico') chamferRectPath(ctx, M, photoY, photoW, photoH, 42);
-  else roundRectPath(ctx, M, photoY, photoW, photoH, 24);
-  ctx.clip();
-  if (fotoHero) {
-    drawCoverImage(ctx, fotoHero, M, photoY, photoW, photoH, 0.5, f.fotoFy ?? 0.25, f.fotoZoom ?? 1);
-  }
-  // Viñeta inferior sutil para dar profundidad editorial
-  const vig = ctx.createLinearGradient(0, photoY + photoH * 0.65, 0, photoY + photoH);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, T.frameStyle === 'artistico' ? 'rgba(18,4,16,0.62)' : 'rgba(18,12,8,0.34)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(M, photoY, photoW, photoH);
-  ctx.restore();
-
-  // Borde metálico sobre la foto
-  ctx.save();
-  if (T.frameStyle === 'artistico') chamferRectPath(ctx, M, photoY, photoW, photoH, 42);
-  else roundRectPath(ctx, M, photoY, photoW, photoH, 24);
-  ctx.strokeStyle = metal;
-  ctx.lineWidth = T.frameStyle === 'artistico' ? 3.5 : 2.5;
-  ctx.stroke();
-  ctx.restore();
-
-  // 4. Medallón de Tania (la profesora) anclado prolijamente en la esquina inferior derecha de la foto
-  const fotoTania = assets.fotoTaniaCustom || assets.tania;
-  if (f.mostrarTania && fotoTania) {
-    const r = esHistoria ? 104 : 88;
-    const cx = M + photoW - r - 24;
-    const cy = photoY + photoH - r + 24;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.42)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
-    ctx.fillStyle = T.oscuro ? T.bg[0] : '#fdf9f3';
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.clip();
-    drawCoverImage(ctx, fotoTania, cx - r, cy - r, r * 2, r * 2, 0.5, 0.14, 1.08);
-    ctx.restore();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
-    ctx.strokeStyle = metal;
-    ctx.lineWidth = 4.5;
-    ctx.stroke();
-
-    // Etiqueta limpia bajo el medallón
-    const nomProfe = f.etiquetaTania || (f.tipo === 'curso' ? 'Prof. Tania Sanabria' : 'Tania Sanabria');
-    ctx.font = '700 16px "FL Montserrat", sans-serif';
-    const pw = Math.max(150, ctx.measureText(nomProfe).width + 28);
-    const ph = 30;
-    const px = cx - pw / 2;
-    const py = cy + r - 12;
-    roundRectPath(ctx, px, py, pw, ph, 15);
-    ctx.fillStyle = T.badgeBg;
-    ctx.fill();
-    ctx.strokeStyle = metal;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = T.badgeInk;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(nomProfe, cx, py + ph / 2 + 1);
-    ctx.restore();
-  }
-
-  // 5. Zona de tipografía y detalles (debajo de la foto, sin colisiones)
-  let curY = photoY + photoH + (f.mostrarTania ? (esHistoria ? 66 : 52) : (esHistoria ? 54 : 38));
-
-  // Título principal
-  const titleMaxW = CW - 16;
-  const titleFit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup Studio', titleMaxW, esHistoria ? 62 : 52, 32, 'FL Cinzel', 700, 2);
-  ctx.save();
-  ctx.font = `700 ${titleFit.size}px "FL Cinzel", Georgia, serif`;
-  ctx.fillStyle = T.ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  const titleLH = titleFit.size * 1.16;
-  for (const line of titleFit.lines) {
-    ctx.fillText(line, W / 2, curY);
-    curY += titleLH;
-  }
-  ctx.restore();
-
-  // Subtítulo editorial en Cormorant italic
-  if (f.subtitulo && f.subtitulo.trim()) {
-    curY += esHistoria ? 10 : 6;
-    ctx.save();
-    const subSize = esHistoria ? 33 : 28;
-    ctx.font = `italic 500 ${subSize}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    const subLines = wrapText(ctx, f.subtitulo.trim(), CW - 40, 2);
-    for (const line of subLines) {
-      ctx.fillText(line, W / 2, curY);
-      curY += subSize * 1.2;
-    }
-    ctx.restore();
-  }
-
-  // Separador ornamental ─── ✦ ───
-  curY += esHistoria ? 20 : 12;
-  ctx.save();
-  ctx.strokeStyle = metal;
-  ctx.lineWidth = 1.6;
-  const lineW = 240;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - lineW, curY);
-  ctx.lineTo(W / 2 - 22, curY);
-  ctx.moveTo(W / 2 + 22, curY);
-  ctx.lineTo(W / 2 + lineW, curY);
-  ctx.stroke();
-  ctx.fillStyle = T.accent;
-  ctx.font = '700 20px "FL Cinzel", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('✦', W / 2, curY + 1);
-  ctx.restore();
-
-  curY += esHistoria ? 28 : 18;
-
-  // Reservamos espacio fijo abajo para la tarjeta de precio/CTA y el pie de contacto
-  const footerH = esHistoria ? 114 : 88;
-  const footerY = H - 40 - footerH;
-  const tienePrecioOInfo = !!(String(f.precio || '').trim() || String(f.modalidad || '').trim() || String(f.cta || '').trim());
-  const cardH = tienePrecioOInfo ? (esHistoria ? 168 : 132) : 0;
-  const cardY = footerY - (cardH ? cardH + (esHistoria ? 28 : 18) : 0);
-
-  // Lista de beneficios / incluye (encaja automáticamente entre curY y cardY)
-  const bullets = String(f.beneficios || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 5);
-  const availH = Math.max(40, cardY - curY - 12);
-  if (bullets.length && availH > 40) {
-    ctx.save();
-    const bSize = esHistoria ? 25 : (bullets.length > 4 ? 20 : 22);
-    const bLH = Math.min(esHistoria ? 44 : 35, Math.floor(availH / bullets.length));
-    const totalB = bullets.length * bLH;
-    let by = curY + Math.max(0, (availH - totalB) / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const bx = M + 26;
-    const maxBW = CW - 66;
-    for (const b of bullets) {
-      ctx.font = `700 ${bSize - 2}px "FL Cinzel", serif`;
-      ctx.fillStyle = T.accent;
-      ctx.fillText('✦', bx, by + bLH / 2);
-      ctx.font = `500 ${bSize}px "FL Montserrat", sans-serif`;
-      ctx.fillStyle = T.ink;
-      const line = wrapText(ctx, b, maxBW, 1)[0] || b;
-      ctx.fillText(line, bx + 32, by + bLH / 2);
-      by += bLH;
-    }
-    ctx.restore();
-  }
-
-  // 6. Tarjeta destacada de Precio / Modalidad / CTA
-  if (tienePrecioOInfo) {
-    ctx.save();
-    roundRectPath(ctx, M, cardY, CW, cardH, 20);
-    ctx.fillStyle = T.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = T.cardBorder;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    const padX = 32;
-    const tienePrecio = !!String(f.precio || '').trim();
-    const ctaText = String(f.cta || '').trim();
-
-    if (tienePrecio) {
-      // Izquierda: Precio + Seña
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = `700 ${esHistoria ? 38 : 33}px "FL Cinzel", Georgia, serif`;
-      ctx.fillStyle = T.ink;
-      const pY = f.sena ? cardY + cardH * 0.38 : cardY + cardH * 0.5;
-      ctx.fillText(f.precio.trim(), M + padX, pY, CW * 0.54);
-
-      if (f.sena && f.sena.trim()) {
-        ctx.font = `600 ${esHistoria ? 20 : 18}px "FL Montserrat", sans-serif`;
-        ctx.fillStyle = T.sub;
-        ctx.fillText(f.sena.trim(), M + padX, cardY + cardH * 0.72, CW * 0.54);
-      }
-    }
-
-    // Derecha: Modalidad + Botón CTA
-    const rightX = W - M - padX;
-    if (ctaText) {
-      ctx.font = `700 ${esHistoria ? 21 : 19}px "FL Montserrat", sans-serif`;
-      const btnW = Math.min(CW * 0.42, Math.max(210, ctx.measureText(ctaText).width + 52));
-      const btnH = esHistoria ? 54 : 46;
-      const bx = tienePrecio ? rightX - btnW : W / 2 - btnW / 2;
-      const by = f.modalidad ? cardY + cardH - btnH - (esHistoria ? 22 : 16) : cardY + (cardH - btnH) / 2;
-      roundRectPath(ctx, bx, by, btnW, btnH, btnH / 2);
-      ctx.fillStyle = gradiente(ctx, bx, by, bx + btnW, by + btnH, T.ctaBg);
-      ctx.fill();
-      ctx.fillStyle = T.ctaInk;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(ctaText, bx + btnW / 2, by + btnH / 2 + 1, btnW - 24);
-    }
-    if (f.modalidad && f.modalidad.trim()) {
-      ctx.font = `600 ${esHistoria ? 19 : 17}px "FL Montserrat", sans-serif`;
-      ctx.fillStyle = T.muted;
-      ctx.textAlign = tienePrecio ? 'right' : 'center';
-      ctx.textBaseline = 'middle';
-      const mx = tienePrecio ? rightX : W / 2;
-      const my = ctaText ? cardY + (esHistoria ? 38 : 30) : cardY + cardH / 2;
-      ctx.fillText(f.modalidad.trim(), mx, my, tienePrecio ? CW * 0.44 : CW - 64);
-    }
-    ctx.restore();
-  }
-
-  // 7. Pie de contacto limpio
-  ctx.save();
-  ctx.strokeStyle = T.cardBorder;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(M + 20, footerY);
-  ctx.lineTo(W - M - 20, footerY);
-  ctx.stroke();
-
-  const linea1 = [f.whatsapp, f.instagram, f.web].map((s) => String(s || '').trim()).filter(Boolean).join('   ·   ');
-  const linea2 = String(f.ubicacion || '').trim();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${esHistoria ? 21 : 19}px "FL Montserrat", sans-serif`;
-  ctx.fillStyle = T.ink;
-  ctx.fillText(linea1, W / 2, footerY + (linea2 ? footerH * 0.36 : footerH * 0.52), CW - 20);
-  if (linea2) {
-    ctx.font = `500 ${esHistoria ? 18 : 16}px "FL Montserrat", sans-serif`;
-    ctx.fillStyle = T.muted;
-    ctx.fillText(linea2, W / 2, footerY + footerH * 0.72, CW - 20);
-  }
-  ctx.restore();
+// ------------------------------------------------------------------ Renderizador principal de FLYER (10 diseños por categoría)
+function getHelpers() {
+  return {
+    CARD_W, CARD_H, BLEED,
+    gradiente, roundRectPath, chamferRectPath, drawCoverImage, drawLogo,
+    wrapText, fitTitle, drawFondoTema, drawMarcoExterior, drawQr, drawMarcasCorte,
+  };
 }
 
-// ------------------------------------------------------------------ QR helper (js/vendor/qrcode.js)
+async function renderFlyer(canvas, f, assets) {
+  await cargarFuentes();
+  const T = TEMAS[f.tema] || TEMAS['editorial-marfil'];
+  renderFlyerConDiseno(canvas, f, assets, T, getHelpers());
+}
+
 function drawQr(ctx, texto, x, y, size, oscuro = false) {
   if (typeof window.qrcode !== 'function' || !texto) return false;
   try {
@@ -938,233 +627,14 @@ function drawMarcasCorte(ctx, ox, oy, w, h) {
   ctx.restore();
 }
 
-function renderTarjetaFrente(canvas, t, assets, { soloContenido = false } = {}) {
-  const conMarcas = !soloContenido && !!t.marcasCorte;
-  const ox = conMarcas ? BLEED : 0;
-  const oy = conMarcas ? BLEED : 0;
-  const W = CARD_W + ox * 2;
-  const H = CARD_H + oy * 2;
-  if (canvas.width !== W || canvas.height !== H) {
-    canvas.width = W;
-    canvas.height = H;
-  }
-  const ctx = canvas.getContext('2d');
+function renderTarjetaFrente(canvas, t, assets, opts = {}) {
   const T = TEMAS[t.tema] || TEMAS['editorial-marfil'];
-
-  if (conMarcas) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(ox - 18, oy - 18, CARD_W + 36, CARD_H + 36);
-    ctx.clip();
-    drawFondoTema(ctx, W, H, T);
-    ctx.restore();
-  } else {
-    drawFondoTema(ctx, W, H, T);
-  }
-
-  ctx.save();
-  ctx.translate(ox, oy);
-  const metal = gradiente(ctx, 40, 0, CARD_W - 40, CARD_H, T.accentGrad);
-
-  // Foto difuminada de Tania en el costado izquierdo con máscara alfa real (sin costura)
-  const fotoTania = assets.fotoTaniaCustom || assets.tania;
-  const conFoto = !!(t.mostrarTania && fotoTania);
-  if (conFoto) {
-    const fw = 420;
-    const off = document.createElement('canvas');
-    off.width = fw;
-    off.height = CARD_H;
-    const octx = off.getContext('2d');
-    drawCoverImage(octx, fotoTania, 0, 0, fw, CARD_H, 0.48, 0.14, 1.05);
-    octx.globalCompositeOperation = 'destination-in';
-    const mask = octx.createLinearGradient(0, 0, fw, 0);
-    mask.addColorStop(0, 'rgba(0,0,0,0.42)');
-    mask.addColorStop(0.5, 'rgba(0,0,0,0.32)');
-    mask.addColorStop(0.82, 'rgba(0,0,0,0.08)');
-    mask.addColorStop(1, 'rgba(0,0,0,0)');
-    octx.fillStyle = mask;
-    octx.fillRect(0, 0, fw, CARD_H);
-    ctx.drawImage(off, 0, 0);
-  }
-
-  // Marco interior fino
-  drawMarcoExterior(ctx, CARD_W, CARD_H, T, 28);
-
-  const centerX = conFoto ? CARD_W * 0.63 : CARD_W / 2;
-  const maxTextW = conFoto ? 560 : 840;
-
-  if (assets.logo) {
-    drawLogo(ctx, assets.logo, centerX, 188, 220, 170, T.logoBright, true);
-  }
-
-  // Nombre principal
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '700 50px "FL Cinzel", Georgia, serif';
-  ctx.fillStyle = T.ink;
-  ctx.fillText(String(t.nombre || 'TANIA SANABRIA').toUpperCase(), centerX, 356, maxTextW);
-
-  // Línea metálica con diamante
-  ctx.strokeStyle = metal;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(centerX - 180, 404);
-  ctx.lineTo(centerX - 18, 404);
-  ctx.moveTo(centerX + 18, 404);
-  ctx.lineTo(centerX + 180, 404);
-  ctx.stroke();
-  ctx.fillStyle = T.accent;
-  ctx.font = '700 16px "FL Cinzel", serif';
-  ctx.fillText('✦', centerX, 405);
-
-  // Subtítulo
-  ctx.font = '600 21px "FL Montserrat", sans-serif';
-  ctx.fillStyle = T.sub;
-  ctx.fillText(String(t.subtitulo || 'MAKEUP STUDIO PROFESSIONAL').toUpperCase(), centerX, 448, maxTextW);
-
-  // Frase breve opcional
-  if (t.fraseFrente && t.fraseFrente.trim()) {
-    ctx.font = 'italic 500 24px "FL Cormorant", Georgia, serif';
-    ctx.fillStyle = T.muted;
-    ctx.fillText(t.fraseFrente.trim(), centerX, 502, maxTextW);
-  }
-  ctx.restore();
-
-  if (conMarcas) drawMarcasCorte(ctx, ox, oy, CARD_W, CARD_H);
+  renderTarjetaFrenteDiseno(canvas, t, assets, T, getHelpers(), opts);
 }
 
-function renderTarjetaDorso(canvas, t, assets, { soloContenido = false } = {}) {
-  const conMarcas = !soloContenido && !!t.marcasCorte;
-  const ox = conMarcas ? BLEED : 0;
-  const oy = conMarcas ? BLEED : 0;
-  const W = CARD_W + ox * 2;
-  const H = CARD_H + oy * 2;
-  if (canvas.width !== W || canvas.height !== H) {
-    canvas.width = W;
-    canvas.height = H;
-  }
-  const ctx = canvas.getContext('2d');
+function renderTarjetaDorso(canvas, t, assets, opts = {}) {
   const T = TEMAS[t.tema] || TEMAS['editorial-marfil'];
-
-  if (conMarcas) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(ox - 18, oy - 18, CARD_W + 36, CARD_H + 36);
-    ctx.clip();
-    drawFondoTema(ctx, W, H, T);
-    ctx.restore();
-  } else {
-    drawFondoTema(ctx, W, H, T);
-  }
-
-  ctx.save();
-  ctx.translate(ox, oy);
-  const metal = gradiente(ctx, 40, 0, CARD_W - 40, CARD_H, T.accentGrad);
-  drawMarcoExterior(ctx, CARD_W, CARD_H, T, 28);
-
-  const leftX = 72;
-  const leftW = 585;
-
-  // Cabecera izquierda
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.font = '700 32px "FL Cinzel", Georgia, serif';
-  ctx.fillStyle = T.ink;
-  ctx.fillText(String(t.nombre || 'Tania Sanabria').toUpperCase(), leftX, 66, leftW);
-
-  ctx.font = '600 15px "FL Montserrat", sans-serif';
-  ctx.fillStyle = T.accent;
-  ctx.fillText(String(t.subtitulo || 'MAKEUP STUDIO PROFESSIONAL').toUpperCase(), leftX, 110, leftW);
-
-  // Separador corto
-  ctx.strokeStyle = metal;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(leftX, 142);
-  ctx.lineTo(leftX + 260, 142);
-  ctx.stroke();
-
-  // Lista de especialidades
-  const esps = String(t.especialidades || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 4);
-  let y = 164;
-  for (const esp of esps) {
-    ctx.font = '700 16px "FL Cinzel", serif';
-    ctx.fillStyle = T.accent;
-    ctx.fillText('✦', leftX, y + 2);
-    ctx.font = '600 19px "FL Montserrat", sans-serif';
-    ctx.fillStyle = T.ink;
-    ctx.fillText(esp, leftX + 26, y, leftW - 30);
-    y += 33;
-  }
-
-  // Datos de contacto
-  let cy = 328;
-  const datos = [
-    ['WhatsApp', t.whatsapp],
-    ['Instagram', t.instagram],
-    ['Web', t.web],
-    ['Estudio', t.direccion],
-    ['Horarios', t.horario],
-  ].filter(([, v]) => String(v || '').trim());
-
-  for (const [k, v] of datos) {
-    ctx.font = '700 14px "FL Montserrat", sans-serif';
-    ctx.fillStyle = T.accent;
-    ctx.fillText(k.toUpperCase(), leftX, cy + 3);
-    ctx.font = '500 18px "FL Montserrat", sans-serif';
-    ctx.fillStyle = T.ink;
-    ctx.fillText(String(v).trim(), leftX + 112, cy, leftW - 114);
-    cy += 38;
-  }
-
-  // Línea vertical divisoria
-  const divX = 696;
-  ctx.strokeStyle = T.cardBorder;
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(divX, 74);
-  ctx.lineTo(divX, CARD_H - 74);
-  ctx.stroke();
-
-  // Columna derecha: QR o Logo
-  const colCX = divX + (CARD_W - 44 - divX) / 2;
-  if (t.mostrarQr && t.qrUrl && t.qrUrl.trim()) {
-    const qrSz = 226;
-    const qrX = colCX - qrSz / 2;
-    const qrY = 124;
-    // Borde metálico alrededor del QR
-    ctx.save();
-    roundRectPath(ctx, qrX - 8, qrY - 8, qrSz + 16, qrSz + 16, 18);
-    ctx.strokeStyle = metal;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-
-    drawQr(ctx, t.qrUrl.trim(), qrX, qrY, qrSz, T.oscuro);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font = '700 16px "FL Cinzel", Georgia, serif';
-    ctx.fillStyle = T.ink;
-    ctx.fillText(String(t.qrEtiqueta || 'ESCANEÁ Y RESERVÁ').toUpperCase(), colCX, qrY + qrSz + 26, 260);
-    ctx.font = 'italic 500 20px "FL Cormorant", Georgia, serif';
-    ctx.fillStyle = T.sub;
-    ctx.fillText('Turnos & Academia Online', colCX, qrY + qrSz + 54, 260);
-  } else if (assets.logo) {
-    drawLogo(ctx, assets.logo, colCX, CARD_H / 2 - 22, 220, 220, T.logoBright);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font = 'italic 500 22px "FL Cormorant", Georgia, serif';
-    ctx.fillStyle = T.sub;
-    ctx.fillText(String(t.fraseFrente || 'Atención con turno previo'), colCX, CARD_H / 2 + 102, 260);
-  }
-
-  ctx.restore();
-  if (conMarcas) drawMarcasCorte(ctx, ox, oy, CARD_W, CARD_H);
+  renderTarjetaDorsoDiseno(canvas, t, assets, T, getHelpers(), opts);
 }
 
 // Planilla A4 @ 300 DPI (2480×3508 px) con 10 tarjetas (2×5) + marcas de corte
@@ -1224,6 +694,8 @@ const state = {
     tipo: 'servicio', // 'servicio' | 'curso'
     itemId: '',
     formato: 'post', // 'post' | 'historia'
+    categoria: 'social',
+    layout: 'clasico',
     tema: 'editorial-marfil',
     etiqueta: 'MAQUILLAJE PROFESIONAL',
     titulo: 'Maquillaje Social Alta Gama',
@@ -1246,6 +718,7 @@ const state = {
     copyRedes: '',
   },
   tarjeta: {
+    layout: 'clasica',
     tema: 'editorial-marfil',
     nombre: 'Tania Sanabria',
     subtitulo: 'Makeup Studio Professional',
@@ -1394,6 +867,8 @@ async function aplicarItem(itemId) {
   const esCurso = item.categoria === 'academia' || String(item.id).startsWith('curso-');
   state.flyer.tipo = esCurso ? 'curso' : 'servicio';
   state.flyer.itemId = item.id;
+  state.flyer.categoria = categoriaParaItem(item);
+  state.flyer.layout = 'clasico';
   state.flyer.tema = temaParaItem(item);
   state.flyer.etiqueta = etiquetaParaItem(item);
   state.flyer.titulo = item.nombre || '';
@@ -1440,6 +915,40 @@ function htmlTemas(actual, attr) {
     <button type="button" class="fl-tema-btn" data-${attr}="${t.id}" aria-pressed="${actual === t.id}">
       <span class="fl-swatch" style="background:${t.swatch}"></span>
       <span>${esc(t.nombre)}</span>
+    </button>
+  `).join('');
+}
+
+
+function htmlCategoriasFlyer(actual) {
+  return Object.values(CATEGORIAS_META).map((c) => `
+    <button type="button" class="fl-cat-btn" data-fl-cat="${c.id}" aria-pressed="${actual === c.id}">${esc(c.nombre)}</button>
+  `).join('');
+}
+
+function htmlDisenosFlyer(categoria, layoutActual) {
+  const lista = CATEGORIAS_FLYER[categoria] || CATEGORIAS_FLYER.social;
+  return lista.map((d) => {
+    const sw = (TEMAS[d.tema] || TEMAS['editorial-marfil']).swatch;
+    return `
+      <button type="button" class="fl-diseno-btn" data-fl-layout="${d.layout}" data-fl-dtema="${d.tema}" aria-pressed="${layoutActual === d.layout}">
+        <span class="fl-diseno-top">
+          <span class="fl-diseno-num">${d.num}</span>
+          <span class="fl-diseno-dot" style="background:${sw}"></span>
+        </span>
+        <span class="fl-diseno-ico">${miniSvgFlyer(d.layout)}</span>
+        <span class="fl-diseno-nom">${esc(d.nombre)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function htmlDisenosTarjeta(layoutActual) {
+  return DISENOS_TARJETA.map((d) => `
+    <button type="button" class="fl-diseno-btn fl-diseno-tj" data-tj-layout="${d.id}" aria-pressed="${layoutActual === d.id}">
+      <span class="fl-diseno-num">${d.num}</span>
+      <span class="fl-diseno-ico">${miniSvgTarjeta(d.id)}</span>
+      <span class="fl-diseno-nom">${esc(d.nombre)}</span>
     </button>
   `).join('');
 }
@@ -1496,7 +1005,11 @@ function construirUI() {
           </div>
 
           <div class="fl-bloque">
-            <h3>2. Estilo visual y paleta</h3>
+            <h3>2. Elegí diseño (10 por categoría) y paleta</h3>
+            <p class="fl-sub">Cada categoría tiene 10 composiciones distintas. Podés cambiar la paleta libremente debajo.</p>
+            <div class="fl-cats" id="fl-cats-flyer">${htmlCategoriasFlyer(state.flyer.categoria)}</div>
+            <div class="fl-disenos-grid" id="fl-disenos-flyer">${htmlDisenosFlyer(state.flyer.categoria, state.flyer.layout)}</div>
+            <div class="fl-sub-label">Paleta de colores (opcional)</div>
             <div class="fl-temas" id="fl-temas-flyer">${htmlTemas(state.flyer.tema, 'fl-tema')}</div>
           </div>
 
@@ -1636,7 +1149,9 @@ function construirUI() {
 
         <div class="fl-form-col">
           <div class="fl-bloque">
-            <h3>1. Estilo de la tarjeta</h3>
+            <h3>1. Diseño y estilo de la tarjeta (6 modelos)</h3>
+            <div class="fl-disenos-grid fl-disenos-grid-tj" id="fl-disenos-tarjeta">${htmlDisenosTarjeta(state.tarjeta.layout)}</div>
+            <div class="fl-sub-label">Paleta de colores</div>
             <div class="fl-temas" id="fl-temas-tarjeta">${htmlTemas(state.tarjeta.tema, 'tj-tema')}</div>
             <div class="fl-checks">
               <label class="fl-check"><input type="checkbox" id="tj-mostrar-tania" checked> Foto sutil de Tania (frente)</label>
@@ -1736,6 +1251,9 @@ function sincronizarInputsFlyer() {
 
   document.querySelectorAll('[data-fl-tipo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flTipo === f.tipo)));
   document.querySelectorAll('[data-fl-formato]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flFormato === f.formato)));
+  document.querySelectorAll('[data-fl-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flCat === f.categoria)));
+  const gridDis = $('#fl-disenos-flyer');
+  if (gridDis) gridDis.innerHTML = htmlDisenosFlyer(f.categoria, f.layout);
   document.querySelectorAll('[data-fl-tema]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flTema === f.tema)));
 
   const dim = $('#fl-dim-flyer');
@@ -1766,6 +1284,7 @@ function sincronizarInputsTarjeta() {
   setC('#tj-mostrar-tania', t.mostrarTania);
   setC('#tj-mostrar-qr', t.mostrarQr);
   setC('#tj-marcas-corte', t.marcasCorte);
+  document.querySelectorAll('[data-tj-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tjLayout === t.layout)));
   document.querySelectorAll('[data-tj-tema]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tjTema === t.tema)));
   const dim = $('#fl-dim-tarjeta');
   if (dim) dim.textContent = t.marcasCorte ? '1122 × 672 px (9×5 cm + 3 mm corte)' : '1050 × 600 px (9×5 cm · 300 DPI)';
@@ -1818,7 +1337,31 @@ function conectarEventos() {
     programarRender();
   }));
 
-  // Temas Flyer
+  // Categorías de 10 diseños Flyer
+  $('#fl-cats-flyer')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fl-cat]');
+    if (!b) return;
+    const cat = b.dataset.flCat;
+    state.flyer.categoria = cat;
+    const lista = CATEGORIAS_FLYER[cat] || CATEGORIAS_FLYER.social;
+    const actual = lista.find((d) => d.layout === state.flyer.layout) || lista[0];
+    state.flyer.layout = actual.layout;
+    state.flyer.tema = actual.tema;
+    sincronizarInputsFlyer();
+    programarRender();
+  });
+
+  // 10 Diseños Flyer
+  $('#fl-disenos-flyer')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fl-layout]');
+    if (!b) return;
+    state.flyer.layout = b.dataset.flLayout;
+    if (b.dataset.flDtema) state.flyer.tema = b.dataset.flDtema;
+    sincronizarInputsFlyer();
+    programarRender();
+  });
+
+  // Temas Flyer (cambio libre de paleta manteniendo el diseño elegido)
   document.querySelectorAll('[data-fl-tema]').forEach((b) => b.addEventListener('click', () => {
     state.flyer.tema = b.dataset.flTema;
     sincronizarInputsFlyer();
@@ -1891,7 +1434,14 @@ function conectarEventos() {
     if (B()?.toast) B().toast('⬇ Flyer descargado en alta resolución');
   });
 
-  // Eventos Tarjetas
+  // Eventos Tarjetas (6 diseños + paletas)
+  $('#fl-disenos-tarjeta')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tj-layout]');
+    if (!b) return;
+    state.tarjeta.layout = b.dataset.tjLayout;
+    sincronizarInputsTarjeta();
+    programarRender();
+  });
   document.querySelectorAll('[data-tj-tema]').forEach((b) => b.addEventListener('click', () => {
     state.tarjeta.tema = b.dataset.tjTema;
     sincronizarInputsTarjeta();
@@ -1969,6 +1519,8 @@ window.panelFlyers = {
   cargar,
   state,
   TEMAS,
+  CATEGORIAS_FLYER,
+  DISENOS_TARJETA,
   aplicarItem,
   generarCopyRedes,
   async renderAhora() {
