@@ -14,7 +14,8 @@ import {
   renderFlyerConDiseno,
   renderTarjetaFrenteDiseno,
   renderTarjetaDorsoDiseno,
-} from './flyers-disenos.js?v=20261220b';
+  CAPAS_META,
+} from './flyers-disenos.js?v=20261226a';
 
 const B = () => window.panelBase || null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -378,15 +379,15 @@ function chamferRectPath(ctx, x, y, w, h, cut) {
   ctx.closePath();
 }
 
-function drawCoverImage(ctx, img, x, y, w, h, fx = 0.5, fy = 0.25, zoom = 1) {
+function drawCoverImage(ctx, img, x, y, w, h, fx = 0.5, fy = 0.25, zoom = 1, panX = 0, panY = 0) {
   if (!img || !img.naturalWidth) return;
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
-  const scale = Math.max(w / iw, h / ih) * Math.max(1, zoom);
+  const scale = Math.max(w / iw, h / ih) * Math.max(0.5, zoom);
   const dw = iw * scale;
   const dh = ih * scale;
-  const dx = x + (w - dw) * fx;
-  const dy = y + (h - dh) * fy;
+  const dx = x + (w - dw) * fx + panX;
+  const dy = y + (h - dh) * fy + panY;
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
@@ -565,10 +566,10 @@ function getHelpers() {
   };
 }
 
-async function renderFlyer(canvas, f, assets) {
+async function renderFlyer(canvas, f, assets, opts = {}) {
   await cargarFuentes();
   const T = TEMAS[f.tema] || TEMAS['editorial-marfil'];
-  renderFlyerConDiseno(canvas, f, assets, T, getHelpers());
+  return renderFlyerConDiseno(canvas, f, assets, T, getHelpers(), opts);
 }
 
 function drawQr(ctx, texto, x, y, size, oscuro = false) {
@@ -682,21 +683,37 @@ function slug(s) {
   return String(s || 'diseno').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'diseno';
 }
 
-// ------------------------------------------------------------------ Estado y UI del Módulo
+// ------------------------------------------------------------------ Estado y UI del Módulo (App móvil)
+function crearCapasDefecto() {
+  return {
+    logo: { dx: 0, dy: 0, scale: 1 },
+    titulo: { dx: 0, dy: 0, scale: 1 },
+    detalles: { dx: 0, dy: 0, scale: 1 },
+    foto: { dx: 0, dy: 0, scale: 1 },
+    tania: { dx: 0, dy: 0, scale: 1 },
+  };
+}
+
 const state = {
   modo: 'flyer', // 'flyer' | 'tarjeta'
+  tabFlyer: 'disenos', // 'disenos' | 'fotos' | 'textos' | 'ajustar' | 'exportar'
+  tabTarjeta: 'disenos', // 'disenos' | 'datos' | 'estilo' | 'exportar'
+  filtroDiseno: 'todos', // 'todos' | 'vogue' | 'clasicos'
+  vistaTarjeta: 'frente', // 'frente' | 'dorso' | 'ambos'
+  capaActiva: null, // 'logo' | 'titulo' | 'detalles' | 'foto' | 'tania' | null
+  hitBoxes: {},
   servicios: [],
   albumes: [],
-  fotosAlbum: [], // [{ id, url, thumb, alt }]
+  fotosAlbum: [],
   albumSeleccionado: '',
   assets: { logo: null, tania: null, modelo: null, fotoPrincipal: null, fotoTaniaCustom: null },
   flyer: {
-    tipo: 'servicio', // 'servicio' | 'curso'
+    tipo: 'servicio',
     itemId: '',
     formato: 'post', // 'post' | 'historia'
     categoria: 'social',
-    layout: 'clasico',
-    tema: 'editorial-marfil',
+    layout: 'vogue_masthead',
+    tema: 'bordo-dorado',
     etiqueta: 'MAQUILLAJE PROFESIONAL',
     titulo: 'Maquillaje Social Alta Gama',
     subtitulo: 'Acabado luminoso de larga duración diseñado para destacar tu belleza natural',
@@ -716,6 +733,7 @@ const state = {
     etiquetaTania: 'Tania Sanabria',
     mostrarLogo: true,
     copyRedes: '',
+    capas: crearCapasDefecto(),
   },
   tarjeta: {
     layout: 'clasica',
@@ -740,6 +758,16 @@ const state = {
 let montado = false;
 let rafId = 0;
 
+function ensureCapa(id) {
+  if (!state.flyer.capas) state.flyer.capas = crearCapasDefecto();
+  if (!state.flyer.capas[id]) state.flyer.capas[id] = { dx: 0, dy: 0, scale: 1 };
+  return state.flyer.capas[id];
+}
+
+function clampScale(s) {
+  return Math.max(0.5, Math.min(2.2, Math.round(Number(s || 1) * 100) / 100));
+}
+
 function programarRender() {
   if (rafId) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(async () => {
@@ -750,14 +778,31 @@ function programarRender() {
     state.assets.modelo = base.modelo;
     if (state.modo === 'flyer') {
       const cv = $('#fl-canvas-flyer');
-      if (cv) await renderFlyer(cv, state.flyer, state.assets);
+      if (cv) {
+        state.hitBoxes = await renderFlyer(cv, state.flyer, state.assets, {
+          interactive: true,
+          capaActiva: state.capaActiva,
+        });
+      }
+      actualizarBarraEstado();
     } else {
       const cf = $('#fl-canvas-frente');
       const cd = $('#fl-canvas-dorso');
       if (cf) renderTarjetaFrente(cf, state.tarjeta, state.assets);
       if (cd) renderTarjetaDorso(cd, state.tarjeta, state.assets);
+      actualizarBarraEstado();
     }
   });
+}
+
+async function renderFlyerLimpioParaExportar() {
+  const base = await cargarAssetsBase();
+  state.assets.logo = base.logo;
+  state.assets.tania = base.tania;
+  state.assets.modelo = base.modelo;
+  const off = document.createElement('canvas');
+  await renderFlyer(off, state.flyer, state.assets, { interactive: false, capaActiva: null });
+  return off;
 }
 
 async function cargarCatalogo() {
@@ -808,7 +853,6 @@ async function cargarFotosDeDestino(destino, fallbackItem = null) {
       if (Array.isArray(data)) {
         for (const f of data) pushFoto(String(f.id), urlFotoAlta(f), urlFotoThumb(f), f.alt);
       }
-      // Si era servicio y no tenía fotos propias, probar su álbum correspondiente
       if (!lista.length && esServ && fallbackItem) {
         const alb = albumParaItem(fallbackItem);
         const { data: d2 } = await base.sb.from('fotos').select('id,origen,ruta,anchos,formato,alt').eq('album_id', alb).order('orden').order('creado').limit(40);
@@ -816,10 +860,9 @@ async function cargarFotosDeDestino(destino, fallbackItem = null) {
           for (const f of d2) pushFoto(String(f.id), urlFotoAlta(f), urlFotoThumb(f), f.alt);
         }
       }
-    } catch { /* fallback local abajo */ }
+    } catch { /* fallback local */ }
   }
 
-  // Respaldo con fotos locales del sitio
   if (!lista.length && fallbackItem && Array.isArray(fallbackItem.fotos)) {
     for (const r of fallbackItem.fotos) {
       pushFoto(r, `${BASE}img/${r}-960.webp`, `${BASE}img/${r}-480.webp`, fallbackItem.nombre);
@@ -851,7 +894,7 @@ function pintarGaleriaStrip() {
   const cont = $('#fl-galeria-strip');
   if (!cont) return;
   if (!state.fotosAlbum.length) {
-    cont.innerHTML = '<span class="fl-galeria-vacia">No hay fotos en este álbum. Podés elegir otro álbum o subir una foto propia.</span>';
+    cont.innerHTML = '<span class="fl-galeria-vacia">No hay fotos en este álbum. Elegí otro álbum o subí una foto propia.</span>';
     return;
   }
   cont.innerHTML = state.fotosAlbum.map((f, i) => `
@@ -868,7 +911,6 @@ async function aplicarItem(itemId) {
   state.flyer.tipo = esCurso ? 'curso' : 'servicio';
   state.flyer.itemId = item.id;
   state.flyer.categoria = categoriaParaItem(item);
-  state.flyer.layout = 'clasico';
   state.flyer.tema = temaParaItem(item);
   state.flyer.etiqueta = etiquetaParaItem(item);
   state.flyer.titulo = item.nombre || '';
@@ -919,22 +961,26 @@ function htmlTemas(actual, attr) {
   `).join('');
 }
 
-
 function htmlCategoriasFlyer(actual) {
   return Object.values(CATEGORIAS_META).map((c) => `
     <button type="button" class="fl-cat-btn" data-fl-cat="${c.id}" aria-pressed="${actual === c.id}">${esc(c.nombre)}</button>
   `).join('');
 }
 
-function htmlDisenosFlyer(categoria, layoutActual) {
+function htmlDisenosFlyer(categoria, layoutActual, filtro = 'todos') {
   const lista = CATEGORIAS_FLYER[categoria] || CATEGORIAS_FLYER.social;
-  return lista.map((d) => {
+  const filtrada = filtro === 'vogue'
+    ? lista.filter((d) => d.vogue)
+    : filtro === 'clasicos'
+      ? lista.filter((d) => !d.nuevo)
+      : lista;
+  return filtrada.map((d) => {
     const sw = (TEMAS[d.tema] || TEMAS['editorial-marfil']).swatch;
     return `
-      <button type="button" class="fl-diseno-btn" data-fl-layout="${d.layout}" data-fl-dtema="${d.tema}" aria-pressed="${layoutActual === d.layout}">
+      <button type="button" class="fl-diseno-btn${d.vogue ? ' is-vogue' : ''}" data-fl-layout="${d.layout}" data-fl-dtema="${d.tema}" aria-pressed="${layoutActual === d.layout}">
         <span class="fl-diseno-top">
           <span class="fl-diseno-num">${d.num}</span>
-          <span class="fl-diseno-dot" style="background:${sw}"></span>
+          ${d.nuevo ? '<span class="fl-vogue-tag">VOGUE</span>' : `<span class="fl-diseno-dot" style="background:${sw}"></span>`}
         </span>
         <span class="fl-diseno-ico">${miniSvgFlyer(d.layout)}</span>
         <span class="fl-diseno-nom">${esc(d.nombre)}</span>
@@ -953,453 +999,912 @@ function htmlDisenosTarjeta(layoutActual) {
   `).join('');
 }
 
+function htmlCapasPills(activa) {
+  return CAPAS_META.map((c) => `
+    <button type="button" class="fl-capa-btn" data-fl-capa="${c.id}" aria-pressed="${activa === c.id}">${esc(c.corto)}</button>
+  `).join('');
+}
+
+function actualizarBarraEstado() {
+  const hint = $('#fl-stage-hint');
+  const quick = $('#fl-stage-quick');
+  if (!hint || !quick) return;
+  if (state.modo === 'tarjeta') {
+    const dim = state.tarjeta.marcasCorte ? '1050×600 px + 3 mm corte · 300 DPI' : '1050×600 px · 9×5 cm · 300 DPI';
+    hint.innerHTML = `<strong>Tarjetas 9×5 cm</strong> · ${dim}`;
+    quick.innerHTML = '';
+    return;
+  }
+  const dim = state.flyer.formato === 'historia' ? '1080×1920' : '1080×1350';
+  if (state.capaActiva) {
+    const meta = CAPAS_META.find((c) => c.id === state.capaActiva);
+    const c = ensureCapa(state.capaActiva);
+    hint.innerHTML = `<strong>${esc(meta ? meta.corto : state.capaActiva)}</strong> · ${Math.round(c.scale * 100)}% · Arrastrá o pellizcá`;
+    quick.innerHTML = '<button type="button" class="fl-chip-btn" id="fl-quick-reset">↺</button><button type="button" class="fl-chip-btn" id="fl-quick-done">Listo</button>';
+  } else {
+    hint.innerHTML = `Tocá el logo, título o foto para mover · <strong>${dim}</strong>`;
+    quick.innerHTML = '';
+  }
+}
+
+function sincronizarControlesCapa() {
+  const id = state.capaActiva || 'logo';
+  const c = ensureCapa(id);
+  document.querySelectorAll('[data-fl-capa]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.flCapa === state.capaActiva));
+  });
+  const meta = CAPAS_META.find((x) => x.id === id);
+  const lbl = $('#fl-capa-nombre');
+  if (lbl) lbl.textContent = state.capaActiva ? (meta ? meta.nombre : id) : 'Tocá una capa arriba o en el diseño';
+  const rng = $('#fl-capa-scale');
+  const val = $('#fl-capa-scale-val');
+  if (rng) rng.value = String(Math.round(c.scale * 100));
+  if (val) val.textContent = `${Math.round(c.scale * 100)}%`;
+  const pos = $('#fl-capa-pos');
+  if (pos) pos.textContent = `Posición X: ${Math.round(c.dx)} · Y: ${Math.round(c.dy)}`;
+}
+
+function setCapaActiva(id, abrirTab = false) {
+  state.capaActiva = id || null;
+  if (abrirTab && id && state.modo === 'flyer') {
+    setTabFlyer('ajustar');
+  }
+  sincronizarControlesCapa();
+  programarRender();
+}
+
+function setTabFlyer(tab) {
+  state.tabFlyer = tab;
+  document.querySelectorAll('[data-fl-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.flTab === tab));
+  });
+  document.querySelectorAll('[data-fl-pane]').forEach((p) => {
+    p.hidden = p.dataset.flPane !== tab;
+  });
+  const body = $('#fl-dock-body');
+  if (body) body.scrollTop = 0;
+}
+
+function setTabTarjeta(tab) {
+  state.tabTarjeta = tab;
+  document.querySelectorAll('[data-tj-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.tjTab === tab));
+  });
+  document.querySelectorAll('[data-tj-pane]').forEach((p) => {
+    p.hidden = p.dataset.tjPane !== tab;
+  });
+  const body = $('#fl-dock-body');
+  if (body) body.scrollTop = 0;
+}
+
+function aplicarVistaTarjeta() {
+  const sf = $('#fl-slot-frente');
+  const sd = $('#fl-slot-dorso');
+  if (sf) sf.hidden = state.vistaTarjeta === 'dorso';
+  if (sd) sd.hidden = state.vistaTarjeta === 'frente';
+  document.querySelectorAll('[data-tj-vista]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.tjVista === state.vistaTarjeta));
+  });
+}
+
+function setModo(m) {
+  state.modo = m;
+  document.querySelectorAll('[data-fl-modo]').forEach((x) => {
+    x.setAttribute('aria-selected', String(x.dataset.flModo === m));
+  });
+  const esFlyer = m === 'flyer';
+  if ($('#fl-stage-flyer')) $('#fl-stage-flyer').hidden = !esFlyer;
+  if ($('#fl-stage-tarjeta')) $('#fl-stage-tarjeta').hidden = esFlyer;
+  if ($('#fl-tools-flyer')) $('#fl-tools-flyer').hidden = !esFlyer;
+  if ($('#fl-tools-tarjeta')) $('#fl-tools-tarjeta').hidden = esFlyer;
+  if ($('#fl-panes-flyer')) $('#fl-panes-flyer').hidden = !esFlyer;
+  if ($('#fl-panes-tarjeta')) $('#fl-panes-tarjeta').hidden = esFlyer;
+  if ($('#fl-tabs-flyer')) $('#fl-tabs-flyer').hidden = !esFlyer;
+  if ($('#fl-tabs-tarjeta')) $('#fl-tabs-tarjeta').hidden = esFlyer;
+  if (!esFlyer) aplicarVistaTarjeta();
+  programarRender();
+}
+
 function construirUI() {
   const root = $('#flyers-contenido');
   if (!root) return;
   root.innerHTML = `
-    <div class="fl-wrap">
-      <div class="fl-modo" role="tablist" aria-label="Tipo de diseño">
-        <button type="button" role="tab" data-fl-modo="flyer" aria-selected="true">✨ Flyers para Redes</button>
-        <button type="button" role="tab" data-fl-modo="tarjeta" aria-selected="false">🪪 Tarjetas Imprimibles</button>
-      </div>
+    <div class="fl-app" id="fl-app">
+      <!-- ==================== VISTA PREVIA FIJA ARRIBA ==================== -->
+      <div class="fl-stage">
+        <div class="fl-topbar">
+          <div class="fl-modo" role="tablist" aria-label="Tipo de diseño">
+            <button type="button" role="tab" data-fl-modo="flyer" aria-selected="true">✨ Flyers</button>
+            <button type="button" role="tab" data-fl-modo="tarjeta" aria-selected="false">🪪 Tarjetas</button>
+          </div>
+          <div class="fl-top-tools" id="fl-tools-flyer">
+            <div class="fl-mini-seg" role="group" aria-label="Formato del flyer">
+              <button type="button" data-fl-formato="post" aria-pressed="true">4:5</button>
+              <button type="button" data-fl-formato="historia" aria-pressed="false">9:16</button>
+            </div>
+            <button type="button" class="fl-top-dl" id="fl-top-descargar" title="Descargar PNG">⬇ PNG</button>
+          </div>
+          <div class="fl-top-tools" id="fl-tools-tarjeta" hidden>
+            <div class="fl-mini-seg" role="group" aria-label="Cara de tarjeta">
+              <button type="button" data-tj-vista="frente" aria-pressed="true">Frente</button>
+              <button type="button" data-tj-vista="dorso" aria-pressed="false">Dorso</button>
+              <button type="button" data-tj-vista="ambos" aria-pressed="false">Ambos</button>
+            </div>
+            <button type="button" class="fl-top-dl" id="tj-top-descargar" title="Descargar Frente PNG">⬇ PNG</button>
+          </div>
+        </div>
 
-      <!-- ================= MODO FLYER ================= -->
-      <div id="fl-panel-flyer" class="fl-layout">
-        <div class="fl-preview-col">
-          <div class="fl-preview-card">
-            <div class="fl-preview-head">
-              <strong>Vista previa en vivo</strong>
-              <span class="fl-dim-badge" id="fl-dim-flyer">1080 × 1350 px · Post IG</span>
+        <div class="fl-stage-canvas" id="fl-stage-flyer">
+          <canvas id="fl-canvas-flyer" width="1080" height="1350"></canvas>
+        </div>
+
+        <div class="fl-stage-canvas" id="fl-stage-tarjeta" hidden>
+          <div class="fl-tarjetas-stage">
+            <div class="fl-tarjeta-slot" id="fl-slot-frente">
+              <span class="fl-tarjeta-slot-label">Frente</span>
+              <canvas id="fl-canvas-frente" width="1122" height="672"></canvas>
             </div>
-            <div class="fl-canvas-box">
-              <canvas id="fl-canvas-flyer" width="1080" height="1350"></canvas>
-            </div>
-            <div class="fl-acciones">
-              <button type="button" class="btn fl-btn-oro" id="fl-btn-descargar">⬇ Descargar Flyer PNG</button>
-              <button type="button" class="btn fl-btn-oscuro" id="fl-btn-copiar-top">📋 Copiar texto + #</button>
+            <div class="fl-tarjeta-slot" id="fl-slot-dorso" hidden>
+              <span class="fl-tarjeta-slot-label">Dorso</span>
+              <canvas id="fl-canvas-dorso" width="1122" height="672"></canvas>
             </div>
           </div>
         </div>
 
-        <div class="fl-form-col">
-          <div class="fl-bloque">
-            <h3>1. Servicio o Curso</h3>
-            <p class="fl-sub">Elegí un servicio o curso para cargar automáticamente su estilo, datos, fotos del álbum y descripción.</p>
-            <div class="fl-seg" role="group" aria-label="Tipo de publicación">
-              <button type="button" data-fl-tipo="servicio" aria-pressed="true">💄 Servicio de Maquillaje</button>
-              <button type="button" data-fl-tipo="curso" aria-pressed="false">🎓 Curso / Academia</button>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-item-sel">Plantilla rápida del catálogo</label>
-                <select id="fl-item-sel"></select>
+        <div class="fl-stage-bar">
+          <span class="fl-stage-hint" id="fl-stage-hint">Tocá el logo, título o foto para mover</span>
+          <span class="fl-stage-quick" id="fl-stage-quick"></span>
+        </div>
+      </div>
+
+      <!-- ==================== PANEL INFERIOR CON SCROLL + PESTAÑAS ==================== -->
+      <div class="fl-dock">
+        <div class="fl-dock-body" id="fl-dock-body">
+
+          <!-- ========== PESTAÑAS DE FLYER ========== -->
+          <div id="fl-panes-flyer">
+            <!-- 1. DISEÑOS -->
+            <div class="fl-pane" data-fl-pane="disenos">
+              <div class="fl-card">
+                <div class="fl-sec-head">
+                  <p class="fl-sec-title">20 Diseños por categoría</p>
+                  <div class="fl-hscroll" role="group" aria-label="Filtrar estilo">
+                    <button type="button" class="fl-filtro-btn" data-fl-filtro="todos" aria-pressed="true">Todos (20)</button>
+                    <button type="button" class="fl-filtro-btn" data-fl-filtro="vogue" aria-pressed="false">★ Estilo Vogue (11)</button>
+                    <button type="button" class="fl-filtro-btn" data-fl-filtro="clasicos" aria-pressed="false">Clásicos (10)</button>
+                  </div>
+                </div>
+                <div class="fl-hscroll" id="fl-cats-flyer">${htmlCategoriasFlyer(state.flyer.categoria)}</div>
+                <div class="fl-disenos-strip" id="fl-disenos-flyer">${htmlDisenosFlyer(state.flyer.categoria, state.flyer.layout, state.filtroDiseno)}</div>
               </div>
-              <div class="fl-campo">
-                <label>Formato para redes</label>
-                <div class="fl-seg" role="group" aria-label="Formato del flyer">
-                  <button type="button" data-fl-formato="post" aria-pressed="true">Post 4:5</button>
-                  <button type="button" data-fl-formato="historia" aria-pressed="false">Historia 9:16</button>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Paleta de colores</p>
+                <div class="fl-temas" id="fl-temas-flyer">${htmlTemas(state.flyer.tema, 'fl-tema')}</div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Cargar datos de un servicio o curso</p>
+                <div class="fl-seg" role="group" aria-label="Tipo de contenido">
+                  <button type="button" data-fl-tipo="servicio" aria-pressed="true">💄 Servicio</button>
+                  <button type="button" data-fl-tipo="curso" aria-pressed="false">🎓 Curso</button>
+                </div>
+                <div class="fl-campo">
+                  <select id="fl-item-sel" aria-label="Elegir servicio o curso"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. FOTOS -->
+            <div class="fl-pane" data-fl-pane="fotos" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Foto principal (galería o propia)</p>
+                <div class="fl-campo">
+                  <select id="fl-album-sel" aria-label="Álbum de fotos"></select>
+                </div>
+                <div class="fl-galeria-strip" id="fl-galeria-strip"></div>
+                <div class="fl-upload-row">
+                  <label class="fl-upload-btn">📷 Subir foto propia<input type="file" id="fl-subir-foto" accept="image/*"></label>
+                  <label class="fl-upload-btn">👩 Cambiar foto de Tania<input type="file" id="fl-subir-tania" accept="image/*"></label>
+                </div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Encuadre y visibilidad</p>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="fl-foto-fy">Encuadre vertical</label>
+                    <input type="range" id="fl-foto-fy" min="0" max="100" value="25">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="fl-foto-zoom">Zoom foto</label>
+                    <input type="range" id="fl-foto-zoom" min="100" max="180" value="100">
+                  </div>
+                </div>
+                <div class="fl-checks">
+                  <label class="fl-check"><input type="checkbox" id="fl-mostrar-logo" checked> Logo de Tania</label>
+                  <label class="fl-check"><input type="checkbox" id="fl-mostrar-tania" checked> Foto de Tania</label>
+                </div>
+                <div class="fl-campo">
+                  <label for="fl-etiqueta-tania">Texto bajo la foto de Tania</label>
+                  <input type="text" id="fl-etiqueta-tania" placeholder="Ej. Prof. Tania Sanabria">
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. TEXTOS -->
+            <div class="fl-pane" data-fl-pane="textos" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Textos principales</p>
+                <div class="fl-campo">
+                  <label for="fl-etiqueta">Etiqueta / Banda superior</label>
+                  <input type="text" id="fl-etiqueta">
+                </div>
+                <div class="fl-campo">
+                  <label for="fl-titulo">Título principal</label>
+                  <input type="text" id="fl-titulo">
+                </div>
+                <div class="fl-campo">
+                  <label for="fl-subtitulo">Subtítulo / bajada</label>
+                  <input type="text" id="fl-subtitulo">
+                </div>
+                <div class="fl-campo">
+                  <label for="fl-beneficios">Qué incluye / puntos clave (uno por línea)</label>
+                  <textarea id="fl-beneficios" rows="4"></textarea>
+                </div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Precio, botón y contacto</p>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="fl-precio">Precio / Inversión</label>
+                    <input type="text" id="fl-precio" placeholder="Ej. Gs. 250.000">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="fl-sena">Seña / Pago</label>
+                    <input type="text" id="fl-sena" placeholder="Ej. Seña: Gs. 100.000">
+                  </div>
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="fl-modalidad">Modalidad / Cupos</label>
+                    <input type="text" id="fl-modalidad">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="fl-cta">Botón CTA</label>
+                    <input type="text" id="fl-cta">
+                  </div>
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="fl-whatsapp">WhatsApp</label>
+                    <input type="text" id="fl-whatsapp">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="fl-instagram">Instagram</label>
+                    <input type="text" id="fl-instagram">
+                  </div>
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="fl-web">Sitio web</label>
+                    <input type="text" id="fl-web">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="fl-ubicacion">Ubicación</label>
+                    <input type="text" id="fl-ubicacion">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. AJUSTAR (MOVER Y AGRANDAR CON LOS DEDOS O CONTROLES) -->
+            <div class="fl-pane" data-fl-pane="ajustar" hidden>
+              <div class="fl-card">
+                <div class="fl-sec-head">
+                  <p class="fl-sec-title">Elegí la capa a mover o agrandar</p>
+                  <span class="fl-pos-readout" id="fl-capa-nombre">Tocá una capa arriba o en el diseño</span>
+                </div>
+                <div class="fl-capas-pills" id="fl-capas-pills">${htmlCapasPills(state.capaActiva)}</div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Tamaño (50% – 220%) · también pellizcá con 2 dedos</p>
+                <div class="fl-scale-row">
+                  <button type="button" class="fl-step-btn" id="fl-scale-menos" aria-label="Achicar">−</button>
+                  <div class="fl-campo" style="flex:1">
+                    <input type="range" id="fl-capa-scale" min="50" max="220" step="2" value="100" aria-label="Tamaño de la capa">
+                  </div>
+                  <button type="button" class="fl-step-btn" id="fl-scale-mas" aria-label="Agrandar">+</button>
+                  <span class="fl-scale-val" id="fl-capa-scale-val">100%</span>
+                </div>
+
+                <div class="fl-nudge-row">
+                  <span class="fl-pos-readout" id="fl-capa-pos">Posición X: 0 · Y: 0</span>
+                  <div class="fl-nudge-pad" role="group" aria-label="Mover capa">
+                    <button type="button" class="fl-nudge-btn" data-nudge="-18,0" aria-label="Mover izquierda">←</button>
+                    <button type="button" class="fl-nudge-btn" data-nudge="0,-18" aria-label="Mover arriba">↑</button>
+                    <button type="button" class="fl-nudge-btn" data-nudge="0,18" aria-label="Mover abajo">↓</button>
+                    <button type="button" class="fl-nudge-btn" data-nudge="18,0" aria-label="Mover derecha">→</button>
+                  </div>
+                </div>
+
+                <div class="fl-reset-row">
+                  <button type="button" class="btn btn-borde" id="fl-reset-capa">↺ Restablecer posición</button>
+                  <button type="button" class="btn btn-borde" id="fl-reset-todo">↺ Restablecer todo</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. EXPORTAR -->
+            <div class="fl-pane" data-fl-pane="exportar" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Descargar Flyer en Alta Resolución</p>
+                <div class="fl-seg" role="group" aria-label="Formato de exportación">
+                  <button type="button" data-fl-formato="post" aria-pressed="true">📱 Post 4:5 (1080×1350)</button>
+                  <button type="button" data-fl-formato="historia" aria-pressed="false">📲 Historia 9:16 (1080×1920)</button>
+                </div>
+                <div class="fl-acciones">
+                  <button type="button" class="btn fl-btn-oro" id="fl-btn-descargar">⬇ Descargar Flyer PNG (Alta calidad)</button>
+                </div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Descripción y Hashtags para redes</p>
+                <div class="fl-copy-box">
+                  <textarea id="fl-copy-redes" rows="6"></textarea>
+                  <div class="fl-copy-actions">
+                    <button type="button" class="btn btn-principal" id="fl-btn-copiar">📋 Copiar texto</button>
+                    <button type="button" class="btn btn-borde" id="fl-btn-regenerar-copy">↻ Regenerar</button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="fl-bloque">
-            <h3>2. Elegí diseño (10 por categoría) y paleta</h3>
-            <p class="fl-sub">Cada categoría tiene 10 composiciones distintas. Podés cambiar la paleta libremente debajo.</p>
-            <div class="fl-cats" id="fl-cats-flyer">${htmlCategoriasFlyer(state.flyer.categoria)}</div>
-            <div class="fl-disenos-grid" id="fl-disenos-flyer">${htmlDisenosFlyer(state.flyer.categoria, state.flyer.layout)}</div>
-            <div class="fl-sub-label">Paleta de colores (opcional)</div>
-            <div class="fl-temas" id="fl-temas-flyer">${htmlTemas(state.flyer.tema, 'fl-tema')}</div>
+          <!-- ========== PESTAÑAS DE TARJETA ========== -->
+          <div id="fl-panes-tarjeta" hidden>
+            <!-- 1. DISEÑOS TARJETA -->
+            <div class="fl-pane" data-tj-pane="disenos">
+              <div class="fl-card">
+                <p class="fl-sec-title">6 Modelos de Tarjeta (9 × 5 cm)</p>
+                <div class="fl-disenos-strip" id="fl-disenos-tarjeta">${htmlDisenosTarjeta(state.tarjeta.layout)}</div>
+              </div>
+              <div class="fl-card">
+                <p class="fl-sec-title">Paleta de colores</p>
+                <div class="fl-temas" id="fl-temas-tarjeta">${htmlTemas(state.tarjeta.tema, 'tj-tema')}</div>
+              </div>
+            </div>
+
+            <!-- 2. DATOS TARJETA -->
+            <div class="fl-pane" data-tj-pane="datos" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Datos del Frente</p>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="tj-nombre">Nombre</label>
+                    <input type="text" id="tj-nombre">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="tj-subtitulo">Subtítulo / Marca</label>
+                    <input type="text" id="tj-subtitulo">
+                  </div>
+                </div>
+                <div class="fl-campo">
+                  <label for="tj-frase">Frase breve</label>
+                  <input type="text" id="tj-frase">
+                </div>
+              </div>
+
+              <div class="fl-card">
+                <p class="fl-sec-title">Datos del Dorso y Código QR</p>
+                <div class="fl-campo">
+                  <label for="tj-especialidades">Especialidades (una por línea)</label>
+                  <textarea id="tj-especialidades" rows="4"></textarea>
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="tj-whatsapp">WhatsApp</label>
+                    <input type="text" id="tj-whatsapp">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="tj-instagram">Instagram</label>
+                    <input type="text" id="tj-instagram">
+                  </div>
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="tj-web">Sitio web</label>
+                    <input type="text" id="tj-web">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="tj-horario">Horario</label>
+                    <input type="text" id="tj-horario">
+                  </div>
+                </div>
+                <div class="fl-campo">
+                  <label for="tj-direccion">Dirección</label>
+                  <input type="text" id="tj-direccion">
+                </div>
+                <div class="fl-grid-2">
+                  <div class="fl-campo">
+                    <label for="tj-qr-url">Enlace del QR</label>
+                    <input type="url" id="tj-qr-url">
+                  </div>
+                  <div class="fl-campo">
+                    <label for="tj-qr-etiqueta">Texto bajo el QR</label>
+                    <input type="text" id="tj-qr-etiqueta">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. ESTILO TARJETA -->
+            <div class="fl-pane" data-tj-pane="estilo" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Elementos visibles e imprenta</p>
+                <div class="fl-checks">
+                  <label class="fl-check"><input type="checkbox" id="tj-mostrar-tania" checked> Foto sutil de Tania (frente)</label>
+                  <label class="fl-check"><input type="checkbox" id="tj-mostrar-qr" checked> Código QR al sitio web (dorso)</label>
+                  <label class="fl-check"><input type="checkbox" id="tj-marcas-corte" checked> Marcas de corte 3 mm (imprenta)</label>
+                </div>
+                <div class="fl-upload-row">
+                  <label class="fl-upload-btn">👩 Cambiar foto de Tania<input type="file" id="tj-subir-tania" accept="image/*"></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. EXPORTAR TARJETA -->
+            <div class="fl-pane" data-tj-pane="exportar" hidden>
+              <div class="fl-card">
+                <p class="fl-sec-title">Descargar Tarjetas (300 DPI · Imprenta)</p>
+                <div class="fl-acciones dos">
+                  <button type="button" class="btn fl-btn-oro" id="tj-desc-frente">⬇ Frente PNG</button>
+                  <button type="button" class="btn fl-btn-oro" id="tj-desc-dorso">⬇ Dorso PNG</button>
+                  <button type="button" class="btn fl-btn-oscuro" id="tj-desc-a4-frente">🖨 Planilla A4 Frente (×10)</button>
+                  <button type="button" class="btn fl-btn-oscuro" id="tj-desc-a4-dorso">🖨 Planilla A4 Dorso (×10)</button>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="fl-bloque">
-            <h3>3. Fotos (Galería, foto propia y Tania)</h3>
-            <div class="fl-campo">
-              <label for="fl-album-sel">Cambiar álbum de galería</label>
-              <select id="fl-album-sel"></select>
-            </div>
-            <div class="fl-galeria-strip" id="fl-galeria-strip"></div>
-            <div class="fl-upload-row">
-              <label class="fl-upload-btn">📷 Subir foto principal propia<input type="file" id="fl-subir-foto" accept="image/*"></label>
-              <label class="fl-upload-btn">👩 Cambiar foto de Tania<input type="file" id="fl-subir-tania" accept="image/*"></label>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-foto-fy">Encuadre vertical de la foto</label>
-                <input type="range" id="fl-foto-fy" min="0" max="1" step="0.02" value="0.25">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-foto-zoom">Zoom de la foto</label>
-                <input type="range" id="fl-foto-zoom" min="1" max="1.6" step="0.02" value="1">
-              </div>
-            </div>
-            <div class="fl-checks">
-              <label class="fl-check"><input type="checkbox" id="fl-mostrar-tania" checked> Mostrar foto de Tania</label>
-              <label class="fl-check"><input type="checkbox" id="fl-mostrar-logo" checked> Mostrar logo oro rosado</label>
-            </div>
-          </div>
-
-          <div class="fl-bloque">
-            <h3>4. Textos editables del flyer</h3>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-etiqueta">Etiqueta superior</label>
-                <input type="text" id="fl-etiqueta">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-etiqueta-tania">Texto en foto de Tania</label>
-                <input type="text" id="fl-etiqueta-tania">
-              </div>
-            </div>
-            <div class="fl-campo">
-              <label for="fl-titulo">Título principal</label>
-              <input type="text" id="fl-titulo">
-            </div>
-            <div class="fl-campo">
-              <label for="fl-subtitulo">Subtítulo / bajada</label>
-              <input type="text" id="fl-subtitulo">
-            </div>
-            <div class="fl-campo">
-              <label for="fl-beneficios">Qué incluye / puntos clave (uno por línea)</label>
-              <textarea id="fl-beneficios" rows="4"></textarea>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-precio">Precio / Inversión (opcional)</label>
-                <input type="text" id="fl-precio" placeholder="Ej. Gs. 250.000">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-sena">Seña / Detalle de pago</label>
-                <input type="text" id="fl-sena" placeholder="Ej. Seña: Gs. 100.000">
-              </div>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-modalidad">Fecha / Modalidad / Cupos</label>
-                <input type="text" id="fl-modalidad">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-cta">Botón / Llamado a la acción</label>
-                <input type="text" id="fl-cta">
-              </div>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-whatsapp">WhatsApp</label>
-                <input type="text" id="fl-whatsapp">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-instagram">Instagram</label>
-                <input type="text" id="fl-instagram">
-              </div>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="fl-web">Sitio web</label>
-                <input type="text" id="fl-web">
-              </div>
-              <div class="fl-campo">
-                <label for="fl-ubicacion">Ubicación</label>
-                <input type="text" id="fl-ubicacion">
-              </div>
-            </div>
-          </div>
-
-          <div class="fl-bloque">
-            <h3>5. Descripción y Hashtags para publicar</h3>
-            <p class="fl-sub">Se genera automáticamente según la categoría y podés editar cada palabra antes de copiar.</p>
-            <div class="fl-copy-box">
-              <textarea id="fl-copy-redes" rows="7"></textarea>
-              <div class="fl-copy-actions">
-                <button type="button" class="btn btn-principal" id="fl-btn-copiar">📋 Copiar descripción y hashtags</button>
-                <button type="button" class="btn btn-borde" id="fl-btn-regenerar-copy">↻ Regenerar con los textos actuales</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= MODO TARJETA IMPRIMIBLE ================= -->
-      <div id="fl-panel-tarjeta" class="fl-layout" hidden>
-        <div class="fl-preview-col">
-          <div class="fl-preview-card">
-            <div class="fl-preview-head">
-              <strong>Tarjetas 9 × 5 cm · 300 DPI</strong>
-              <span class="fl-dim-badge" id="fl-dim-tarjeta">1050 × 600 px + corte</span>
-            </div>
-            <div class="fl-tarjetas-preview">
-              <div class="fl-tarjeta-slot">
-                <span class="fl-tarjeta-slot-label">Frente</span>
-                <div class="fl-canvas-box"><canvas id="fl-canvas-frente" width="1122" height="672"></canvas></div>
-              </div>
-              <div class="fl-tarjeta-slot">
-                <span class="fl-tarjeta-slot-label">Dorso</span>
-                <div class="fl-canvas-box"><canvas id="fl-canvas-dorso" width="1122" height="672"></canvas></div>
-              </div>
-            </div>
-            <div class="fl-acciones">
-              <button type="button" class="btn fl-btn-oro" id="tj-desc-frente">⬇ Frente PNG</button>
-              <button type="button" class="btn fl-btn-oro" id="tj-desc-dorso">⬇ Dorso PNG</button>
-              <button type="button" class="btn fl-btn-oscuro" id="tj-desc-a4-frente">🖨 Planilla A4 Frente (×10)</button>
-              <button type="button" class="btn fl-btn-oscuro" id="tj-desc-a4-dorso">🖨 Planilla A4 Dorso (×10)</button>
-            </div>
-          </div>
         </div>
 
-        <div class="fl-form-col">
-          <div class="fl-bloque">
-            <h3>1. Diseño y estilo de la tarjeta (6 modelos)</h3>
-            <div class="fl-disenos-grid fl-disenos-grid-tj" id="fl-disenos-tarjeta">${htmlDisenosTarjeta(state.tarjeta.layout)}</div>
-            <div class="fl-sub-label">Paleta de colores</div>
-            <div class="fl-temas" id="fl-temas-tarjeta">${htmlTemas(state.tarjeta.tema, 'tj-tema')}</div>
-            <div class="fl-checks">
-              <label class="fl-check"><input type="checkbox" id="tj-mostrar-tania" checked> Foto sutil de Tania (frente)</label>
-              <label class="fl-check"><input type="checkbox" id="tj-mostrar-qr" checked> Código QR al sitio web (dorso)</label>
-              <label class="fl-check"><input type="checkbox" id="tj-marcas-corte" checked> Marcas de corte para imprenta (3 mm)</label>
-            </div>
-          </div>
+        <!-- BARRA DE PESTAÑAS INFERIOR (FLYER) -->
+        <nav class="fl-dock-tabs" id="fl-tabs-flyer" role="tablist" aria-label="Herramientas de flyer">
+          <button type="button" role="tab" data-fl-tab="disenos" aria-selected="true"><span class="fl-tab-ic" aria-hidden="true">🎨</span>Diseños</button>
+          <button type="button" role="tab" data-fl-tab="fotos" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">🖼️</span>Fotos</button>
+          <button type="button" role="tab" data-fl-tab="textos" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">✍️</span>Textos</button>
+          <button type="button" role="tab" data-fl-tab="ajustar" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">✋</span>Ajustar</button>
+          <button type="button" role="tab" data-fl-tab="exportar" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">⬇</span>Exportar</button>
+        </nav>
 
-          <div class="fl-bloque">
-            <h3>2. Datos del Frente</h3>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="tj-nombre">Nombre</label>
-                <input type="text" id="tj-nombre">
-              </div>
-              <div class="fl-campo">
-                <label for="tj-subtitulo">Subtítulo / Marca</label>
-                <input type="text" id="tj-subtitulo">
-              </div>
-            </div>
-            <div class="fl-campo">
-              <label for="tj-frase">Frase breve</label>
-              <input type="text" id="tj-frase">
-            </div>
-          </div>
-
-          <div class="fl-bloque">
-            <h3>3. Datos del Dorso y Contacto</h3>
-            <div class="fl-campo">
-              <label for="tj-especialidades">Especialidades (una por línea, hasta 4)</label>
-              <textarea id="tj-especialidades" rows="4"></textarea>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="tj-whatsapp">WhatsApp</label>
-                <input type="text" id="tj-whatsapp">
-              </div>
-              <div class="fl-campo">
-                <label for="tj-instagram">Instagram</label>
-                <input type="text" id="tj-instagram">
-              </div>
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="tj-web">Web visible</label>
-                <input type="text" id="tj-web">
-              </div>
-              <div class="fl-campo">
-                <label for="tj-horario">Horario</label>
-                <input type="text" id="tj-horario">
-              </div>
-            </div>
-            <div class="fl-campo">
-              <label for="tj-direccion">Dirección</label>
-              <input type="text" id="tj-direccion">
-            </div>
-            <div class="fl-grid-2">
-              <div class="fl-campo">
-                <label for="tj-qr-url">Enlace del código QR</label>
-                <input type="url" id="tj-qr-url">
-              </div>
-              <div class="fl-campo">
-                <label for="tj-qr-etiqueta">Texto debajo del QR</label>
-                <input type="text" id="tj-qr-etiqueta">
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- BARRA DE PESTAÑAS INFERIOR (TARJETA) -->
+        <nav class="fl-dock-tabs is-tarjeta" id="fl-tabs-tarjeta" role="tablist" aria-label="Herramientas de tarjeta" hidden>
+          <button type="button" role="tab" data-tj-tab="disenos" aria-selected="true"><span class="fl-tab-ic" aria-hidden="true">🎨</span>Diseños</button>
+          <button type="button" role="tab" data-tj-tab="datos" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">✍️</span>Datos</button>
+          <button type="button" role="tab" data-tj-tab="estilo" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">✨</span>Estilo</button>
+          <button type="button" role="tab" data-tj-tab="exportar" aria-selected="false"><span class="fl-tab-ic" aria-hidden="true">⬇</span>Exportar</button>
+        </nav>
       </div>
     </div>
   `;
-  conectarEventos();
+
+  enlazarEventos();
+  enlazarInteraccionCanvas();
 }
 
 function sincronizarInputsFlyer() {
   const f = state.flyer;
-  const setV = (id, v) => { const el = $(id); if (el) el.value = v ?? ''; };
-  const setC = (id, v) => { const el = $(id); if (el) el.checked = !!v; };
-  setV('#fl-etiqueta', f.etiqueta);
-  setV('#fl-etiqueta-tania', f.etiquetaTania);
-  setV('#fl-titulo', f.titulo);
-  setV('#fl-subtitulo', f.subtitulo);
-  setV('#fl-beneficios', f.beneficios);
-  setV('#fl-precio', f.precio);
-  setV('#fl-sena', f.sena);
-  setV('#fl-modalidad', f.modalidad);
-  setV('#fl-cta', f.cta);
-  setV('#fl-whatsapp', f.whatsapp);
-  setV('#fl-instagram', f.instagram);
-  setV('#fl-web', f.web);
-  setV('#fl-ubicacion', f.ubicacion);
-  setV('#fl-foto-fy', f.fotoFy);
-  setV('#fl-foto-zoom', f.fotoZoom);
-  setV('#fl-copy-redes', f.copyRedes);
-  setC('#fl-mostrar-tania', f.mostrarTania);
-  setC('#fl-mostrar-logo', f.mostrarLogo);
+  const set = (id, v) => { const el = $(id); if (el) el.value = v ?? ''; };
+  set('#fl-etiqueta', f.etiqueta);
+  set('#fl-titulo', f.titulo);
+  set('#fl-subtitulo', f.subtitulo);
+  set('#fl-beneficios', f.beneficios);
+  set('#fl-precio', f.precio);
+  set('#fl-sena', f.sena);
+  set('#fl-modalidad', f.modalidad);
+  set('#fl-cta', f.cta);
+  set('#fl-whatsapp', f.whatsapp);
+  set('#fl-instagram', f.instagram);
+  set('#fl-web', f.web);
+  set('#fl-ubicacion', f.ubicacion);
+  set('#fl-etiqueta-tania', f.etiquetaTania);
+  set('#fl-copy-redes', f.copyRedes);
+  const fy = $('#fl-foto-fy'); if (fy) fy.value = String(Math.round((f.fotoFy ?? 0.25) * 100));
+  const zm = $('#fl-foto-zoom'); if (zm) zm.value = String(Math.round((f.fotoZoom ?? 1) * 100));
+  const ml = $('#fl-mostrar-logo'); if (ml) ml.checked = Boolean(f.mostrarLogo);
+  const mt = $('#fl-mostrar-tania'); if (mt) mt.checked = Boolean(f.mostrarTania);
 
   document.querySelectorAll('[data-fl-tipo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flTipo === f.tipo)));
   document.querySelectorAll('[data-fl-formato]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flFormato === f.formato)));
-  document.querySelectorAll('[data-fl-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flCat === f.categoria)));
-  const gridDis = $('#fl-disenos-flyer');
-  if (gridDis) gridDis.innerHTML = htmlDisenosFlyer(f.categoria, f.layout);
   document.querySelectorAll('[data-fl-tema]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flTema === f.tema)));
+  document.querySelectorAll('[data-fl-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flCat === f.categoria)));
+  document.querySelectorAll('[data-fl-filtro]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flFiltro === state.filtroDiseno)));
 
-  const dim = $('#fl-dim-flyer');
-  if (dim) dim.textContent = f.formato === 'historia' ? '1080 × 1920 px · Historia / Reel' : '1080 × 1350 px · Post IG';
+  const grid = $('#fl-disenos-flyer');
+  if (grid) grid.innerHTML = htmlDisenosFlyer(f.categoria, f.layout, state.filtroDiseno);
 
   const sel = $('#fl-item-sel');
   if (sel) {
     sel.innerHTML = opcionesServiciosFiltrados(f.tipo);
     if (f.itemId) sel.value = f.itemId;
   }
+  sincronizarControlesCapa();
 }
 
 function sincronizarInputsTarjeta() {
   const t = state.tarjeta;
-  const setV = (id, v) => { const el = $(id); if (el) el.value = v ?? ''; };
-  const setC = (id, v) => { const el = $(id); if (el) el.checked = !!v; };
-  setV('#tj-nombre', t.nombre);
-  setV('#tj-subtitulo', t.subtitulo);
-  setV('#tj-frase', t.fraseFrente);
-  setV('#tj-especialidades', t.especialidades);
-  setV('#tj-whatsapp', t.whatsapp);
-  setV('#tj-instagram', t.instagram);
-  setV('#tj-web', t.web);
-  setV('#tj-horario', t.horario);
-  setV('#tj-direccion', t.direccion);
-  setV('#tj-qr-url', t.qrUrl);
-  setV('#tj-qr-etiqueta', t.qrEtiqueta);
-  setC('#tj-mostrar-tania', t.mostrarTania);
-  setC('#tj-mostrar-qr', t.mostrarQr);
-  setC('#tj-marcas-corte', t.marcasCorte);
-  document.querySelectorAll('[data-tj-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tjLayout === t.layout)));
+  const set = (id, v) => { const el = $(id); if (el) el.value = v ?? ''; };
+  set('#tj-nombre', t.nombre);
+  set('#tj-subtitulo', t.subtitulo);
+  set('#tj-frase', t.fraseFrente);
+  set('#tj-especialidades', t.especialidades);
+  set('#tj-whatsapp', t.whatsapp);
+  set('#tj-instagram', t.instagram);
+  set('#tj-web', t.web);
+  set('#tj-direccion', t.direccion);
+  set('#tj-horario', t.horario);
+  set('#tj-qr-url', t.qrUrl);
+  set('#tj-qr-etiqueta', t.qrEtiqueta);
+  const mt = $('#tj-mostrar-tania'); if (mt) mt.checked = Boolean(t.mostrarTania);
+  const mq = $('#tj-mostrar-qr'); if (mq) mq.checked = Boolean(t.mostrarQr);
+  const mc = $('#tj-marcas-corte'); if (mc) mc.checked = Boolean(t.marcasCorte);
   document.querySelectorAll('[data-tj-tema]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tjTema === t.tema)));
-  const dim = $('#fl-dim-tarjeta');
-  if (dim) dim.textContent = t.marcasCorte ? '1122 × 672 px (9×5 cm + 3 mm corte)' : '1050 × 600 px (9×5 cm · 300 DPI)';
+  document.querySelectorAll('[data-tj-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tjLayout === t.layout)));
 }
 
-async function copiarTextoRedes() {
-  const txt = state.flyer.copyRedes || generarCopyRedes(state.flyer);
-  try {
-    await navigator.clipboard.writeText(txt);
-    if (B()?.toast) B().toast('📋 Descripción y hashtags copiados');
-  } catch {
-    const ta = $('#fl-copy-redes');
-    if (ta) { ta.select(); document.execCommand('copy'); }
-    if (B()?.toast) B().toast('📋 Texto seleccionado y copiado');
+// ------------------------------------------------------------------ Interacción directa (arrastrar + pellizcar)
+function puntoEnCanvas(canvas, clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return { x: 0, y: 0, sx: 1, sy: 1 };
+  const sx = canvas.width / rect.width;
+  const sy = canvas.height / rect.height;
+  return {
+    x: (clientX - rect.left) * sx,
+    y: (clientY - rect.top) * sy,
+    sx,
+    sy,
+  };
+}
+
+function hitTestCapa(x, y) {
+  const orden = ['logo', 'tania', 'titulo', 'detalles', 'foto'];
+  for (const id of orden) {
+    const b = state.hitBoxes && state.hitBoxes[id];
+    if (!b) continue;
+    const pad = id === 'logo' || id === 'tania' ? 18 : 10;
+    if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) {
+      return id;
+    }
   }
+  return null;
 }
 
-function leerArchivoLocal(input, onImage) {
-  const file = input.files && input.files[0];
-  if (!file) return;
-  const url = URL.createObjectURL(file);
-  cargarImagen(url).then((img) => { if (img) onImage(img, url); });
-}
+function enlazarInteraccionCanvas() {
+  const cv = $('#fl-canvas-flyer');
+  if (!cv) return;
 
-function conectarEventos() {
-  // Cambio de modo Flyer vs Tarjeta
-  document.querySelectorAll('[data-fl-modo]').forEach((b) => b.addEventListener('click', () => {
-    state.modo = b.dataset.flModo;
-    document.querySelectorAll('[data-fl-modo]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.flModo === state.modo)));
-    $('#fl-panel-flyer').hidden = state.modo !== 'flyer';
-    $('#fl-panel-tarjeta').hidden = state.modo !== 'tarjeta';
+  // --- Touch (1 dedo arrastre + 2 dedos pellizco) ---
+  let touchState = null;
+
+  cv.addEventListener('touchstart', (e) => {
+    if (state.modo !== 'flyer') return;
+    if (e.touches.length === 1) {
+      const t0 = e.touches[0];
+      const pt = puntoEnCanvas(cv, t0.clientX, t0.clientY);
+      const hit = hitTestCapa(pt.x, pt.y);
+      if (hit) {
+        state.capaActiva = hit;
+        sincronizarControlesCapa();
+        const c = ensureCapa(hit);
+        touchState = {
+          mode: 'drag',
+          capa: hit,
+          startX: t0.clientX,
+          startY: t0.clientY,
+          origDx: c.dx,
+          origDy: c.dy,
+          sx: pt.sx,
+          sy: pt.sy,
+        };
+        cv.classList.add('dragging');
+        programarRender();
+      } else {
+        state.capaActiva = null;
+        touchState = null;
+        sincronizarControlesCapa();
+        programarRender();
+      }
+      e.preventDefault();
+    } else if (e.touches.length === 2) {
+      const a = e.touches[0];
+      const b = e.touches[1];
+      const midX = (a.clientX + b.clientX) / 2;
+      const midY = (a.clientY + b.clientY) / 2;
+      const pt = puntoEnCanvas(cv, midX, midY);
+      const target = state.capaActiva || hitTestCapa(pt.x, pt.y) || 'logo';
+      state.capaActiva = target;
+      sincronizarControlesCapa();
+      const c = ensureCapa(target);
+      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+      touchState = {
+        mode: 'pinch',
+        capa: target,
+        startDist: dist,
+        origScale: c.scale,
+        startMidX: midX,
+        startMidY: midY,
+        origDx: c.dx,
+        origDy: c.dy,
+        sx: pt.sx,
+        sy: pt.sy,
+      };
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  cv.addEventListener('touchmove', (e) => {
+    if (!touchState || state.modo !== 'flyer') return;
+    if (touchState.mode === 'drag' && e.touches.length === 1) {
+      const t0 = e.touches[0];
+      const c = ensureCapa(touchState.capa);
+      c.dx = Math.round(touchState.origDx + (t0.clientX - touchState.startX) * touchState.sx);
+      c.dy = Math.round(touchState.origDy + (t0.clientY - touchState.startY) * touchState.sy);
+      sincronizarControlesCapa();
+      programarRender();
+      e.preventDefault();
+    } else if (e.touches.length === 2) {
+      const a = e.touches[0];
+      const b = e.touches[1];
+      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+      const midX = (a.clientX + b.clientX) / 2;
+      const midY = (a.clientY + b.clientY) / 2;
+      if (touchState.mode !== 'pinch') {
+        const c0 = ensureCapa(touchState.capa);
+        touchState = {
+          mode: 'pinch',
+          capa: touchState.capa,
+          startDist: dist,
+          origScale: c0.scale,
+          startMidX: midX,
+          startMidY: midY,
+          origDx: c0.dx,
+          origDy: c0.dy,
+          sx: touchState.sx,
+          sy: touchState.sy,
+        };
+      }
+      const c = ensureCapa(touchState.capa);
+      c.scale = clampScale(touchState.origScale * (dist / touchState.startDist));
+      c.dx = Math.round(touchState.origDx + (midX - touchState.startMidX) * touchState.sx);
+      c.dy = Math.round(touchState.origDy + (midY - touchState.startMidY) * touchState.sy);
+      sincronizarControlesCapa();
+      programarRender();
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  cv.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) {
+      touchState = null;
+      cv.classList.remove('dragging');
+    }
+  });
+
+  // --- Mouse (PC) ---
+  let mouseDrag = null;
+  cv.addEventListener('mousedown', (e) => {
+    if (state.modo !== 'flyer' || e.button !== 0) return;
+    const pt = puntoEnCanvas(cv, e.clientX, e.clientY);
+    const hit = hitTestCapa(pt.x, pt.y);
+    if (hit) {
+      state.capaActiva = hit;
+      sincronizarControlesCapa();
+      const c = ensureCapa(hit);
+      mouseDrag = {
+        capa: hit,
+        startX: e.clientX,
+        startY: e.clientY,
+        origDx: c.dx,
+        origDy: c.dy,
+        sx: pt.sx,
+        sy: pt.sy,
+      };
+      cv.classList.add('dragging');
+      programarRender();
+    } else {
+      state.capaActiva = null;
+      mouseDrag = null;
+      sincronizarControlesCapa();
+      programarRender();
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!mouseDrag) return;
+    const c = ensureCapa(mouseDrag.capa);
+    c.dx = Math.round(mouseDrag.origDx + (e.clientX - mouseDrag.startX) * mouseDrag.sx);
+    c.dy = Math.round(mouseDrag.origDy + (e.clientY - mouseDrag.startY) * mouseDrag.sy);
+    sincronizarControlesCapa();
     programarRender();
-  }));
+  });
 
-  // Tipo Servicio vs Curso
-  document.querySelectorAll('[data-fl-tipo]').forEach((b) => b.addEventListener('click', () => {
-    const tipo = b.dataset.flTipo;
-    state.flyer.tipo = tipo;
-    sincronizarInputsFlyer();
-    const sel = $('#fl-item-sel');
-    if (sel && sel.options.length) aplicarItem(sel.options[0].value);
-  }));
+  window.addEventListener('mouseup', () => {
+    if (!mouseDrag) return;
+    mouseDrag = null;
+    cv.classList.remove('dragging');
+  });
+
+  // Rueda de mouse sobre capa seleccionada para escalar en PC
+  cv.addEventListener('wheel', (e) => {
+    if (state.modo !== 'flyer' || !state.capaActiva) return;
+    e.preventDefault();
+    const c = ensureCapa(state.capaActiva);
+    const delta = e.deltaY < 0 ? 0.06 : -0.06;
+    c.scale = clampScale(c.scale + delta);
+    sincronizarControlesCapa();
+    programarRender();
+  }, { passive: false });
+}
+
+function enlazarEventos() {
+  // Modo Flyer / Tarjeta
+  document.querySelectorAll('[data-fl-modo]').forEach((btn) => {
+    btn.addEventListener('click', () => setModo(btn.dataset.flModo));
+  });
+
+  // Pestañas inferiores Flyer
+  document.querySelectorAll('[data-fl-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setTabFlyer(btn.dataset.flTab));
+  });
+
+  // Pestañas inferiores Tarjeta
+  document.querySelectorAll('[data-tj-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setTabTarjeta(btn.dataset.tjTab));
+  });
+
+  // Vista Frente / Dorso / Ambos en tarjeta
+  document.querySelectorAll('[data-tj-vista]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.vistaTarjeta = btn.dataset.tjVista;
+      aplicarVistaTarjeta();
+      programarRender();
+    });
+  });
+
+  // Botones rápidos en la barra del stage (reset / listo)
+  $('#fl-stage-quick')?.addEventListener('click', (e) => {
+    if (e.target.closest('#fl-quick-reset') && state.capaActiva) {
+      state.flyer.capas[state.capaActiva] = { dx: 0, dy: 0, scale: 1 };
+      sincronizarControlesCapa();
+      programarRender();
+    } else if (e.target.closest('#fl-quick-done')) {
+      setCapaActiva(null);
+    }
+  });
+
+  // Tipo Servicio / Curso
+  document.querySelectorAll('[data-fl-tipo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      state.flyer.tipo = btn.dataset.flTipo;
+      const sel = $('#fl-item-sel');
+      if (sel) {
+        sel.innerHTML = opcionesServiciosFiltrados(state.flyer.tipo);
+        if (sel.options.length) await aplicarItem(sel.options[0].value);
+        else { sincronizarInputsFlyer(); programarRender(); }
+      }
+    });
+  });
 
   $('#fl-item-sel')?.addEventListener('change', (e) => aplicarItem(e.target.value));
 
-  // Formato Post vs Historia
-  document.querySelectorAll('[data-fl-formato]').forEach((b) => b.addEventListener('click', () => {
-    state.flyer.formato = b.dataset.flFormato;
-    sincronizarInputsFlyer();
-    programarRender();
-  }));
+  // Formato Post / Historia (en topbar y en pestaña Exportar)
+  document.querySelectorAll('[data-fl-formato]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.flyer.formato = btn.dataset.flFormato;
+      document.querySelectorAll('[data-fl-formato]').forEach((x) => {
+        x.setAttribute('aria-pressed', String(x.dataset.flFormato === state.flyer.formato));
+      });
+      programarRender();
+    });
+  });
 
-  // Categorías de 10 diseños Flyer
+  // Filtro Todos / Estilo Vogue / Clásicos
+  document.querySelectorAll('[data-fl-filtro]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.filtroDiseno = btn.dataset.flFiltro;
+      document.querySelectorAll('[data-fl-filtro]').forEach((x) => {
+        x.setAttribute('aria-pressed', String(x.dataset.flFiltro === state.filtroDiseno));
+      });
+      const grid = $('#fl-disenos-flyer');
+      if (grid) grid.innerHTML = htmlDisenosFlyer(state.flyer.categoria, state.flyer.layout, state.filtroDiseno);
+    });
+  });
+
+  // Categoría de flyer
   $('#fl-cats-flyer')?.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fl-cat]');
-    if (!b) return;
-    const cat = b.dataset.flCat;
-    state.flyer.categoria = cat;
-    const lista = CATEGORIAS_FLYER[cat] || CATEGORIAS_FLYER.social;
-    const actual = lista.find((d) => d.layout === state.flyer.layout) || lista[0];
-    state.flyer.layout = actual.layout;
-    state.flyer.tema = actual.tema;
-    sincronizarInputsFlyer();
+    const btn = e.target.closest('[data-fl-cat]');
+    if (!btn) return;
+    state.flyer.categoria = btn.dataset.flCat;
+    const meta = CATEGORIAS_META[state.flyer.categoria];
+    if (meta && meta.temaBase) state.flyer.tema = meta.temaBase;
+    document.querySelectorAll('[data-fl-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+    document.querySelectorAll('[data-fl-tema]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.flTema === state.flyer.tema)));
+    const grid = $('#fl-disenos-flyer');
+    if (grid) grid.innerHTML = htmlDisenosFlyer(state.flyer.categoria, state.flyer.layout, state.filtroDiseno);
     programarRender();
   });
 
-  // 10 Diseños Flyer
+  // Elegir uno de los 20 diseños
   $('#fl-disenos-flyer')?.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fl-layout]');
-    if (!b) return;
-    state.flyer.layout = b.dataset.flLayout;
-    if (b.dataset.flDtema) state.flyer.tema = b.dataset.flDtema;
-    sincronizarInputsFlyer();
+    const btn = e.target.closest('[data-fl-layout]');
+    if (!btn) return;
+    state.flyer.layout = btn.dataset.flLayout;
+    if (btn.dataset.flDtema && TEMAS[btn.dataset.flDtema]) {
+      state.flyer.tema = btn.dataset.flDtema;
+      document.querySelectorAll('[data-fl-tema]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.flTema === state.flyer.tema)));
+    }
+    document.querySelectorAll('#fl-disenos-flyer [data-fl-layout]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
     programarRender();
   });
 
-  // Temas Flyer (cambio libre de paleta manteniendo el diseño elegido)
-  document.querySelectorAll('[data-fl-tema]').forEach((b) => b.addEventListener('click', () => {
-    state.flyer.tema = b.dataset.flTema;
-    sincronizarInputsFlyer();
+  // Tema visual Flyer
+  $('#fl-temas-flyer')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fl-tema]');
+    if (!btn) return;
+    state.flyer.tema = btn.dataset.flTema;
+    document.querySelectorAll('[data-fl-tema]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
     programarRender();
-  }));
+  });
 
-  // Selector de álbum
+  // Álbum / Galería
   $('#fl-album-sel')?.addEventListener('change', (e) => {
     if (e.target.value) cargarFotosDeDestino(e.target.value);
   });
-
-  // Miniaturas de galería
   $('#fl-galeria-strip')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-foto-url]');
     if (btn) seleccionarFotoUrl(btn.dataset.fotoUrl);
   });
 
-  // Subida de fotos locales
-  $('#fl-subir-foto')?.addEventListener('change', (e) => leerArchivoLocal(e.target, (img, url) => {
-    state.assets.fotoPrincipal = img;
-    state.flyer.fotoUrl = url;
-    pintarGaleriaStrip();
-    programarRender();
-  }));
-  $('#fl-subir-tania')?.addEventListener('change', (e) => leerArchivoLocal(e.target, (img) => {
-    state.assets.fotoTaniaCustom = img;
-    programarRender();
-  }));
-
-  // Inputs de texto y sliders del Flyer (vista previa en vivo al instante)
-  const bindFlyer = (sel, key, parse = (v) => v) => {
-    $(sel)?.addEventListener('input', (e) => {
-      state.flyer[key] = parse(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+  // Subir fotos propias
+  $('#fl-subir-foto')?.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = await cargarImagen(url);
+    if (img) {
+      state.assets.fotoPrincipal = img;
+      state.flyer.fotoUrl = '';
+      pintarGaleriaStrip();
       programarRender();
-    });
+    }
+  });
+  const handleSubirTania = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = await cargarImagen(url);
+    if (img) {
+      state.assets.fotoTaniaCustom = img;
+      programarRender();
+    }
+  };
+  $('#fl-subir-tania')?.addEventListener('change', handleSubirTania);
+  $('#tj-subir-tania')?.addEventListener('change', handleSubirTania);
+
+  // Encuadre foto + checkboxes
+  $('#fl-foto-fy')?.addEventListener('input', (e) => { state.flyer.fotoFy = Number(e.target.value) / 100; programarRender(); });
+  $('#fl-foto-zoom')?.addEventListener('input', (e) => { state.flyer.fotoZoom = Number(e.target.value) / 100; programarRender(); });
+  $('#fl-mostrar-logo')?.addEventListener('change', (e) => { state.flyer.mostrarLogo = e.target.checked; programarRender(); });
+  $('#fl-mostrar-tania')?.addEventListener('change', (e) => { state.flyer.mostrarTania = e.target.checked; programarRender(); });
+
+  // Campos de texto del Flyer
+  const bindFlyer = (sel, key) => {
+    $(sel)?.addEventListener('input', (e) => { state.flyer[key] = e.target.value; programarRender(); });
   };
   bindFlyer('#fl-etiqueta', 'etiqueta');
-  bindFlyer('#fl-etiqueta-tania', 'etiquetaTania');
   bindFlyer('#fl-titulo', 'titulo');
   bindFlyer('#fl-subtitulo', 'subtitulo');
   bindFlyer('#fl-beneficios', 'beneficios');
@@ -1411,77 +1916,140 @@ function conectarEventos() {
   bindFlyer('#fl-instagram', 'instagram');
   bindFlyer('#fl-web', 'web');
   bindFlyer('#fl-ubicacion', 'ubicacion');
-  bindFlyer('#fl-foto-fy', 'fotoFy', Number);
-  bindFlyer('#fl-foto-zoom', 'fotoZoom', Number);
-  bindFlyer('#fl-mostrar-tania', 'mostrarTania', Boolean);
-  bindFlyer('#fl-mostrar-logo', 'mostrarLogo', Boolean);
+  bindFlyer('#fl-etiqueta-tania', 'etiquetaTania');
   $('#fl-copy-redes')?.addEventListener('input', (e) => { state.flyer.copyRedes = e.target.value; });
 
-  $('#fl-btn-regenerar-copy')?.addEventListener('click', () => {
-    state.flyer.copyRedes = generarCopyRedes(state.flyer);
-    const ta = $('#fl-copy-redes');
-    if (ta) ta.value = state.flyer.copyRedes;
-    if (B()?.toast) B().toast('✨ Descripción actualizada');
+  // Controles de pestaña Ajustar (capas)
+  $('#fl-capas-pills')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fl-capa]');
+    if (!btn) return;
+    setCapaActiva(btn.dataset.flCapa);
   });
-  $('#fl-btn-copiar')?.addEventListener('click', copiarTextoRedes);
-  $('#fl-btn-copiar-top')?.addEventListener('click', copiarTextoRedes);
-
-  $('#fl-btn-descargar')?.addEventListener('click', async () => {
-    const cv = $('#fl-canvas-flyer');
-    if (!cv) return;
-    await renderFlyer(cv, state.flyer, state.assets);
-    descargarCanvas(cv, `flyer-${slug(state.flyer.titulo)}-${state.flyer.formato}.png`);
-    if (B()?.toast) B().toast('⬇ Flyer descargado en alta resolución');
-  });
-
-  // Eventos Tarjetas (6 diseños + paletas)
-  $('#fl-disenos-tarjeta')?.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tj-layout]');
-    if (!b) return;
-    state.tarjeta.layout = b.dataset.tjLayout;
-    sincronizarInputsTarjeta();
+  $('#fl-capa-scale')?.addEventListener('input', (e) => {
+    if (!state.capaActiva) state.capaActiva = 'logo';
+    const c = ensureCapa(state.capaActiva);
+    c.scale = clampScale(Number(e.target.value) / 100);
+    sincronizarControlesCapa();
     programarRender();
   });
-  document.querySelectorAll('[data-tj-tema]').forEach((b) => b.addEventListener('click', () => {
-    state.tarjeta.tema = b.dataset.tjTema;
-    sincronizarInputsTarjeta();
+  $('#fl-scale-menos')?.addEventListener('click', () => {
+    if (!state.capaActiva) state.capaActiva = 'logo';
+    const c = ensureCapa(state.capaActiva);
+    c.scale = clampScale(c.scale - 0.08);
+    sincronizarControlesCapa();
     programarRender();
-  }));
-  const bindTarjeta = (sel, key, parse = (v) => v) => {
-    $(sel)?.addEventListener('input', (e) => {
-      state.tarjeta[key] = parse(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
-      if (key === 'marcasCorte') sincronizarInputsTarjeta();
+  });
+  $('#fl-scale-mas')?.addEventListener('click', () => {
+    if (!state.capaActiva) state.capaActiva = 'logo';
+    const c = ensureCapa(state.capaActiva);
+    c.scale = clampScale(c.scale + 0.08);
+    sincronizarControlesCapa();
+    programarRender();
+  });
+  document.querySelectorAll('[data-nudge]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.capaActiva) state.capaActiva = 'logo';
+      const [dx, dy] = btn.dataset.nudge.split(',').map(Number);
+      const c = ensureCapa(state.capaActiva);
+      c.dx += dx;
+      c.dy += dy;
+      sincronizarControlesCapa();
       programarRender();
     });
-  };
-  bindTarjeta('#tj-nombre', 'nombre');
-  bindTarjeta('#tj-subtitulo', 'subtitulo');
-  bindTarjeta('#tj-frase', 'fraseFrente');
-  bindTarjeta('#tj-especialidades', 'especialidades');
-  bindTarjeta('#tj-whatsapp', 'whatsapp');
-  bindTarjeta('#tj-instagram', 'instagram');
-  bindTarjeta('#tj-web', 'web');
-  bindTarjeta('#tj-horario', 'horario');
-  bindTarjeta('#tj-direccion', 'direccion');
-  bindTarjeta('#tj-qr-url', 'qrUrl');
-  bindTarjeta('#tj-qr-etiqueta', 'qrEtiqueta');
-  bindTarjeta('#tj-mostrar-tania', 'mostrarTania', Boolean);
-  bindTarjeta('#tj-mostrar-qr', 'mostrarQr', Boolean);
-  bindTarjeta('#tj-marcas-corte', 'marcasCorte', Boolean);
+  });
+  $('#fl-reset-capa')?.addEventListener('click', () => {
+    const id = state.capaActiva || 'logo';
+    state.flyer.capas[id] = { dx: 0, dy: 0, scale: 1 };
+    sincronizarControlesCapa();
+    programarRender();
+  });
+  $('#fl-reset-todo')?.addEventListener('click', () => {
+    state.flyer.capas = crearCapasDefecto();
+    sincronizarControlesCapa();
+    programarRender();
+  });
 
-  $('#tj-desc-frente')?.addEventListener('click', () => {
-    const cv = $('#fl-canvas-frente');
-    if (!cv) return;
-    renderTarjetaFrente(cv, state.tarjeta, state.assets);
-    descargarCanvas(cv, 'tarjeta-tania-sanabria-frente-300dpi.png');
-    if (B()?.toast) B().toast('⬇ Tarjeta Frente descargada (300 DPI)');
+  // Descargar Flyer PNG limpio (sin marco de selección)
+  const descargarFlyer = async () => {
+    const clean = await renderFlyerLimpioParaExportar();
+    descargarCanvas(clean, `flyer-${slug(state.flyer.titulo)}-${state.flyer.formato}.png`);
+    if (B()?.toast) B().toast('✨ Flyer PNG descargado');
+  };
+  $('#fl-btn-descargar')?.addEventListener('click', descargarFlyer);
+  $('#fl-top-descargar')?.addEventListener('click', descargarFlyer);
+
+  // Copy redes
+  $('#fl-btn-regenerar-copy')?.addEventListener('click', () => {
+    state.flyer.copyRedes = generarCopyRedes(state.flyer);
+    const el = $('#fl-copy-redes');
+    if (el) el.value = state.flyer.copyRedes;
+    if (B()?.toast) B().toast('Descripción regenerada');
+  });
+  $('#fl-btn-copiar')?.addEventListener('click', async () => {
+    const txt = ($('#fl-copy-redes')?.value || state.flyer.copyRedes || '').trim();
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      if (B()?.toast) B().toast('📋 Descripción y hashtags copiados');
+    } catch {
+      const el = $('#fl-copy-redes');
+      if (el) { el.select(); document.execCommand('copy'); }
+      if (B()?.toast) B().toast('📋 Copiado');
+    }
+  });
+
+  // Tarjeta: diseño, tema y datos
+  $('#fl-disenos-tarjeta')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tj-layout]');
+    if (!btn) return;
+    state.tarjeta.layout = btn.dataset.tjLayout;
+    document.querySelectorAll('#fl-disenos-tarjeta [data-tj-layout]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+    programarRender();
+  });
+  $('#fl-temas-tarjeta')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tj-tema]');
+    if (!btn) return;
+    state.tarjeta.tema = btn.dataset.tjTema;
+    document.querySelectorAll('[data-tj-tema]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+    programarRender();
+  });
+  $('#tj-mostrar-tania')?.addEventListener('change', (e) => { state.tarjeta.mostrarTania = e.target.checked; programarRender(); });
+  $('#tj-mostrar-qr')?.addEventListener('change', (e) => { state.tarjeta.mostrarQr = e.target.checked; programarRender(); });
+  $('#tj-marcas-corte')?.addEventListener('change', (e) => { state.tarjeta.marcasCorte = e.target.checked; programarRender(); });
+
+  const bindTj = (sel, key) => {
+    $(sel)?.addEventListener('input', (e) => { state.tarjeta[key] = e.target.value; programarRender(); });
+  };
+  bindTj('#tj-nombre', 'nombre');
+  bindTj('#tj-subtitulo', 'subtitulo');
+  bindTj('#tj-frase', 'fraseFrente');
+  bindTj('#tj-especialidades', 'especialidades');
+  bindTj('#tj-whatsapp', 'whatsapp');
+  bindTj('#tj-instagram', 'instagram');
+  bindTj('#tj-web', 'web');
+  bindTj('#tj-direccion', 'direccion');
+  bindTj('#tj-horario', 'horario');
+  bindTj('#tj-qr-url', 'qrUrl');
+  bindTj('#tj-qr-etiqueta', 'qrEtiqueta');
+
+  const descFrente = () => {
+    const cf = $('#fl-canvas-frente');
+    if (!cf) return;
+    renderTarjetaFrente(cf, state.tarjeta, state.assets);
+    descargarCanvas(cf, 'tarjeta-tania-sanabria-frente-300dpi.png');
+    if (B()?.toast) B().toast('🪪 Frente de tarjeta descargado');
+  };
+  $('#tj-desc-frente')?.addEventListener('click', descFrente);
+  $('#tj-top-descargar')?.addEventListener('click', () => {
+    if (state.vistaTarjeta === 'dorso') $('#tj-desc-dorso')?.click();
+    else descFrente();
   });
   $('#tj-desc-dorso')?.addEventListener('click', () => {
-    const cv = $('#fl-canvas-dorso');
-    if (!cv) return;
-    renderTarjetaDorso(cv, state.tarjeta, state.assets);
-    descargarCanvas(cv, 'tarjeta-tania-sanabria-dorso-300dpi.png');
-    if (B()?.toast) B().toast('⬇ Tarjeta Dorso descargada (300 DPI)');
+    const cd = $('#fl-canvas-dorso');
+    if (!cd) return;
+    renderTarjetaDorso(cd, state.tarjeta, state.assets);
+    descargarCanvas(cd, 'tarjeta-tania-sanabria-dorso-300dpi.png');
+    if (B()?.toast) B().toast('🪪 Dorso de tarjeta descargado');
   });
   $('#tj-desc-a4-frente')?.addEventListener('click', () => {
     const sheet = renderPlanillaA4('frente', state.tarjeta, state.assets);
@@ -1521,25 +2089,34 @@ window.panelFlyers = {
   TEMAS,
   CATEGORIAS_FLYER,
   DISENOS_TARJETA,
+  CAPAS_META,
   aplicarItem,
   generarCopyRedes,
-  async renderAhora() {
+  setModo,
+  setTabFlyer,
+  setTabTarjeta,
+  setCapaActiva,
+  async renderAhora(opts = {}) {
     const base = await cargarAssetsBase();
     state.assets.logo = base.logo;
     state.assets.tania = base.tania;
     state.assets.modelo = base.modelo;
     const cf = $('#fl-canvas-flyer');
-    if (cf) await renderFlyer(cf, state.flyer, state.assets);
+    if (cf) {
+      state.hitBoxes = await renderFlyer(cf, state.flyer, state.assets, {
+        interactive: opts.interactive !== false,
+        capaActiva: opts.capaActiva !== undefined ? opts.capaActiva : state.capaActiva,
+      });
+    }
     const tf = $('#fl-canvas-frente');
     if (tf) renderTarjetaFrente(tf, state.tarjeta, state.assets);
     const td = $('#fl-canvas-dorso');
     if (td) renderTarjetaDorso(td, state.tarjeta, state.assets);
+    actualizarBarraEstado();
+    return state.hitBoxes;
   },
-  setModo(m) {
-    state.modo = m;
-    document.querySelectorAll('[data-fl-modo]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.flModo === m)));
-    if ($('#fl-panel-flyer')) $('#fl-panel-flyer').hidden = m !== 'flyer';
-    if ($('#fl-panel-tarjeta')) $('#fl-panel-tarjeta').hidden = m !== 'tarjeta';
+  async exportarFlyerLimpio() {
+    return renderFlyerLimpioParaExportar();
   },
   setFlyer(patch) {
     Object.assign(state.flyer, patch);
