@@ -36,6 +36,8 @@
   <link rel="preload" href="fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" href="img/retrato-540.webp" imagesrcset="img/retrato-280.webp 280w, img/retrato-540.webp 540w" imagesizes="(min-width: 900px) 420px, 52vw" fetchpriority="high">
   <link rel="preconnect" href="{{SUPABASE_ORIGEN}}" crossorigin>
+  <script>/* Tema antes del primer pintado (evita destello blanco de noche) */(function(){try{var d=document.documentElement,m=localStorage.getItem('ts_tema_modo'),t;if(m==='claro'||m==='oscuro'){t=m}else{var s=null;try{s=sessionStorage.getItem('ts_tema_sensor')}catch(e){}if(s==='claro'||s==='oscuro'){t=s}else{var n=new Date(),x=n.getHours()*60+n.getMinutes();t=(x>=390&&x<1110)?'claro':'oscuro'}}d.setAttribute('data-tema',t);d.style.colorScheme=t==='oscuro'?'dark':'light'}catch(e){}})();</script>
+  <link rel="stylesheet" href="css/tema-oscuro.css?v=1">
   <link rel="stylesheet" href="css/estilos.css?v={{VERSION}}">
   <script type="application/ld+json">{{JSONLD}}</script>
 </head>
@@ -342,5 +344,5 @@
 <script type="application/json" id="datos-catalogo">{{DATOS}}</script>
 <script type="application/json" id="datos-fotos">{{MANIFIESTO}}</script>
 <script type="module" src="js/app.js?v={{VERSION}}"></script>
-</body>
+<script src="js/tema.js?v=1" defer></script></body>
 </html>

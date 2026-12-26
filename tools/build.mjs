@@ -178,7 +178,9 @@ escribir('404.html', `<!DOCTYPE html>
   <meta name="robots" content="noindex">
   <base href="${rutaBase}">
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+  <script>/* Tema antes del primer pintado */(function(){try{var d=document.documentElement,m=localStorage.getItem('ts_tema_modo'),t;if(m==='claro'||m==='oscuro'){t=m}else{var n=new Date(),x=n.getHours()*60+n.getMinutes();t=(x>=390&&x<1110)?'claro':'oscuro'}d.setAttribute('data-tema',t);d.style.colorScheme=t==='oscuro'?'dark':'light'}catch(e){}})();</script>
   <link rel="stylesheet" href="css/estilos.css?v=${VERSION}">
+  <link rel="stylesheet" href="css/tema-oscuro.css?v=1">
 </head>
 <body class="pagina-404">
   <main class="error-404">
@@ -191,6 +193,7 @@ escribir('404.html', `<!DOCTYPE html>
       <a class="btn btn-secundario" href="./#chat">Preguntá en el chat</a>
     </p>
   </main>
+<script src="js/tema.js?v=1" defer></script>
 </body>
 </html>
 `);
