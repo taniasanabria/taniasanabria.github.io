@@ -1,8 +1,27 @@
-/* flyers-disenos.js · 10 composiciones estructurales por categoría (Flyers) + 6 diseños de Tarjetas */
+/* flyers-disenos.js · 20 composiciones por categoría (10 clásicos + 10 estilo Portada Vogue) + 6 Tarjetas
+ * Incluye soporte de capas interactivas (Logo, Título, Subtítulo/Precio/Detalles, Foto Modelo, Foto de Tania)
+ * con arrastre (dx, dy) y escala (scale) en tiempo real y exportación PNG limpia en alta resolución.
+ */
 
 export const LAYOUTS_FLYER = [
   'clasico', 'portada', 'editorial', 'arco', 'duo',
   'minimal', 'diagonal', 'flotante', 'tipografico', 'especial',
+  'vogue_masthead', 'vogue_bazaar', 'vogue_elle', 'vogue_noir', 'vogue_marfil',
+  'vogue_asimetrica', 'vogue_marco_fino', 'vogue_monocromo', 'vogue_doble_titular', 'vogue_lujo_dorado',
+];
+
+export const VOGUE_LAYOUTS = new Set([
+  'portada',
+  'vogue_masthead', 'vogue_bazaar', 'vogue_elle', 'vogue_noir', 'vogue_marfil',
+  'vogue_asimetrica', 'vogue_marco_fino', 'vogue_monocromo', 'vogue_doble_titular', 'vogue_lujo_dorado',
+]);
+
+export const CAPAS_META = [
+  { id: 'logo', nombre: 'Logo', corto: 'Logo' },
+  { id: 'titulo', nombre: 'Título / Encabezado', corto: 'Título' },
+  { id: 'detalles', nombre: 'Subtítulo / Precio / Detalles', corto: 'Detalles' },
+  { id: 'foto', nombre: 'Foto Modelo', corto: 'Foto' },
+  { id: 'tania', nombre: 'Foto de Tania', corto: 'Tania' },
 ];
 
 export const CATEGORIAS_META = {
@@ -12,6 +31,81 @@ export const CATEGORIAS_META = {
   artistico: { id: 'artistico', nombre: 'Artístico & FX', temaBase: 'artistico-fx' },
   eventos: { id: 'eventos', nombre: 'Eventos & Glitter', temaBase: 'eventos-neon' },
   bordo: { id: 'bordo', nombre: 'Bordó Editorial', temaBase: 'bordo-dorado' },
+};
+
+const NOMBRES_VOGUE_CAT = {
+  social: [
+    ['Vogue Masthead', 'bordo-dorado'],
+    ['Harper\'s Bazaar', 'editorial-marfil'],
+    ['Elle Editorial', 'academia-noir'],
+    ['Vogue Noir & Oro', 'academia-noir'],
+    ['Atelier Marfil', 'editorial-marfil'],
+    ['Portada Asimétrica', 'bordo-dorado'],
+    ['L\'Officiel Marco', 'novias-champagne'],
+    ['Edición Monocromo', 'academia-noir'],
+    ['Doble Titular', 'bordo-dorado'],
+    ['Vogue Oro Puro', 'academia-noir'],
+  ],
+  novias: [
+    ['Vogue Novias', 'novias-champagne'],
+    ['Bazaar Bridal', 'editorial-marfil'],
+    ['Elle Couture', 'novias-champagne'],
+    ['Noir Nupcial', 'academia-noir'],
+    ['Marfil Alta Costura', 'editorial-marfil'],
+    ['Asimétrica Novia', 'novias-champagne'],
+    ['L\'Officiel Velo', 'novias-champagne'],
+    ['Monocromo Bridal', 'academia-noir'],
+    ['Doble Titular Novia', 'novias-champagne'],
+    ['Oro Champagne', 'novias-champagne'],
+  ],
+  academia: [
+    ['Vogue Academia', 'academia-noir'],
+    ['Bazaar Master', 'editorial-marfil'],
+    ['Elle Formación', 'academia-noir'],
+    ['Noir Cátedra', 'academia-noir'],
+    ['Marfil Diploma', 'editorial-marfil'],
+    ['Espina Editorial', 'bordo-dorado'],
+    ['L\'Officiel Pro', 'academia-noir'],
+    ['Monocromo Pro', 'academia-noir'],
+    ['Doble Titular Pro', 'academia-noir'],
+    ['Oro Maestro', 'academia-noir'],
+  ],
+  artistico: [
+    ['Vogue Art FX', 'artistico-fx'],
+    ['Bazaar Fantasía', 'artistico-fx'],
+    ['Elle Escena', 'artistico-fx'],
+    ['Noir Impacto', 'artistico-fx'],
+    ['Galería Couture', 'editorial-marfil'],
+    ['Asimétrica FX', 'artistico-fx'],
+    ['L\'Officiel Arte', 'artistico-fx'],
+    ['Monocromo FX', 'artistico-fx'],
+    ['Doble Titular FX', 'eventos-neon'],
+    ['Oro Escénico', 'artistico-fx'],
+  ],
+  eventos: [
+    ['Vogue Night', 'eventos-neon'],
+    ['Bazaar Glitter', 'eventos-neon'],
+    ['Elle Party VIP', 'bordo-dorado'],
+    ['Noir Fiesta', 'academia-noir'],
+    ['Atelier Gala', 'editorial-marfil'],
+    ['Asimétrica Glow', 'eventos-neon'],
+    ['L\'Officiel Gala', 'bordo-dorado'],
+    ['Monocromo Night', 'eventos-neon'],
+    ['Doble Titular VIP', 'eventos-neon'],
+    ['Oro Gala', 'academia-noir'],
+  ],
+  bordo: [
+    ['Vogue Bordó', 'bordo-dorado'],
+    ['Bazaar Rubí', 'bordo-dorado'],
+    ['Elle Burdeos', 'bordo-dorado'],
+    ['Noir & Rubí', 'bordo-dorado'],
+    ['Marfil & Bordó', 'editorial-marfil'],
+    ['Espina Bordó', 'bordo-dorado'],
+    ['L\'Officiel Rubí', 'bordo-dorado'],
+    ['Monocromo Rubí', 'bordo-dorado'],
+    ['Doble Titular Rubí', 'bordo-dorado'],
+    ['Oro & Bordó', 'bordo-dorado'],
+  ],
 };
 
 const NOMBRES_CAT = {
@@ -26,6 +120,7 @@ const NOMBRES_CAT = {
     ['Tarjeta Cristal', 'academia-noir'],
     ['Titular Revista', 'editorial-marfil'],
     ['Insignia Studio', 'bordo-dorado'],
+    ...NOMBRES_VOGUE_CAT.social,
   ],
   novias: [
     ['Bridal Clásico', 'novias-champagne'],
@@ -38,6 +133,7 @@ const NOMBRES_CAT = {
     ['Velo Flotante', 'novias-champagne'],
     ['Monograma Real', 'bordo-dorado'],
     ['Filigrana Luxe', 'novias-champagne'],
+    ...NOMBRES_VOGUE_CAT.novias,
   ],
   academia: [
     ['Diploma Noir', 'academia-noir'],
@@ -50,6 +146,7 @@ const NOMBRES_CAT = {
     ['Ficha Flotante', 'academia-noir'],
     ['Póster Academia', 'academia-noir'],
     ['Sello Certificado', 'academia-noir'],
+    ...NOMBRES_VOGUE_CAT.academia,
   ],
   artistico: [
     ['Marco FX', 'artistico-fx'],
@@ -62,6 +159,7 @@ const NOMBRES_CAT = {
     ['Cristal Escena', 'artistico-fx'],
     ['Cartel FX', 'eventos-neon'],
     ['Insignia FX', 'artistico-fx'],
+    ...NOMBRES_VOGUE_CAT.artistico,
   ],
   eventos: [
     ['VIP Clásico', 'eventos-neon'],
@@ -74,6 +172,7 @@ const NOMBRES_CAT = {
     ['Pase Flotante', 'eventos-neon'],
     ['Cartel Evento', 'eventos-neon'],
     ['Ticket VIP', 'eventos-neon'],
+    ...NOMBRES_VOGUE_CAT.eventos,
   ],
   bordo: [
     ['Bordó Clásico', 'bordo-dorado'],
@@ -86,6 +185,7 @@ const NOMBRES_CAT = {
     ['Tarjeta Rubí', 'bordo-dorado'],
     ['Titular Atelier', 'bordo-dorado'],
     ['Insignia Bordó', 'bordo-dorado'],
+    ...NOMBRES_VOGUE_CAT.bordo,
   ],
 };
 
@@ -98,6 +198,8 @@ export const CATEGORIAS_FLYER = Object.fromEntries(
       nombre,
       layout: LAYOUTS_FLYER[idx],
       tema,
+      vogue: VOGUE_LAYOUTS.has(LAYOUTS_FLYER[idx]),
+      nuevo: idx >= 10,
     })),
   ])
 );
@@ -106,42 +208,40 @@ export const DISENOS_TARJETA = [
   { id: 'clasica', num: '01', nombre: 'Clásica Studio' },
   { id: 'editorial', num: '02', nombre: 'Banda Editorial' },
   { id: 'arco', num: '03', nombre: 'Arco Boutique' },
-  { id: 'minimal', num: '04', nombre: 'Minimal Galería' },
+  { id: 'minimal', num: '04', nombre: 'Minimalista' },
   { id: 'diagonal', num: '05', nombre: 'Corte Diagonal' },
-  { id: 'luxe', num: '06', nombre: 'Insignia Luxe' },
+  { id: 'luxe', num: '06', nombre: 'Luxe Oro' },
 ];
 
 export function categoriaParaItem(item) {
   if (!item) return 'social';
   const id = String(item.id || '').toLowerCase();
-  const nom = String(item.nombre || '').toLowerCase();
   const cat = String(item.categoria || '').toLowerCase();
-  if (id.includes('artistico') || id.includes('fx') || nom.includes('artístico') || nom.includes('artistico') || nom.includes('halloween')) return 'artistico';
-  if (cat === 'eventos' || id.includes('neon') || id.includes('glitter') || id.includes('caritas')) return 'eventos';
-  if (id.includes('novia') || id.includes('quince') || id.includes('tocado') || nom.includes('novia') || nom.includes('quince')) return 'novias';
-  if (cat === 'academia' || id.startsWith('curso-')) return 'academia';
+  const txt = `${id} ${item.nombre || ''}`.toLowerCase();
+  if (cat === 'academia' || id.startsWith('curso-') || /curso|perfeccionamiento|automaquillaje|academia/.test(txt)) return 'academia';
+  if (/novia|quince|15/.test(txt)) return 'novias';
+  if (/artistico|fx|caracteriz|halloween|fantas/.test(txt)) return 'artistico';
+  if (/glitter|neon|evento|fiesta/.test(txt)) return 'eventos';
   return 'social';
 }
 
 export function categoriaParaTema(temaId) {
-  const m = {
-    'editorial-marfil': 'social',
-    'novias-champagne': 'novias',
-    'academia-noir': 'academia',
-    'artistico-fx': 'artistico',
-    'eventos-neon': 'eventos',
-    'bordo-dorado': 'bordo',
-  };
-  return m[temaId] || 'social';
+  if (temaId === 'novias-champagne') return 'novias';
+  if (temaId === 'academia-noir') return 'academia';
+  if (temaId === 'artistico-fx') return 'artistico';
+  if (temaId === 'eventos-neon') return 'eventos';
+  if (temaId === 'bordo-dorado') return 'bordo';
+  return 'social';
 }
 
 export function miniSvgFlyer(layout) {
   const s = 'stroke="currentColor" fill="none" stroke-width="1.5"';
   const f = 'fill="currentColor" opacity="0.22"';
   const a = 'fill="currentColor" opacity="0.65"';
+  const w = 'fill="#fff" opacity="0.9"';
   const inner = {
     clasico: `<rect x="3" y="3" width="38" height="48" rx="3" ${s}/><rect x="7" y="10" width="30" height="19" rx="2" ${f}/><rect x="11" y="33" width="22" height="3" rx="1" ${a}/><rect x="9" y="39" width="26" height="2" rx="1" opacity="0.4" fill="currentColor"/><rect x="13" y="44" width="18" height="4" rx="2" ${a}/>`,
-    portada: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="2" y="30" width="40" height="22" rx="2" fill="currentColor" opacity="0.42"/><rect x="7" y="34" width="30" height="4.5" rx="1" fill="#fff" opacity="0.9"/><rect x="10" y="41" width="24" height="2" rx="1" fill="#fff" opacity="0.7"/><rect x="12" y="46" width="20" height="3.5" rx="1.5" fill="#fff" opacity="0.85"/>`,
+    portada: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="2" y="30" width="40" height="22" rx="2" fill="currentColor" opacity="0.42"/><rect x="7" y="34" width="30" height="4.5" rx="1" ${w}/><rect x="10" y="41" width="24" height="2" rx="1" fill="#fff" opacity="0.7"/><rect x="12" y="46" width="20" height="3.5" rx="1.5" fill="#fff" opacity="0.85"/>`,
     editorial: `<rect x="2" y="2" width="40" height="24" ${f}/><line x1="2" y1="26" x2="42" y2="26" ${s}/><rect x="5" y="30" width="20" height="3.5" rx="1" ${a}/><rect x="5" y="36" width="17" height="11" rx="1" opacity="0.22" fill="currentColor"/><rect x="25" y="36" width="14" height="11" rx="2" ${s}/>`,
     arco: `<rect x="3" y="3" width="38" height="48" rx="2" ${s}/><path d="M11 31 V19 A11 11 0 0 1 33 19 V31 Z" ${f} stroke="currentColor" stroke-width="1.3"/><rect x="10" y="35" width="24" height="3" rx="1" ${a}/><rect x="14" y="41" width="16" height="2" rx="1" opacity="0.45" fill="currentColor"/><rect x="13" y="45" width="18" height="3.5" rx="1.5" ${a}/>`,
     duo: `<rect x="4" y="9" width="21" height="22" rx="2" ${f}/><rect x="27" y="9" width="13" height="22" rx="2" fill="currentColor" opacity="0.38"/><rect x="5" y="35" width="28" height="3.5" rx="1" ${a}/><rect x="5" y="41" width="34" height="2" rx="1" opacity="0.4" fill="currentColor"/><rect x="5" y="45" width="18" height="4" rx="2" ${a}/>`,
@@ -150,6 +250,17 @@ export function miniSvgFlyer(layout) {
     flotante: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="6" y="17" width="32" height="30" rx="3" fill="#fff" opacity="0.88" stroke="currentColor" stroke-width="1.3"/><rect x="11" y="22" width="22" height="3" rx="1" ${a}/><rect x="10" y="28" width="24" height="2" rx="1" opacity="0.4" fill="currentColor"/><rect x="13" y="39" width="18" height="4" rx="2" ${a}/>`,
     tipografico: `<rect x="5" y="6" width="34" height="5" rx="1" ${a}/><rect x="9" y="13" width="26" height="2" rx="1" opacity="0.45" fill="currentColor"/><rect x="5" y="18" width="34" height="17" rx="2" ${f}/><rect x="5" y="38" width="16" height="10" rx="1" opacity="0.22" fill="currentColor"/><rect x="23" y="38" width="16" height="10" rx="2" ${a}/>`,
     especial: `<polygon points="7,3 41,3 41,47 37,51 3,51 3,7" ${s}/><polygon points="10,10 36,10 36,27 32,31 8,31 8,14" ${f}/><circle cx="35" cy="36" r="5" ${a}/><rect x="7" y="35" width="20" height="3.5" rx="1" ${a}/><rect x="7" y="42" width="26" height="4" rx="2" ${a}/>`,
+    // 10 nuevos diseños estilo Vogue
+    vogue_masthead: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="5" y="5" width="34" height="7" rx="1" ${a}/><line x1="5" y1="14" x2="39" y2="14" ${s} opacity="0.7"/><rect x="5" y="34" width="24" height="4" rx="1" ${w}/><rect x="5" y="40" width="34" height="3" rx="1" fill="#fff" opacity="0.6"/><rect x="5" y="45" width="34" height="4" rx="1" ${a}/>`,
+    vogue_bazaar: `<rect x="2" y="2" width="40" height="50" rx="1" ${s}/><rect x="5" y="5" width="34" height="44" ${f}/><rect x="7" y="7" width="20" height="6" rx="1" ${a}/><line x1="36" y1="12" x2="36" y2="34" ${s} opacity="0.7"/><rect x="7" y="36" width="26" height="4" rx="1" ${w}/><rect x="7" y="42" width="28" height="4" rx="1" ${a}/>`,
+    vogue_elle: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><line x1="6" y1="7" x2="38" y2="7" ${s}/><rect x="2" y="31" width="40" height="21" fill="currentColor" opacity="0.52"/><rect x="6" y="27" width="32" height="6" rx="1" ${w}/><rect x="6" y="37" width="14" height="10" rx="1" fill="#fff" opacity="0.4"/><rect x="23" y="37" width="15" height="10" rx="1" ${a}/>`,
+    vogue_noir: `<rect x="2" y="2" width="40" height="50" rx="2" fill="currentColor" opacity="0.75"/><rect x="5" y="5" width="34" height="6" rx="1" ${w}/><rect x="6" y="14" width="32" height="25" ${f} stroke="#fff" stroke-width="1"/><rect x="18" y="33" width="22" height="14" rx="1" fill="#fff" opacity="0.85"/><rect x="6" y="42" width="10" height="5" rx="1" ${w}/>`,
+    vogue_marfil: `<rect x="2" y="2" width="40" height="50" rx="1" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.4"/><rect x="6" y="5" width="32" height="5" rx="1" ${a}/><rect x="7" y="13" width="30" height="24" ${f}/><line x1="7" y1="40" x2="37" y2="40" ${s}/><rect x="9" y="43" width="26" height="4" rx="1" ${a}/>`,
+    vogue_asimetrica: `<rect x="2" y="2" width="14" height="50" fill="currentColor" opacity="0.65"/><rect x="16" y="2" width="26" height="50" ${f}/><line x1="8" y1="8" x2="8" y2="26" stroke="#fff" stroke-width="1.8"/><rect x="6" y="30" width="30" height="6" rx="1" ${w}/><rect x="6" y="41" width="32" height="6" rx="1" ${a}/>`,
+    vogue_marco_fino: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="5" y="5" width="34" height="44" ${s}/><rect x="7" y="7" width="30" height="40" stroke="currentColor" fill="none" stroke-width="0.8" opacity="0.6"/><rect x="11" y="9" width="22" height="4" rx="1" ${w}/><rect x="9" y="34" width="26" height="4" rx="1" ${w}/><rect x="10" y="41" width="24" height="4" rx="1" ${a}/>`,
+    vogue_monocromo: `<rect x="2" y="2" width="40" height="50" rx="2" fill="currentColor" opacity="0.45"/><rect x="6" y="6" width="22" height="5" rx="1" ${w}/><rect x="29" y="6" width="9" height="12" rx="1" fill="#fff" opacity="0.35"/><rect x="6" y="33" width="32" height="6" rx="1" ${a}/><rect x="6" y="42" width="32" height="5" rx="1" ${w}/>`,
+    vogue_doble_titular: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="5" y="5" width="34" height="6" rx="1" ${w}/><circle cx="35" cy="17" r="4" ${a}/><rect x="5" y="32" width="34" height="5" rx="1" ${w}/><rect x="5" y="40" width="34" height="8" rx="1" fill="currentColor" opacity="0.55"/>`,
+    vogue_lujo_dorado: `<rect x="2" y="2" width="40" height="50" rx="2" ${f}/><rect x="5" y="5" width="34" height="6" rx="1" ${a}/><line x1="5" y1="13" x2="39" y2="13" stroke="currentColor" stroke-width="1.4"/><rect x="6" y="33" width="32" height="15" rx="2" fill="currentColor" opacity="0.55" stroke="currentColor" stroke-width="1"/><rect x="10" y="36" width="24" height="3.5" rx="1" ${w}/><rect x="12" y="42" width="20" height="3.5" rx="1" ${a}/>`,
   };
   return `<svg viewBox="0 0 44 54" aria-hidden="true">${inner[layout] || inner.clasico}</svg>`;
 }
@@ -167,6 +278,187 @@ export function miniSvgTarjeta(layout) {
     luxe: `<rect x="2" y="2" width="54" height="30" rx="2" ${s}/><rect x="5" y="5" width="48" height="24" rx="1" ${s} opacity="0.55"/><circle cx="29" cy="12" r="4" ${f}/><rect x="15" y="19" width="28" height="3" rx="1" ${a}/>`,
   };
   return `<svg viewBox="0 0 58 34" aria-hidden="true">${inner[layout] || inner.clasica}</svg>`;
+}
+
+// ================================================================== Helpers de capas interactivas
+function getCapa(f, id) {
+  const c = f && f.capas && f.capas[id];
+  return {
+    dx: Number(c?.dx || 0),
+    dy: Number(c?.dy || 0),
+    scale: Math.max(0.5, Math.min(2.2, Number(c?.scale || 1))),
+  };
+}
+
+function mergeBox(tracker, id, box) {
+  if (!tracker || !id || !box) return;
+  const prev = tracker[id];
+  if (!prev) {
+    tracker[id] = { ...box };
+  } else {
+    const x1 = Math.min(prev.x, box.x);
+    const y1 = Math.min(prev.y, box.y);
+    const x2 = Math.max(prev.x + prev.w, box.x + box.w);
+    const y2 = Math.max(prev.y + prev.h, box.y + box.h);
+    tracker[id] = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+}
+
+function withLayer(ctx, f, id, baseBox, drawFn, helpers) {
+  const tracker = helpers && helpers._hitBoxes;
+  const activeStack = helpers && helpers._activeLayers;
+  if (activeStack && activeStack.has(id)) {
+    drawFn();
+    return;
+  }
+  const t = getCapa(f, id);
+  const cx = baseBox.x + baseBox.w / 2;
+  const cy = baseBox.y + baseBox.h / 2;
+  if (activeStack) activeStack.add(id);
+  ctx.save();
+  if (t.dx || t.dy || t.scale !== 1) {
+    ctx.translate(cx + t.dx, cy + t.dy);
+    ctx.scale(t.scale, t.scale);
+    ctx.translate(-cx, -cy);
+  }
+  try {
+    drawFn();
+  } finally {
+    ctx.restore();
+    if (activeStack) activeStack.delete(id);
+  }
+  const sw = baseBox.w * t.scale;
+  const sh = baseBox.h * t.scale;
+  mergeBox(tracker, id, {
+    x: cx + t.dx - sw / 2,
+    y: cy + t.dy - sh / 2,
+    w: sw,
+    h: sh,
+  });
+}
+
+function drawSelectionOverlay(ctx, hitBoxes, capaActiva, f, W, H) {
+  const box = hitBoxes && capaActiva ? hitBoxes[capaActiva] : null;
+  if (!box) return;
+  const pad = 10;
+  const x = Math.max(6, Math.min(W - 20, box.x - pad));
+  const y = Math.max(6, Math.min(H - 20, box.y - pad));
+  const w = Math.min(W - x - 6, box.w + pad * 2);
+  const h = Math.min(H - y - 6, box.h + pad * 2);
+
+  ctx.save();
+  // Marco dorado punteado sutil
+  ctx.strokeStyle = 'rgba(20, 15, 10, 0.55)';
+  ctx.lineWidth = 6;
+  ctx.setLineDash([14, 10]);
+  ctx.strokeRect(x, y, w, h);
+
+  ctx.strokeStyle = '#f0cc75';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 10]);
+  ctx.strokeRect(x, y, w, h);
+  ctx.setLineDash([]);
+
+  // 4 tiradores de esquina
+  const hs = 14;
+  const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
+  for (const [cx, cy] of corners) {
+    ctx.fillStyle = '#fff9ec';
+    ctx.strokeStyle = '#b4832c';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+    ctx.strokeRect(cx - hs / 2, cy - hs / 2, hs, hs);
+  }
+
+  // Etiqueta flotante con nombre de capa y porcentaje
+  const meta = CAPAS_META.find((c) => c.id === capaActiva);
+  const t = getCapa(f, capaActiva);
+  const label = `${meta ? meta.corto : capaActiva} · ${Math.round(t.scale * 100)}%`;
+  ctx.font = '700 22px "FL Montserrat", sans-serif';
+  const tw = ctx.measureText(label).width;
+  const pw = tw + 28;
+  const ph = 38;
+  const px = Math.max(12, Math.min(W - pw - 12, x + w / 2 - pw / 2));
+  const py = y >= ph + 16 ? y - ph - 10 : Math.min(H - ph - 12, y + 12);
+  ctx.fillStyle = 'rgba(20, 15, 10, 0.88)';
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 19);
+  ctx.fill();
+  ctx.strokeStyle = '#f0cc75';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#f7e2aa';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, px + pw / 2, py + ph / 2 + 1);
+  ctx.restore();
+}
+
+// ================================================================== Helpers tipográficos editoriales (Vogue)
+function drawTrackedText(ctx, text, x, y, tracking = 8, align = 'center', maxW = 0) {
+  const str = String(text || '');
+  if (!str) return 0;
+  const chars = Array.from(str);
+  let totalW = 0;
+  const widths = chars.map((ch) => {
+    const w = ctx.measureText(ch).width;
+    totalW += w;
+    return w;
+  });
+  totalW += tracking * Math.max(0, chars.length - 1);
+  const scaleX = maxW > 0 && totalW > maxW ? maxW / totalW : 1;
+  ctx.save();
+  ctx.translate(x, y);
+  if (scaleX < 1) ctx.scale(scaleX, 1);
+  let cx = align === 'center' ? -totalW / 2 : align === 'right' ? -totalW : 0;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], cx, 0);
+    cx += widths[i] + tracking;
+  }
+  ctx.restore();
+  return totalW * scaleX;
+}
+
+function drawEditorialBarcode(ctx, x, y, w, h, color = 'rgba(255,255,255,0.75)') {
+  ctx.save();
+  ctx.fillStyle = color;
+  const pattern = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 2, 3, 1, 1, 2, 1, 3, 2, 1, 2];
+  const total = pattern.reduce((a, b) => a + b, 0) + pattern.length;
+  const unit = w / total;
+  let cx = x;
+  for (let i = 0; i < pattern.length; i++) {
+    const bw = pattern[i] * unit;
+    ctx.fillRect(cx, y, bw, h);
+    cx += bw + unit;
+  }
+  ctx.restore();
+}
+
+function drawEditorialSeal(ctx, cx, cy, r, line1, line2, accent, bg = 'rgba(18,14,10,0.78)') {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 7, 0, Math.PI * 2);
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = accent;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 13px "FL Montserrat", sans-serif';
+  ctx.fillText(line1.toUpperCase(), cx, cy - 10, r * 1.6);
+  ctx.font = '700 18px "FL Cinzel", Georgia, serif';
+  ctx.fillText(line2.toUpperCase(), cx, cy + 12, r * 1.6);
+  ctx.restore();
 }
 
 // ================================================================== Helpers internos de dibujo
@@ -202,45 +494,50 @@ function drawPill(ctx, text, x, y, bg, ink, font, h = 44, padX = 26, align = 'ce
 
 function drawTaniaCircle(ctx, img, cx, cy, r, T, label, helpers) {
   if (!img || !img.naturalWidth) return;
-  const { gradiente, drawCoverImage, roundRectPath } = helpers;
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.38)';
-  ctx.shadowBlur = 20;
-  ctx.shadowOffsetY = 8;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
-  ctx.fillStyle = gradiente(ctx, cx - r, cy - r, cx + r, cy + r, T.accentGrad);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
-  drawCoverImage(ctx, img, cx - r, cy - r, r * 2, r * 2, 0.5, 0.14, 1.06);
-  ctx.restore();
-
-  if (label && label.trim()) {
+  const { gradiente, drawCoverImageRaw, drawCoverImage, roundRectPath } = helpers;
+  const cover = drawCoverImageRaw || drawCoverImage;
+  const f = helpers._flyer || {};
+  const box = { x: cx - r - 6, y: cy - r - 6, w: (r + 6) * 2, h: (r + 6) * 2 + (label && label.trim() ? 22 : 0) };
+  withLayer(ctx, f, 'tania', box, () => {
     ctx.save();
-    ctx.font = '700 15px "FL Montserrat", sans-serif';
-    const txt = label.trim();
-    const tw = Math.min(ctx.measureText(txt).width, r * 2.5);
-    const pw = tw + 24;
-    const ph = 28;
-    const px = cx - pw / 2;
-    const py = cy + r - 12;
-    roundRectPath(ctx, px, py, pw, ph, 14);
-    ctx.fillStyle = T.badgeBg;
+    ctx.shadowColor = 'rgba(0,0,0,0.38)';
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.fillStyle = gradiente(ctx, cx - r, cy - r, cx + r, cy + r, T.accentGrad);
     ctx.fill();
-    ctx.strokeStyle = T.accent;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = T.badgeInk;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(txt, cx, py + ph / 2 + 1, pw - 16);
     ctx.restore();
-  }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    cover(ctx, img, cx - r, cy - r, r * 2, r * 2, 0.5, 0.14, 1.06);
+    ctx.restore();
+
+    if (label && label.trim()) {
+      ctx.save();
+      ctx.font = '700 15px "FL Montserrat", sans-serif';
+      const txt = label.trim();
+      const tw = Math.min(ctx.measureText(txt).width, r * 2.5);
+      const pw = tw + 24;
+      const ph = 28;
+      const px = cx - pw / 2;
+      const py = cy + r - 12;
+      roundRectPath(ctx, px, py, pw, ph, 14);
+      ctx.fillStyle = T.badgeBg;
+      ctx.fill();
+      ctx.strokeStyle = T.accent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = T.badgeInk;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, cx, py + ph / 2 + 1, pw - 16);
+      ctx.restore();
+    }
+  }, helpers);
 }
 
 function drawCtaButton(ctx, text, x, y, w, h, T, helpers, outline = false) {
@@ -249,20 +546,20 @@ function drawCtaButton(ctx, text, x, y, w, h, T, helpers, outline = false) {
   ctx.save();
   roundRectPath(ctx, x, y, w, h, h / 2);
   if (outline) {
-    ctx.strokeStyle = gradiente(ctx, x, y, x + w, y, T.accentGrad);
+    ctx.fillStyle = 'transparent';
+    ctx.strokeStyle = T.accent;
     ctx.lineWidth = 2.4;
     ctx.stroke();
-    ctx.fillStyle = T.ink;
   } else {
+    ctx.fillStyle = gradiente(ctx, x, y, x + w, y + h, T.ctaBg);
     ctx.shadowColor = 'rgba(0,0,0,0.22)';
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 5;
-    ctx.fillStyle = gradiente(ctx, x, y, x + w, y + h, T.ctaBg);
     ctx.fill();
-    ctx.fillStyle = T.ctaInk;
   }
   ctx.shadowColor = 'transparent';
-  ctx.font = '700 20px "FL Montserrat", sans-serif';
+  ctx.font = '700 18px "FL Montserrat", sans-serif';
+  ctx.fillStyle = outline ? T.ink : T.ctaInk;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(txt, x + w / 2, y + h / 2 + 1, w - 28);
@@ -270,150 +567,179 @@ function drawCtaButton(ctx, text, x, y, w, h, T, helpers, outline = false) {
 }
 
 function drawFooter(ctx, f, T, W, y, padX = 64, forceLight = false) {
-  const ink = forceLight ? '#f7f1e8' : T.muted;
-  const accent = forceLight ? '#f0c987' : T.accent;
-  const partes = [f.whatsapp, f.instagram, f.web].map((s) => String(s || '').trim()).filter(Boolean);
+  const parts = [];
+  if (f.whatsapp) parts.push(`WhatsApp ${f.whatsapp}`);
+  if (f.instagram) parts.push(f.instagram);
+  if (f.web) parts.push(f.web);
   ctx.save();
+  ctx.font = '600 17px "FL Montserrat", sans-serif';
+  ctx.fillStyle = forceLight ? 'rgba(255,250,245,0.88)' : T.muted;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (partes.length) {
-    ctx.font = '600 19px "FL Montserrat", sans-serif';
-    ctx.fillStyle = ink;
-    ctx.fillText(partes.join('   ·   '), W / 2, y, W - padX * 2);
-  }
-  if (f.ubicacion && f.ubicacion.trim()) {
+  ctx.textBaseline = 'top';
+  ctx.fillText(parts.join('   ·   '), W / 2, y, W - padX * 2);
+  if (f.ubicacion) {
     ctx.font = '500 15px "FL Montserrat", sans-serif';
-    ctx.fillStyle = accent;
-    ctx.fillText(f.ubicacion.trim(), W / 2, y + 26, W - padX * 2);
+    ctx.globalAlpha = 0.82;
+    ctx.fillText(f.ubicacion, W / 2, y + 26, W - padX * 2);
   }
   ctx.restore();
 }
 
 function drawBulletsList(ctx, bullets, x, y, maxW, T, opts = {}) {
+  if (!bullets || !bullets.length) return y;
   const {
     fontSize = 21,
-    lineH = 34,
-    bullet = '✦',
-    align = 'left',
+    lineH = 36,
     ink = T.ink,
     accent = T.accent,
+    align = 'left',
+    bullet = '✦',
     maxLines = 4,
+    helpers = null,
   } = opts;
   const list = bullets.slice(0, maxLines);
-  ctx.save();
-  ctx.textBaseline = 'top';
-  let cy = y;
-  for (const b of list) {
-    if (align === 'center') {
-      ctx.textAlign = 'center';
-      ctx.font = `500 ${fontSize}px "FL Montserrat", sans-serif`;
-      ctx.fillStyle = ink;
-      ctx.fillText(`${bullet}  ${b}`, x, cy, maxW);
-    } else {
-      ctx.textAlign = 'left';
-      ctx.font = `700 ${Math.round(fontSize * 0.85)}px "FL Cinzel", serif`;
-      ctx.fillStyle = accent;
-      ctx.fillText(bullet, x, cy + 2);
-      ctx.font = `500 ${fontSize}px "FL Montserrat", sans-serif`;
-      ctx.fillStyle = ink;
-      ctx.fillText(b, x + 28, cy, maxW - 32);
+  const h = list.length * lineH;
+  const boxX = align === 'center' ? x - maxW / 2 : x;
+  const drawBody = () => {
+    ctx.save();
+    ctx.font = `500 ${fontSize}px "FL Montserrat", sans-serif`;
+    ctx.textBaseline = 'middle';
+    let cy = y;
+    for (const b of list) {
+      if (align === 'center') {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ink;
+        ctx.fillText(`${bullet}  ${b}`, x, cy + lineH / 2, maxW);
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = accent;
+        ctx.fillText(bullet, x, cy + lineH / 2);
+        ctx.fillStyle = ink;
+        ctx.fillText(b, x + 26, cy + lineH / 2, maxW - 26);
+      }
+      cy += lineH;
     }
-    cy += lineH;
+    ctx.restore();
+  };
+  const hlp = helpers || ctx._flHelpers;
+  if (hlp && hlp._flyer) {
+    withLayer(ctx, hlp._flyer, 'detalles', { x: boxX, y, w: maxW, h }, drawBody, hlp);
+  } else {
+    drawBody();
   }
-  ctx.restore();
-  return cy;
+  return y + h;
 }
 
 function drawPhotoBox(ctx, img, x, y, w, h, f, T, helpers, opts = {}) {
-  const { radius = 24, chamfer = 0, arch = false, borderW = 2.4, shadow = true } = opts;
-  const { gradiente, roundRectPath, chamferRectPath, drawCoverImage } = helpers;
-  const trace = () => {
-    if (arch) {
-      const r = w / 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y + h);
-      ctx.lineTo(x, y + r);
-      ctx.arc(x + r, y + r, r, Math.PI, 0, false);
-      ctx.lineTo(x + w, y + h);
-      ctx.closePath();
-    } else if (chamfer > 0) {
-      chamferRectPath(ctx, x, y, w, h, chamfer);
-    } else if (radius > 0) {
-      roundRectPath(ctx, x, y, w, h, radius);
-    } else {
-      ctx.beginPath();
-      ctx.rect(x, y, w, h);
+  const { radius = 24, chamfer = 0, arch = false, borderW = 2.4, shadow = true, layerId = 'foto', overrideFy = null, overrideZoom = null, filter = '' } = opts;
+  const { gradiente, roundRectPath, chamferRectPath, drawCoverImageRaw, drawCoverImage } = helpers;
+  const cover = drawCoverImageRaw || drawCoverImage;
+  const capa = getCapa(f, layerId);
+  const drawInner = () => {
+    const trace = () => {
+      if (arch) {
+        const r = w / 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x, y + r);
+        ctx.arc(x + r, y + r, r, Math.PI, 0, false);
+        ctx.lineTo(x + w, y + h);
+        ctx.closePath();
+      } else if (chamfer > 0) {
+        chamferRectPath(ctx, x, y, w, h, chamfer);
+      } else if (radius > 0) {
+        roundRectPath(ctx, x, y, w, h, radius);
+      } else {
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+      }
+    };
+    ctx.save();
+    if (shadow) {
+      ctx.shadowColor = 'rgba(0,0,0,0.28)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
     }
-  };
-  ctx.save();
-  if (shadow) {
-    ctx.shadowColor = 'rgba(0,0,0,0.28)';
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 12;
-  }
-  trace();
-  ctx.fillStyle = T.oscuro ? '#1b141a' : '#e9dfd2';
-  ctx.fill();
-  ctx.restore();
+    trace();
+    ctx.fillStyle = T.oscuro ? '#1b141a' : '#e9dfd2';
+    ctx.fill();
+    ctx.restore();
 
-  ctx.save();
-  trace();
-  ctx.clip();
-  if (img && img.naturalWidth) {
-    drawCoverImage(ctx, img, x, y, w, h, 0.5, Number(f.fotoFy ?? 0.25), Number(f.fotoZoom ?? 1));
-  }
-  ctx.restore();
-
-  if (borderW > 0) {
     ctx.save();
     trace();
-    ctx.strokeStyle = gradiente(ctx, x, y, x + w, y + h, T.accentGrad);
-    ctx.lineWidth = borderW;
-    ctx.stroke();
+    ctx.clip();
+    if (img && img.naturalWidth) {
+      if (filter) ctx.filter = filter;
+      const baseFy = overrideFy != null ? overrideFy : Number(f.fotoFy ?? 0.25);
+      const baseZoom = overrideZoom != null ? overrideZoom : Number(f.fotoZoom ?? 1);
+      if (layerId === 'foto') {
+        cover(ctx, img, x, y, w, h, 0.5, baseFy, baseZoom * capa.scale, capa.dx, capa.dy);
+      } else {
+        cover(ctx, img, x, y, w, h, 0.5, baseFy, baseZoom);
+      }
+    }
     ctx.restore();
+
+    if (borderW > 0) {
+      ctx.save();
+      trace();
+      ctx.strokeStyle = gradiente(ctx, x, y, x + w, y + h, T.accentGrad);
+      ctx.lineWidth = borderW;
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  if (layerId === 'tania') {
+    withLayer(ctx, f, 'tania', { x, y, w, h }, drawInner, helpers);
+  } else {
+    drawInner();
+    mergeBox(helpers && helpers._hitBoxes, layerId, { x, y, w, h });
   }
 }
 
 function drawPriceRibbon(ctx, f, T, x, y, w, h, helpers, opts = {}) {
-  const { roundRectPath, gradiente } = helpers;
+  const { roundRectPath } = helpers;
   const { darkGlass = false, ctaOutline = false } = opts;
-  ctx.save();
-  roundRectPath(ctx, x, y, w, h, 20);
-  ctx.fillStyle = darkGlass ? 'rgba(14,10,16,0.74)' : T.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = darkGlass ? 'rgba(240,201,135,0.52)' : T.cardBorder;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+  withLayer(ctx, f, 'detalles', { x, y, w, h }, () => {
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, 20);
+    ctx.fillStyle = darkGlass ? 'rgba(14,10,16,0.74)' : T.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = darkGlass ? 'rgba(240,201,135,0.52)' : T.cardBorder;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
-  const ctaW = Math.min(310, Math.round(w * 0.37));
-  const leftW = w - ctaW - 44;
-  const lx = x + 26;
-  const ink = darkGlass ? '#ffffff' : T.ink;
-  const sub = darkGlass ? '#f3d49b' : T.sub;
+    const ctaW = Math.min(310, Math.round(w * 0.37));
+    const leftW = w - ctaW - 44;
+    const lx = x + 26;
+    const ink = darkGlass ? '#ffffff' : T.ink;
+    const sub = darkGlass ? '#f3d49b' : T.sub;
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  const hasPrecio = Boolean(f.precio && f.precio.trim());
-  const hasSena = Boolean(f.sena && f.sena.trim());
-  const hasMod = Boolean(f.modalidad && f.modalidad.trim());
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const hasPrecio = Boolean(f.precio && f.precio.trim());
+    const hasSena = Boolean(f.sena && f.sena.trim());
+    const hasMod = Boolean(f.modalidad && f.modalidad.trim());
 
-  if (hasPrecio) {
-    ctx.font = '700 32px "FL Cinzel", Georgia, serif';
-    ctx.fillStyle = ink;
-    ctx.fillText(f.precio.trim(), lx, y + (hasSena || hasMod ? h * 0.34 : h * 0.5), leftW);
-  }
-  const subLine = [hasSena ? f.sena.trim() : '', hasMod ? f.modalidad.trim() : ''].filter(Boolean).join('  ·  ');
-  if (subLine) {
-    ctx.font = '600 17px "FL Montserrat", sans-serif';
-    ctx.fillStyle = sub;
-    ctx.fillText(subLine, lx, y + (hasPrecio ? h * 0.7 : h * 0.5), leftW);
-  }
-  ctx.restore();
+    if (hasPrecio) {
+      ctx.font = '700 32px "FL Cinzel", Georgia, serif';
+      ctx.fillStyle = ink;
+      ctx.fillText(f.precio.trim(), lx, y + (hasSena || hasMod ? h * 0.34 : h * 0.5), leftW);
+    }
+    const subLine = [hasSena ? f.sena.trim() : '', hasMod ? f.modalidad.trim() : ''].filter(Boolean).join('  ·  ');
+    if (subLine) {
+      ctx.font = '600 17px "FL Montserrat", sans-serif';
+      ctx.fillStyle = sub;
+      ctx.fillText(subLine, lx, y + (hasPrecio ? h * 0.7 : h * 0.5), leftW);
+    }
+    ctx.restore();
 
-  drawCtaButton(ctx, f.cta, x + w - ctaW - 18, y + (h - 54) / 2, ctaW, 54, T, helpers, ctaOutline);
+    drawCtaButton(ctx, f.cta, x + w - ctaW - 18, y + (h - 54) / 2, ctaW, 54, T, helpers, ctaOutline);
+  }, helpers);
 }
 
-// ================================================================== 10 COMPOSICIONES DE FLYER
+// ================================================================== 10 COMPOSICIONES CLÁSICAS DE FLYER
 function layoutClasico(ctx, W, H, f, assets, T, helpers) {
   const { drawFondoTema, drawMarcoExterior, drawLogo, fitTitle, wrapText } = helpers;
   const esHist = H > 1500;
@@ -448,24 +774,40 @@ function layoutClasico(ctx, W, H, f, assets, T, helpers) {
 
   y += photoH + (esHist ? 48 : 34);
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 140, esHist ? 60 : 52, 34, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.14);
+  withLayer(ctx, f, 'titulo', { x: (W / 2) - (W - 136) / 2, y: _titY0 - 6, w: W - 136, h: _titH + 12 }, () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, W / 2, y, W - 136);
-    y += tit.size * 1.14;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, _ty, W - 136);
+      _ty += tit.size * 1.14;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 160, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, W / 2, y, W - 150);
-      y += esHist ? 34 : 29;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 29;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: W / 2 - (W - 150) / 2, y: _subY0 - 4, w: W - 150, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, W / 2, _sy, W - 150);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -555,24 +897,40 @@ function layoutPortada(ctx, W, H, f, assets, T, helpers) {
   y += 20;
 
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 128, esHist ? 74 : 66, 40, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.1);
+  withLayer(ctx, f, 'titulo', { x: (64), y: _titY0 - 6, w: W - 128, h: _titH + 12 }, () => {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
   ctx.fillStyle = '#ffffff';
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, 64, y, W - 128);
-    y += tit.size * 1.1;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 64, _ty, W - 128);
+      _ty += tit.size * 1.1;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 31 : 27}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = '#f3d49b';
     const subLines = wrapText(ctx, f.subtitulo, W - 128, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, 64, y, W - 128);
-      y += esHist ? 35 : 30;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 35 : 30;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: (64), y: _subY0 - 4, w: W - 128, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 31 : 27}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f3d49b';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, 64, _sy, W - 128);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   if (bullets.length) {
@@ -637,24 +995,40 @@ function layoutEditorial(ctx, W, H, f, assets, T, helpers) {
   }
 
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', headW, esHist ? 56 : 48, 32, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.14);
+  withLayer(ctx, f, 'titulo', { x: (60), y: _titY0 - 6, w: headW, h: _titH + 12 }, () => {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, 60, y, headW);
-    y += tit.size * 1.14;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 60, _ty, headW);
+      _ty += tit.size * 1.14;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 29 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, headW, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, 60, y, headW);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: (60), y: _subY0 - 4, w: headW, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 29 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, 60, _sy, headW);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   // Dos columnas debajo
@@ -789,24 +1163,40 @@ function layoutArco(ctx, W, H, f, assets, T, helpers) {
   y += archH + (esHist ? 52 : 34);
 
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 140, esHist ? 60 : 50, 32, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.14);
+  withLayer(ctx, f, 'titulo', { x: (W / 2) - (W - 140) / 2, y: _titY0 - 6, w: W - 140, h: _titH + 12 }, () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, W / 2, y, W - 140);
-    y += tit.size * 1.14;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, _ty, W - 140);
+      _ty += tit.size * 1.14;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 180, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, W / 2, y, W - 170);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: W / 2 - (W - 170) / 2, y: _subY0 - 4, w: W - 170, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, W / 2, _sy, W - 170);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -858,7 +1248,7 @@ function layoutDuo(ctx, W, H, f, assets, T, helpers) {
 
   if (conTania) {
     const rx = padX + leftW + gap;
-    drawPhotoBox(ctx, tania, rx, heroY, rightW, heroH, { fotoFy: 0.14, fotoZoom: 1.04 }, T, helpers, { radius: 22, borderW: 2.5 });
+    drawPhotoBox(ctx, tania, rx, heroY, rightW, heroH, f, T, helpers, { radius: 22, borderW: 2.5, layerId: 'tania', overrideFy: 0.14, overrideZoom: 1.04 });
     // Etiqueta elegante de Tania al pie de su retrato
     ctx.save();
     roundRectPath(ctx, rx + 14, heroY + heroH - 64, rightW - 28, 48, 14);
@@ -877,24 +1267,40 @@ function layoutDuo(ctx, W, H, f, assets, T, helpers) {
 
   let y = heroY + heroH + (esHist ? 48 : 34);
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 128, esHist ? 58 : 50, 32, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.14);
+  withLayer(ctx, f, 'titulo', { x: (64), y: _titY0 - 6, w: W - 128, h: _titH + 12 }, () => {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, 64, y, W - 128);
-    y += tit.size * 1.14;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 64, _ty, W - 128);
+      _ty += tit.size * 1.14;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 4;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 128, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, 64, y, W - 128);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: (64), y: _subY0 - 4, w: W - 128, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, 64, _sy, W - 128);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -970,24 +1376,40 @@ function layoutMinimal(ctx, W, H, f, assets, T, helpers) {
   y += pH + (esHist ? 58 : 42);
 
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 180, esHist ? 56 : 48, 32, 'FL Cormorant', 600, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.1);
+  withLayer(ctx, f, 'titulo', { x: (W / 2) - (W - 170) / 2, y: _titY0 - 6, w: W - 170, h: _titH + 12 }, () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `600 ${tit.size}px "FL Cormorant", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, W / 2, y, W - 170);
-    y += tit.size * 1.1;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, _ty, W - 170);
+      _ty += tit.size * 1.1;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 8;
     ctx.font = `italic 400 ${esHist ? 28 : 24}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 210, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, W / 2, y, W - 200);
-      y += esHist ? 33 : 27;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 33 : 27;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: W / 2 - (W - 200) / 2, y: _subY0 - 4, w: W - 200, h: _subH + 8 }, () => {
+      ctx.font = `italic 400 ${esHist ? 28 : 24}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, W / 2, _sy, W - 200);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -1062,24 +1484,40 @@ function layoutDiagonal(ctx, W, H, f, assets, T, helpers) {
   let y = splitLeft + (esHist ? 24 : 16);
   const titW = W - 130;
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', titW, esHist ? 62 : 52, 34, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.13);
+  withLayer(ctx, f, 'titulo', { x: (64), y: _titY0 - 6, w: titW, h: _titH + 12 }, () => {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, 64, y, titW);
-    y += tit.size * 1.13;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 64, _ty, titW);
+      _ty += tit.size * 1.13;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 130, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, 64, y, W - 130);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: (64), y: _subY0 - 4, w: W - 130, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, 64, _sy, W - 130);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -1158,24 +1596,40 @@ function layoutFlotante(ctx, W, H, f, assets, T, helpers) {
 
   const titMaxW = f.mostrarTania && tania ? cardW - 190 : cardW - 88;
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', titMaxW, esHist ? 56 : 48, 32, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.14);
+  withLayer(ctx, f, 'titulo', { x: (cardX + 44), y: _titY0 - 6, w: titMaxW, h: _titH + 12 }, () => {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, cardX + 44, y, titMaxW);
-    y += tit.size * 1.14;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, cardX + 44, _ty, titMaxW);
+      _ty += tit.size * 1.14;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 6;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, cardW - 88, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, cardX + 44, y, cardW - 88);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: (cardX + 44), y: _subY0 - 4, w: cardW - 88, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, cardX + 44, _sy, cardW - 88);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -1218,24 +1672,40 @@ function layoutTipografico(ctx, W, H, f, assets, T, helpers) {
   }
 
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 120, esHist ? 74 : 64, 38, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.1);
+  withLayer(ctx, f, 'titulo', { x: (W / 2) - (W - 120) / 2, y: _titY0 - 6, w: W - 120, h: _titH + 12 }, () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, W / 2, y, W - 120);
-    y += tit.size * 1.1;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, _ty, W - 120);
+      _ty += tit.size * 1.1;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 4;
     ctx.font = `italic 500 ${esHist ? 29 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 160, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, W / 2, y, W - 160);
-      y += esHist ? 33 : 27;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 33 : 27;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: W / 2 - (W - 160) / 2, y: _subY0 - 4, w: W - 160, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 29 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, W / 2, _sy, W - 160);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   // Línea fina divisoria
@@ -1409,24 +1879,40 @@ function layoutEspecial(ctx, W, H, f, assets, T, helpers) {
 
   y += photoH + (esHist ? 48 : 34);
   const tit = fitTitle(ctx, f.titulo || 'Tania Sanabria Makeup', W - 140, esHist ? 60 : 50, 32, 'FL Cinzel', 700, 2);
+  const _titY0 = y;
+  const _titH = Math.max(tit.size * 1.15, tit.lines.length * tit.size * 1.13);
+  withLayer(ctx, f, 'titulo', { x: (W / 2) - (W - 140) / 2, y: _titY0 - 6, w: W - 140, h: _titH + 12 }, () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = T.ink;
   ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
-  for (const ln of tit.lines) {
-    ctx.fillText(ln, W / 2, y, W - 140);
-    y += tit.size * 1.13;
-  }
+      let _ty = _titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, _ty, W - 140);
+      _ty += tit.size * 1.13;
+    }
+  }, helpers);
+  y += _titH;
 
   if (f.subtitulo) {
     y += 4;
     ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
-    ctx.fillStyle = T.sub;
     const subLines = wrapText(ctx, f.subtitulo, W - 160, 2);
-    for (const ln of subLines) {
-      ctx.fillText(ln, W / 2, y, W - 160);
-      y += esHist ? 34 : 28;
-    }
+    const _subY0 = y;
+    const _subStep = esHist ? 34 : 28;
+    const _subH = Math.max(_subStep, subLines.length * _subStep);
+    withLayer(ctx, f, 'detalles', { x: W / 2 - (W - 160) / 2, y: _subY0 - 4, w: W - 160, h: _subH + 8 }, () => {
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = T.sub;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let _sy = _subY0;
+      for (const ln of subLines) {
+        ctx.fillText(ln, W / 2, _sy, W - 160);
+        _sy += _subStep;
+      }
+    }, helpers);
+    y += _subH;
   }
 
   const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
@@ -1475,6 +1961,1145 @@ function layoutEspecial(ctx, W, H, f, assets, T, helpers) {
   drawFooter(ctx, f, T, W, footerY, 72);
 }
 
+// ================================================================== 10 NUEVOS DISEÑOS EDITORIALES ESTILO PORTADA VOGUE
+
+// 11. VOGUE MASTHEAD — Portada clásica de revista de alta moda con cabecera serif gigante y cover-lines
+function layoutVogueMasthead(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#0e0a0c';
+  ctx.fillRect(0, 0, W, H);
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+
+  // Viñetas editoriales arriba y abajo
+  const topG = ctx.createLinearGradient(0, 0, 0, esHist ? 420 : 320);
+  topG.addColorStop(0, 'rgba(10,6,9,0.78)');
+  topG.addColorStop(0.65, 'rgba(10,6,9,0.28)');
+  topG.addColorStop(1, 'rgba(10,6,9,0)');
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, W, esHist ? 420 : 320);
+
+  const botG = ctx.createLinearGradient(0, H * 0.44, 0, H);
+  botG.addColorStop(0, 'rgba(10,6,9,0)');
+  botG.addColorStop(0.45, 'rgba(10,6,9,0.68)');
+  botG.addColorStop(1, 'rgba(10,6,9,0.96)');
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, H * 0.44, W, H * 0.56);
+
+  // Barra de edición superior
+  ctx.save();
+  ctx.font = '600 15px "FL Montserrat", sans-serif';
+  ctx.fillStyle = 'rgba(247,232,196,0.9)';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText((f.etiqueta || 'EDICIÓN DE LUJO').toUpperCase(), 58, esHist ? 48 : 34, 460);
+  ctx.textAlign = 'right';
+  ctx.fillText('STUDIO · ASUNCIÓN', W - 58, esHist ? 48 : 34);
+  ctx.restore();
+
+  // Masthead gigante estilo VOGUE (capa título)
+  const mastY = esHist ? 88 : 66;
+  const mastH = esHist ? 148 : 124;
+  withLayer(ctx, f, 'titulo', { x: 46, y: mastY, w: W - 92, h: mastH + (esHist ? 120 : 100) }, () => {
+    ctx.save();
+    ctx.font = `700 ${esHist ? 126 : 112}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = 'rgba(255,250,242,0.95)';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, 'TANIA SANABRIA', W / 2, mastY, 10, 'center', W - 92);
+
+    // Línea fina dorada debajo del masthead
+    ctx.strokeStyle = gradiente(ctx, 58, mastY + mastH, W - 58, mastY + mastH, T.accentGrad);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(58, mastY + mastH);
+    ctx.lineTo(W - 58, mastY + mastH);
+    ctx.stroke();
+
+    // Titular principal abajo
+    const titY = H - (esHist ? 590 : 470);
+    const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 120, esHist ? 70 : 60, 36, 'FL Cinzel', 700, 2);
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    let ty = titY;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 58, ty, W - 116);
+      ty += tit.size * 1.08;
+    }
+    ctx.restore();
+  }, helpers);
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, 128, mastY + mastH + (esHist ? 64 : 52), 146, 68, 1.38, false);
+  }
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 126, mastY + mastH + (esHist ? 92 : 76), esHist ? 68 : 58, T, f.etiquetaTania, helpers);
+  }
+
+  // Cover-lines editoriales + precio + código de barras revista (capa detalles)
+  const detY = H - (esHist ? 430 : 340);
+  const footerY = H - (esHist ? 84 : 70);
+  const ribH = esHist ? 112 : 98;
+  const ribY = footerY - ribH - (esHist ? 26 : 18);
+
+  withLayer(ctx, f, 'detalles', { x: 58, y: detY, w: W - 116, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 32 : 27}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f3d49b';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 140, 2)) {
+        ctx.fillText(ln, 58, y, W - 140);
+        y += esHist ? 36 : 30;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 12;
+      drawBulletsList(ctx, bullets, 58, y, W - 160, T, {
+        fontSize: esHist ? 22 : 19,
+        lineH: esHist ? 38 : 31,
+        ink: '#f9f3eb',
+        accent: '#f0cc75',
+        bullet: '—',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, 58, ribY, W - 116, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawEditorialBarcode(ctx, W - 148, footerY - 2, 90, 34, 'rgba(255,250,242,0.55)');
+  drawFooter(ctx, f, T, W, footerY, 58, true);
+}
+
+// 12. HARPER'S BAZAAR — Marco editorial marfil/blanco, titular apilado asimétrico y fecha vertical
+function layoutVogueBazaar(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const pad = 28;
+  ctx.fillStyle = T.oscuro ? '#16110e' : '#faf5ed';
+  ctx.fillRect(0, 0, W, H);
+
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad, pad, W - pad * 2, H - pad * 2);
+  ctx.clip();
+  drawCoverImage(ctx, foto, pad, pad, W - pad * 2, H - pad * 2, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+
+  // Degradado superior izquierdo + inferior
+  const gTop = ctx.createLinearGradient(0, pad, 0, esHist ? 440 : 340);
+  gTop.addColorStop(0, 'rgba(15,10,8,0.68)');
+  gTop.addColorStop(1, 'rgba(15,10,8,0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(pad, pad, W - pad * 2, esHist ? 440 : 340);
+
+  const gBot = ctx.createLinearGradient(0, H * 0.48, 0, H - pad);
+  gBot.addColorStop(0, 'rgba(15,10,8,0)');
+  gBot.addColorStop(0.5, 'rgba(15,10,8,0.72)');
+  gBot.addColorStop(1, 'rgba(15,10,8,0.95)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(pad, H * 0.48, W - pad * 2, H * 0.52);
+  ctx.restore();
+
+  // Hairline interior
+  ctx.save();
+  ctx.strokeStyle = 'rgba(245,222,175,0.62)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pad + 14, pad + 14, W - (pad + 14) * 2, H - (pad + 14) * 2);
+  ctx.restore();
+
+  // Texto vertical en borde derecho
+  ctx.save();
+  ctx.translate(W - pad - 34, esHist ? 240 : 190);
+  ctx.rotate(Math.PI / 2);
+  ctx.font = '600 14px "FL Montserrat", sans-serif';
+  ctx.fillStyle = 'rgba(255,248,238,0.82)';
+  ctx.textBaseline = 'middle';
+  drawTrackedText(ctx, (f.etiqueta || 'EDICIÓN STUDIO · ALTA GAMA').toUpperCase(), 0, 0, 6, 'left');
+  ctx.restore();
+
+  // Encabezado BAZAAR arriba izquierda + título (capa título)
+  const titBoxY = pad + 44;
+  withLayer(ctx, f, 'titulo', { x: pad + 38, y: titBoxY, w: W - pad * 2 - 120, h: esHist ? 230 : 190 }, () => {
+    ctx.save();
+    ctx.font = '600 16px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#f2d394';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, 'TANIA SANABRIA · STUDIO', pad + 42, titBoxY, 7, 'left');
+
+    const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - pad * 2 - 140, esHist ? 76 : 64, 38, 'FL Cinzel', 700, 2);
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    let ty = titBoxY + 34;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, pad + 40, ty, W - pad * 2 - 130);
+      ty += tit.size * 1.06;
+    }
+    ctx.restore();
+  }, helpers);
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, W - pad - 126, pad + 92, 148, 68, 1.35, false);
+  }
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - pad - 110, H - (esHist ? 430 : 340), esHist ? 66 : 56, T, f.etiquetaTania, helpers);
+  }
+
+  // Bloque inferior editorial (capa detalles)
+  const footerY = H - pad - (esHist ? 76 : 64);
+  const ribH = esHist ? 110 : 96;
+  const ribY = footerY - ribH - (esHist ? 24 : 18);
+  const detY = ribY - (esHist ? 245 : 196);
+
+  withLayer(ctx, f, 'detalles', { x: pad + 40, y: detY, w: W - (pad + 40) * 2, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    ctx.save();
+    ctx.strokeStyle = gradiente(ctx, pad + 40, y, pad + 210, y, T.accentGrad);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(pad + 40, y);
+    ctx.lineTo(pad + 210, y);
+    ctx.stroke();
+    ctx.restore();
+    y += 18;
+
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 33 : 28}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#fff5e4';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 260, 2)) {
+        ctx.fillText(ln, pad + 40, y, W - 260);
+        y += esHist ? 36 : 30;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 12;
+      drawBulletsList(ctx, bullets, pad + 40, y, W - 260, T, {
+        fontSize: esHist ? 21 : 19,
+        lineH: esHist ? 36 : 30,
+        ink: '#f5eee5',
+        accent: '#f0cc75',
+        bullet: '✦',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, pad + 38, ribY, W - (pad + 38) * 2, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, pad + 38, true);
+}
+
+// 13. ELLE EDITORIAL — Panel cristal oscuro inferior, titular que rompe la línea y 2 columnas
+function layoutVogueElle(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente, roundRectPath } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#110d10';
+  ctx.fillRect(0, 0, W, H);
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.2), Number(f.fotoZoom ?? 1));
+
+  // Header editorial superior
+  const topG = ctx.createLinearGradient(0, 0, 0, 220);
+  topG.addColorStop(0, 'rgba(12,9,11,0.72)');
+  topG.addColorStop(1, 'rgba(12,9,11,0)');
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, W, 220);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(245,222,175,0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(56, esHist ? 64 : 48);
+  ctx.lineTo(W - 56, esHist ? 64 : 48);
+  ctx.stroke();
+  ctx.font = '700 15px "FL Montserrat", sans-serif';
+  ctx.fillStyle = '#f5e1b5';
+  ctx.textBaseline = 'top';
+  drawTrackedText(ctx, 'TANIA SANABRIA · MAKEUP EDITORIAL', W / 2, esHist ? 78 : 60, 7, 'center', W - 120);
+  ctx.restore();
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, 128, esHist ? 156 : 126, 150, 68, 1.38, false);
+  }
+
+  // Banda cristal oscura inferior
+  const bandY = Math.round(H * (esHist ? 0.60 : 0.58));
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,10,13,0.84)';
+  ctx.fillRect(0, bandY, W, H - bandY);
+  ctx.strokeStyle = gradiente(ctx, 0, bandY, W, bandY, T.accentGrad);
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(0, bandY);
+  ctx.lineTo(W, bandY);
+  ctx.stroke();
+  ctx.restore();
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 118, bandY - (esHist ? 78 : 68), esHist ? 66 : 56, T, f.etiquetaTania, helpers);
+  }
+
+  // Titular rompiendo el borde del panel (capa título)
+  const titW = f.mostrarTania && tania ? W - 270 : W - 116;
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', titW, esHist ? 68 : 58, 36, 'FL Cinzel', 700, 2);
+  const titY0 = bandY - Math.round(tit.size * 0.65);
+  withLayer(ctx, f, 'titulo', { x: 56, y: titY0 - 6, w: titW, h: tit.lines.length * tit.size * 1.12 + 16 }, () => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 18;
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let ty = titY0;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 56, ty, titW);
+      ty += tit.size * 1.1;
+    }
+    ctx.restore();
+  }, helpers);
+
+  // 2 columnas debajo (capa detalles)
+  const footerY = H - (esHist ? 82 : 68);
+  const colY = titY0 + tit.lines.length * tit.size * 1.1 + (esHist ? 24 : 16);
+  const colH = Math.max(190, footerY - colY - 22);
+  const leftW = 530;
+  const rightX = 56 + leftW + 26;
+  const rightW = W - rightX - 56;
+
+  withLayer(ctx, f, 'detalles', { x: 56, y: colY, w: W - 112, h: colH }, () => {
+    let ly = colY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 29 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f3d49b';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, leftW, 2)) {
+        ctx.fillText(ln, 56, ly, leftW);
+        ly += esHist ? 33 : 28;
+      }
+      ctx.restore();
+      ly += 10;
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    drawBulletsList(ctx, bullets, 56, ly, leftW, T, {
+      fontSize: esHist ? 20 : 18,
+      lineH: esHist ? 36 : 30,
+      ink: '#f7f1ea',
+      accent: '#f0cc75',
+      maxLines: esHist ? 4 : 3,
+    });
+
+    // Tarjeta precio derecha
+    ctx.save();
+    roundRectPath(ctx, rightX, colY, rightW, colH, 18);
+    ctx.fillStyle = 'rgba(255,250,242,0.07)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,204,117,0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    let ry = colY + 22;
+    ctx.font = '700 13px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#f0cc75';
+    ctx.fillText((f.etiqueta || 'EDICIÓN STUDIO').toUpperCase(), rightX + rightW / 2, ry, rightW - 24);
+    ry += 28;
+    if (f.precio) {
+      ctx.font = '700 32px "FL Cinzel", Georgia, serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(f.precio, rightX + rightW / 2, ry, rightW - 24);
+      ry += 42;
+    }
+    if (f.sena) {
+      ctx.font = '600 16px "FL Montserrat", sans-serif';
+      ctx.fillStyle = '#f3d49b';
+      ctx.fillText(f.sena, rightX + rightW / 2, ry, rightW - 24);
+      ry += 26;
+    }
+    if (f.modalidad) {
+      ctx.font = '500 14px "FL Montserrat", sans-serif';
+      ctx.fillStyle = 'rgba(255,250,242,0.78)';
+      ctx.fillText(f.modalidad, rightX + rightW / 2, ry, rightW - 24);
+    }
+    ctx.restore();
+    drawCtaButton(ctx, f.cta, rightX + 18, colY + colH - 66, rightW - 36, 48, T, helpers);
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 56, true);
+}
+
+// 14. VOGUE NOIR & ORO — Fondo obsidiana de lujo, retrato enmarcado en oro fino y tarjeta flotante
+function layoutVogueNoir(ctx, W, H, f, assets, T, helpers) {
+  const { drawLogo, fitTitle, wrapText, gradiente, roundRectPath } = helpers;
+  const esHist = H > 1500;
+  // Fondo negro editorial profundo
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#14100d');
+  bg.addColorStop(0.5, '#0b0807');
+  bg.addColorStop(1, '#18120c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Líneas de margen oro
+  ctx.save();
+  ctx.strokeStyle = 'rgba(218,178,94,0.38)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
+  ctx.restore();
+
+  // Masthead dorado gigante arriba (capa título)
+  const mastY = esHist ? 64 : 46;
+  withLayer(ctx, f, 'titulo', { x: 54, y: mastY, w: W - 108, h: esHist ? 210 : 172 }, () => {
+    ctx.save();
+    ctx.font = '600 14px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#d9b566';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, (f.etiqueta || 'HAUTE BEAUTÉ · EXCLUSIVO').toUpperCase(), W / 2, mastY, 8, 'center', W - 120);
+
+    const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 116, esHist ? 74 : 62, 36, 'FL Cinzel', 700, 2);
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = gradiente(ctx, 80, mastY + 30, W - 80, mastY + 140, T.accentGrad);
+    ctx.textAlign = 'center';
+    let ty = mastY + 32;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, ty, W - 116);
+      ty += tit.size * 1.08;
+    }
+    ctx.restore();
+  }, helpers);
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, W / 2, esHist ? 268 : 210, 170, 68, 1.38, false);
+  }
+
+  // Retrato grande enmarcado en oro fino
+  const photoY = esHist ? 322 : 254;
+  const photoH = esHist ? 960 : 620;
+  const photoX = 68;
+  const photoW = W - 136;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  drawPhotoBox(ctx, foto, photoX, photoY, photoW, photoH, f, T, helpers, { radius: 4, borderW: 2.2 });
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, photoX + 94, photoY + photoH - 64, esHist ? 68 : 58, T, f.etiquetaTania, helpers);
+  }
+
+  // Bloque editorial inferior + caja precio dorada solapada (capa detalles)
+  const footerY = H - (esHist ? 88 : 74);
+  const detY = photoY + photoH - (esHist ? 40 : 32);
+  const ribH = esHist ? 114 : 100;
+  const ribY = footerY - ribH - (esHist ? 26 : 18);
+
+  withLayer(ctx, f, 'detalles', { x: 68, y: detY, w: W - 136, h: ribY + ribH - detY }, () => {
+    // Callout flotante sobre la esquina inferior derecha de la foto
+    if (f.subtitulo) {
+      const boxW = Math.min(640, W - 240);
+      const boxX = W - 68 - boxW;
+      ctx.save();
+      roundRectPath(ctx, boxX, detY, boxW, esHist ? 94 : 82, 8);
+      ctx.fillStyle = '#14100d';
+      ctx.fill();
+      ctx.strokeStyle = gradiente(ctx, boxX, detY, boxX + boxW, detY + 80, T.accentGrad);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.font = `italic 500 ${esHist ? 28 : 24}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f5e2b5';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lines = wrapText(ctx, f.subtitulo, boxW - 44, 2);
+      const startY = detY + (esHist ? 47 : 41) - ((lines.length - 1) * 14);
+      lines.forEach((ln, i) => ctx.fillText(ln, boxX + boxW / 2, startY + i * 28, boxW - 36));
+      ctx.restore();
+    }
+
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      const by = photoY + photoH + (esHist ? 74 : 62);
+      drawBulletsList(ctx, bullets, 78, by, W - 156, T, {
+        fontSize: esHist ? 22 : 19,
+        lineH: esHist ? 38 : 31,
+        ink: '#f6efe4',
+        accent: '#e2bd6a',
+        bullet: '◆',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, 68, ribY, W - 136, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 68, true);
+}
+
+// 15. ATELIER MARFIL — Portada Vogue Italia minimalista en marfil puro con tipografía negra editorial
+function layoutVogueMarfil(ctx, W, H, f, assets, T, helpers) {
+  const { drawLogo, fitTitle, wrapText } = helpers;
+  const esHist = H > 1500;
+  ctx.fillStyle = '#f8f3ea';
+  ctx.fillRect(0, 0, W, H);
+
+  // Líneas editoriales finas arriba y abajo
+  ctx.save();
+  ctx.strokeStyle = '#1b1610';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(56, esHist ? 58 : 42);
+  ctx.lineTo(W - 56, esHist ? 58 : 42);
+  ctx.stroke();
+  ctx.restore();
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, W / 2, esHist ? 108 : 84, 175, 72, 1, false);
+  }
+
+  // Titular italiano gigante (capa título)
+  const titY = esHist ? 160 : 126;
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 112, esHist ? 78 : 66, 38, 'FL Cinzel', 700, 2);
+  const titH = tit.lines.length * tit.size * 1.06;
+  withLayer(ctx, f, 'titulo', { x: 56, y: titY - 6, w: W - 112, h: titH + 42 }, () => {
+    ctx.save();
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#17120d';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    let ty = titY;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, ty, W - 112);
+      ty += tit.size * 1.06;
+    }
+    ctx.font = '600 14px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#8b6a35';
+    drawTrackedText(ctx, (f.etiqueta || 'EDICIÓN STUDIO · ALTA GAMA').toUpperCase(), W / 2, ty + 8, 7, 'center', W - 140);
+    ctx.restore();
+  }, helpers);
+
+  // Gran retrato centrado con margen limpio de galería
+  const photoY = titY + titH + (esHist ? 54 : 42);
+  const footerY = H - (esHist ? 82 : 68);
+  const detBlockH = esHist ? 345 : 275;
+  const photoH = Math.max(380, footerY - detBlockH - photoY - 24);
+  const foto = assets.fotoPrincipal || assets.modelo;
+  drawPhotoBox(ctx, foto, 74, photoY, W - 148, photoH, f, T, helpers, { radius: 0, borderW: 1.5, shadow: false });
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 134, photoY + photoH - 64, esHist ? 64 : 54, T, f.etiquetaTania, helpers);
+  }
+
+  // Bloque inferior marfil limpio (capa detalles)
+  const detY = photoY + photoH + (esHist ? 28 : 20);
+  const ribH = esHist ? 108 : 94;
+  const ribY = footerY - ribH - (esHist ? 24 : 16);
+  const lightT = { ...T, oscuro: false, ink: '#17120d', sub: '#5c4a38', muted: '#6b5b4a', cardBg: '#ffffff', cardBorder: 'rgba(23,18,13,0.22)' };
+
+  withLayer(ctx, f, 'detalles', { x: 74, y: detY, w: W - 148, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 30 : 25}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#5c4a38';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 180, 2)) {
+        ctx.fillText(ln, W / 2, y, W - 180);
+        y += esHist ? 34 : 28;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 10;
+      drawBulletsList(ctx, bullets, W / 2, y, W - 180, lightT, {
+        fontSize: esHist ? 20 : 18,
+        lineH: esHist ? 34 : 28,
+        ink: '#221a13',
+        accent: '#8b6a35',
+        align: 'center',
+        bullet: '—',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, lightT, 74, ribY, W - 148, ribH, helpers, { ctaOutline: true });
+  }, helpers);
+
+  drawFooter(ctx, f, lightT, W, footerY, 74, false);
+}
+
+// 16. PORTADA ASIMÉTRICA — Espina lateral editorial con texto vertical + foto 68% derecha + titular cruzado
+function layoutVogueAsimetrica(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const spineW = 310;
+
+  // Foto en 72% derecho a sangre
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(spineW, 0, W - spineW, H);
+  ctx.clip();
+  drawCoverImage(ctx, foto, spineW, 0, W - spineW, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+  const gBot = ctx.createLinearGradient(0, H * 0.52, 0, H);
+  gBot.addColorStop(0, 'rgba(12,8,10,0)');
+  gBot.addColorStop(0.55, 'rgba(12,8,10,0.68)');
+  gBot.addColorStop(1, 'rgba(12,8,10,0.95)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(spineW, H * 0.52, W - spineW, H * 0.48);
+  ctx.restore();
+
+  // Espina editorial izquierda
+  ctx.save();
+  ctx.fillStyle = T.oscuro ? T.bg[0] : '#1c1411';
+  ctx.fillRect(0, 0, spineW, H);
+  ctx.strokeStyle = gradiente(ctx, spineW, 0, spineW, H, T.accentGrad);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(spineW, 0);
+  ctx.lineTo(spineW, H);
+  ctx.stroke();
+
+  // Texto vertical en la espina (centrado entre etiqueta y titular)
+  ctx.translate(spineW / 2, esHist ? 1040 : 730);
+  ctx.rotate(-Math.PI / 2);
+  ctx.font = '700 32px "FL Cinzel", Georgia, serif';
+  ctx.fillStyle = 'rgba(243,212,155,0.24)';
+  ctx.textBaseline = 'middle';
+  drawTrackedText(ctx, 'TANIA SANABRIA', 0, 0, 8, 'left');
+  ctx.restore();
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, spineW / 2, esHist ? 116 : 92, 180, 82, 1.38, false);
+  }
+
+  // Etiqueta vertical pequeña
+  ctx.save();
+  ctx.font = '700 14px "FL Montserrat", sans-serif';
+  ctx.fillStyle = '#f0cc75';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText((f.etiqueta || 'EDICIÓN STUDIO').toUpperCase(), spineW / 2, esHist ? 182 : 148, spineW - 32);
+  ctx.restore();
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 118, esHist ? 148 : 118, esHist ? 70 : 60, T, f.etiquetaTania, helpers);
+  }
+
+  // Titular grande cruzando de la espina sobre la foto (capa título)
+  const titY = H - (esHist ? 660 : 510);
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 108, esHist ? 76 : 64, 38, 'FL Cinzel', 700, 2);
+  withLayer(ctx, f, 'titulo', { x: 48, y: titY - 6, w: W - 96, h: tit.lines.length * tit.size * 1.08 + 16 }, () => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 18;
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let ty = titY;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 48, ty, W - 96);
+      ty += tit.size * 1.08;
+    }
+    ctx.restore();
+  }, helpers);
+
+  // Detalles y precio (capa detalles)
+  const footerY = H - (esHist ? 84 : 70);
+  const ribH = esHist ? 112 : 98;
+  const ribY = footerY - ribH - (esHist ? 24 : 18);
+  const detY = titY + tit.lines.length * tit.size * 1.08 + 18;
+
+  withLayer(ctx, f, 'detalles', { x: 48, y: detY, w: W - 96, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 31 : 26}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f3d49b';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 120, 2)) {
+        ctx.fillText(ln, 48, y, W - 120);
+        y += esHist ? 35 : 29;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 12;
+      drawBulletsList(ctx, bullets, 48, y, W - 120, T, {
+        fontSize: esHist ? 21 : 19,
+        lineH: esHist ? 37 : 31,
+        ink: '#faf4ec',
+        accent: '#f0cc75',
+        bullet: '✦',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, 48, ribY, W - 96, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 48, true);
+}
+
+// 17. L'OFFICIEL MARCO — Foto a sangre con doble marco fino de pasarela y marcas de registro en esquinas
+function layoutVogueMarcoFino(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#120e0b';
+  ctx.fillRect(0, 0, W, H);
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+
+  // Degradados sutiles
+  const gTop = ctx.createLinearGradient(0, 0, 0, 300);
+  gTop.addColorStop(0, 'rgba(12,8,6,0.78)');
+  gTop.addColorStop(1, 'rgba(12,8,6,0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, 300);
+
+  const gBot = ctx.createLinearGradient(0, H * 0.45, 0, H);
+  gBot.addColorStop(0, 'rgba(12,8,6,0)');
+  gBot.addColorStop(0.5, 'rgba(12,8,6,0.74)');
+  gBot.addColorStop(1, 'rgba(12,8,6,0.96)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, H * 0.45, W, H * 0.55);
+
+  // Doble marco fino editorial + marcas de esquina
+  const m = 36;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(242,213,152,0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(m, m, W - m * 2, H - m * 2);
+  ctx.strokeStyle = 'rgba(242,213,152,0.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(m + 10, m + 10, W - (m + 10) * 2, H - (m + 10) * 2);
+  // Marcas en las 4 esquinas
+  ctx.strokeStyle = '#f2d598';
+  ctx.lineWidth = 2.6;
+  const tk = 24;
+  [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * tk);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * tk, cy);
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // Cabecera centrada
+  ctx.save();
+  ctx.font = '700 22px "FL Cinzel", Georgia, serif';
+  ctx.fillStyle = '#f6e2b4';
+  ctx.textBaseline = 'top';
+  drawTrackedText(ctx, 'L\'ATELIER · TANIA SANABRIA', W / 2, m + 28, 9, 'center', W - 160);
+  ctx.restore();
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, W / 2, m + 102, 160, 68, 1.38, false);
+  }
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - m - 96, m + 124, esHist ? 64 : 54, T, f.etiquetaTania, helpers);
+  }
+
+  // Titular escultórico centrado abajo (capa título)
+  const titY = H - (esHist ? 620 : 485);
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 160, esHist ? 70 : 58, 36, 'FL Cinzel', 700, 2);
+  withLayer(ctx, f, 'titulo', { x: 80, y: titY - 6, w: W - 160, h: tit.lines.length * tit.size * 1.12 + 46 }, () => {
+    ctx.save();
+    ctx.font = '600 14px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#f2d598';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, (f.etiqueta || 'EDICIÓN EXCLUSIVA').toUpperCase(), W / 2, titY - 26, 7, 'center', W - 180);
+
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    let ty = titY + 6;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, ty, W - 160);
+      ty += tit.size * 1.1;
+    }
+    ctx.restore();
+  }, helpers);
+
+  // Detalles centrados + cinta precio (capa detalles)
+  const footerY = H - m - (esHist ? 78 : 66);
+  const ribH = esHist ? 110 : 96;
+  const ribY = footerY - ribH - (esHist ? 24 : 18);
+  const detY = titY + tit.lines.length * tit.size * 1.1 + 22;
+
+  withLayer(ctx, f, 'detalles', { x: m + 36, y: detY, w: W - (m + 36) * 2, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    ctx.save();
+    ctx.strokeStyle = gradiente(ctx, W / 2 - 90, y, W / 2 + 90, y, T.accentGrad);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 90, y);
+    ctx.lineTo(W / 2 + 90, y);
+    ctx.stroke();
+    ctx.restore();
+    y += 16;
+
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 31 : 26}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f5dfb0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 200, 2)) {
+        ctx.fillText(ln, W / 2, y, W - 200);
+        y += esHist ? 35 : 29;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 10;
+      drawBulletsList(ctx, bullets, W / 2, y, W - 200, T, {
+        fontSize: esHist ? 20 : 18,
+        lineH: esHist ? 35 : 29,
+        ink: '#faf3ea',
+        accent: '#f2d598',
+        align: 'center',
+        bullet: '✦',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, m + 36, ribY, W - (m + 36) * 2, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, m + 36, true);
+}
+
+// 18. EDICIÓN MONOCROMO — Retrato editorial en alto contraste B&N con acento dorado/temático protagonista
+function layoutVogueMonocromo(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#0c0b0b';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.filter = 'grayscale(100%) contrast(1.16) brightness(0.92)';
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+  ctx.restore();
+
+  // Lavado dramático inferior + superior
+  const gTop = ctx.createLinearGradient(0, 0, 0, 320);
+  gTop.addColorStop(0, 'rgba(8,8,8,0.82)');
+  gTop.addColorStop(1, 'rgba(8,8,8,0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, 320);
+
+  const gBot = ctx.createLinearGradient(0, H * 0.44, 0, H);
+  gBot.addColorStop(0, 'rgba(8,8,8,0)');
+  gBot.addColorStop(0.5, 'rgba(8,8,8,0.78)');
+  gBot.addColorStop(1, 'rgba(8,8,8,0.97)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, H * 0.44, W, H * 0.56);
+
+  // Masthead monocromo con acento metálico
+  const topY = esHist ? 56 : 42;
+  ctx.save();
+  ctx.font = '700 16px "FL Montserrat", sans-serif';
+  ctx.fillStyle = T.accent;
+  ctx.textBaseline = 'top';
+  drawTrackedText(ctx, 'MONOCHROME EDITION · STUDIO', 60, topY, 6, 'left', W - 260);
+  ctx.restore();
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, 134, topY + 76, 156, 70, 1.4, false);
+  }
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 122, topY + 98, esHist ? 68 : 58, T, f.etiquetaTania, helpers);
+  }
+
+  // Titular enorme en acento dorado/temático (capa título)
+  const titY = H - (esHist ? 610 : 480);
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 120, esHist ? 78 : 66, 38, 'FL Cinzel', 700, 2);
+  withLayer(ctx, f, 'titulo', { x: 60, y: titY - 6, w: W - 120, h: tit.lines.length * tit.size * 1.08 + 20 }, () => {
+    ctx.save();
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = gradiente(ctx, 60, titY, W - 60, titY + 120, T.accentGrad);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let ty = titY;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, 60, ty, W - 120);
+      ty += tit.size * 1.08;
+    }
+    ctx.restore();
+  }, helpers);
+
+  // Detalles en blanco puro sobre negro (capa detalles)
+  const footerY = H - (esHist ? 84 : 70);
+  const ribH = esHist ? 112 : 98;
+  const ribY = footerY - ribH - (esHist ? 24 : 18);
+  const detY = titY + tit.lines.length * tit.size * 1.08 + 16;
+
+  withLayer(ctx, f, 'detalles', { x: 60, y: detY, w: W - 120, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 31 : 26}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 130, 2)) {
+        ctx.fillText(ln, 60, y, W - 130);
+        y += esHist ? 35 : 29;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 12;
+      drawBulletsList(ctx, bullets, 60, y, W - 130, T, {
+        fontSize: esHist ? 21 : 19,
+        lineH: esHist ? 37 : 31,
+        ink: '#ececec',
+        accent: T.accent,
+        bullet: '▪',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, 60, ribY, W - 120, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 60, true);
+}
+
+// 19. DOBLE TITULAR — Gran cabecera superior + sello editorial circular + segundo titular itálico abajo
+function layoutVogueDobleTitular(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#120d10';
+  ctx.fillRect(0, 0, W, H);
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+
+  const gTop = ctx.createLinearGradient(0, 0, 0, esHist ? 380 : 300);
+  gTop.addColorStop(0, 'rgba(14,9,11,0.84)');
+  gTop.addColorStop(1, 'rgba(14,9,11,0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, esHist ? 380 : 300);
+
+  const gBot = ctx.createLinearGradient(0, H * 0.5, 0, H);
+  gBot.addColorStop(0, 'rgba(14,9,11,0)');
+  gBot.addColorStop(0.45, 'rgba(14,9,11,0.75)');
+  gBot.addColorStop(1, 'rgba(14,9,11,0.96)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, H * 0.5, W, H * 0.5);
+
+  // Doble titular (arriba masthead + etiqueta) (capa título)
+  const topY = esHist ? 56 : 40;
+  const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 120, esHist ? 74 : 62, 36, 'FL Cinzel', 700, 2);
+  withLayer(ctx, f, 'titulo', { x: 56, y: topY, w: W - 112, h: tit.lines.length * tit.size * 1.08 + 56 }, () => {
+    ctx.save();
+    ctx.font = '700 15px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#f3d49b';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, (f.etiqueta || 'EDICIÓN ESPECIAL · STUDIO').toUpperCase(), W / 2, topY, 8, 'center', W - 140);
+
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    let ty = topY + 32;
+    for (const ln of tit.lines) {
+      ctx.fillText(ln, W / 2, ty, W - 120);
+      ty += tit.size * 1.08;
+    }
+    ctx.restore();
+  }, helpers);
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, 128, esHist ? 290 : 230, 152, 68, 1.38, false);
+  }
+
+  // Sello circular editorial
+  drawEditorialSeal(ctx, W - 116, esHist ? 292 : 234, 62, 'EDICIÓN', '2026', '#f2cf82');
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 118, H - (esHist ? 470 : 375), esHist ? 68 : 58, T, f.etiquetaTania, helpers);
+  }
+
+  // Segundo titular itálico grande + detalles y precio (capa detalles)
+  const footerY = H - (esHist ? 84 : 70);
+  const ribH = esHist ? 112 : 98;
+  const ribY = footerY - ribH - (esHist ? 24 : 18);
+  const detY = ribY - (esHist ? 275 : 218);
+
+  withLayer(ctx, f, 'detalles', { x: 58, y: detY, w: W - 116, h: ribY + ribH - detY }, () => {
+    let y = detY;
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 600 ${esHist ? 42 : 34}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#fff6e8';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 250, 2)) {
+        ctx.fillText(ln, 58, y, W - 250);
+        y += esHist ? 46 : 38;
+      }
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.strokeStyle = gradiente(ctx, 58, y + 6, 260, y + 6, T.accentGrad);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(58, y + 6);
+    ctx.lineTo(260, y + 6);
+    ctx.stroke();
+    ctx.restore();
+    y += 20;
+
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      drawBulletsList(ctx, bullets, 58, y, W - 250, T, {
+        fontSize: esHist ? 21 : 19,
+        lineH: esHist ? 36 : 30,
+        ink: '#f6efe7',
+        accent: '#f2cf82',
+        bullet: '✦',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    drawPriceRibbon(ctx, f, T, 58, ribY, W - 116, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 58, true);
+}
+
+// 20. VOGUE ORO PURO — Masthead metálico oro, líneas geométricas de alta costura y panel cristal oro
+function layoutVogueLujoDorado(ctx, W, H, f, assets, T, helpers) {
+  const { drawCoverImage, drawLogo, fitTitle, wrapText, gradiente, roundRectPath } = helpers;
+  const esHist = H > 1500;
+  const foto = assets.fotoPrincipal || assets.modelo;
+  ctx.fillStyle = '#0f0b07';
+  ctx.fillRect(0, 0, W, H);
+  drawCoverImage(ctx, foto, 0, 0, W, H, 0.5, Number(f.fotoFy ?? 0.22), Number(f.fotoZoom ?? 1));
+
+  // Degradado cinematográfico cálido
+  const gTop = ctx.createLinearGradient(0, 0, 0, esHist ? 380 : 300);
+  gTop.addColorStop(0, 'rgba(15,10,6,0.85)');
+  gTop.addColorStop(1, 'rgba(15,10,6,0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, esHist ? 380 : 300);
+
+  const gBot = ctx.createLinearGradient(0, H * 0.48, 0, H);
+  gBot.addColorStop(0, 'rgba(15,10,6,0)');
+  gBot.addColorStop(0.45, 'rgba(15,10,6,0.72)');
+  gBot.addColorStop(1, 'rgba(15,10,6,0.96)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, H * 0.48, W, H * 0.52);
+
+  // Líneas geométricas doradas
+  const gold = gradiente(ctx, 48, 0, W - 48, H, ['#8e6a26', '#e2bc68', '#f9e7b8', '#c69a40', '#7e5a1c']);
+  ctx.save();
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(48, esHist ? 196 : 158);
+  ctx.lineTo(W - 48, esHist ? 196 : 158);
+  ctx.stroke();
+  ctx.restore();
+
+  // Masthead metálico oro puro (capa título)
+  const mastY = esHist ? 52 : 36;
+  withLayer(ctx, f, 'titulo', { x: 48, y: mastY, w: W - 96, h: esHist ? 132 : 112 }, () => {
+    ctx.save();
+    ctx.font = '600 14px "FL Montserrat", sans-serif';
+    ctx.fillStyle = '#f5dfb0';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, (f.etiqueta || 'GOLD EDITION · TANIA SANABRIA').toUpperCase(), W / 2, mastY, 8, 'center', W - 120);
+
+    const tit = fitTitle(ctx, f.titulo || 'Maquillaje Alta Gama', W - 104, esHist ? 78 : 66, 36, 'FL Cinzel', 700, 1);
+    ctx.font = `700 ${tit.size}px "FL Cinzel", Georgia, serif`;
+    ctx.fillStyle = gold;
+    ctx.textAlign = 'center';
+    ctx.fillText(tit.lines[0] || f.titulo, W / 2, mastY + 32, W - 104);
+    ctx.restore();
+  }, helpers);
+
+  if (f.mostrarLogo && assets.logo) {
+    drawLogo(ctx, assets.logo, W / 2, esHist ? 252 : 206, 178, 76, 1.4, false);
+  }
+
+  // Tarjeta cristal oro inferior (capa detalles)
+  const footerY = H - (esHist ? 82 : 68);
+  const cardH = esHist ? 430 : 340;
+  const cardY = footerY - cardH - (esHist ? 24 : 18);
+
+  const tania = assets.fotoTaniaCustom || assets.tania;
+  if (f.mostrarTania && tania) {
+    drawTaniaCircle(ctx, tania, W - 122, cardY - 8, esHist ? 70 : 60, T, f.etiquetaTania, helpers);
+  }
+
+  withLayer(ctx, f, 'detalles', { x: 52, y: cardY, w: W - 104, h: cardH }, () => {
+    ctx.save();
+    roundRectPath(ctx, 52, cardY, W - 104, cardH, 22);
+    ctx.fillStyle = 'rgba(16,11,8,0.82)';
+    ctx.fill();
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+
+    let y = cardY + (esHist ? 34 : 26);
+    if (f.subtitulo) {
+      ctx.save();
+      ctx.font = `italic 500 ${esHist ? 32 : 27}px "FL Cormorant", Georgia, serif`;
+      ctx.fillStyle = '#f6e1b2';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (const ln of wrapText(ctx, f.subtitulo, W - 260, 2)) {
+        ctx.fillText(ln, 84, y, W - 260);
+        y += esHist ? 36 : 30;
+      }
+      ctx.restore();
+    }
+    const bullets = parseBullets(f.beneficios, esHist ? 4 : 3);
+    if (bullets.length) {
+      y += 12;
+      drawBulletsList(ctx, bullets, 84, y, W - 168, T, {
+        fontSize: esHist ? 21 : 19,
+        lineH: esHist ? 36 : 30,
+        ink: '#fbf5ec',
+        accent: '#e8c474',
+        bullet: '✦',
+        maxLines: esHist ? 4 : 3,
+      });
+    }
+    const ribH = esHist ? 106 : 92;
+    drawPriceRibbon(ctx, f, T, 76, cardY + cardH - ribH - 22, W - 152, ribH, helpers, { darkGlass: true });
+  }, helpers);
+
+  drawFooter(ctx, f, T, W, footerY, 52, true);
+}
+
 const RENDERERS = {
   clasico: layoutClasico,
   portada: layoutPortada,
@@ -1486,9 +3111,19 @@ const RENDERERS = {
   flotante: layoutFlotante,
   tipografico: layoutTipografico,
   especial: layoutEspecial,
+  vogue_masthead: layoutVogueMasthead,
+  vogue_bazaar: layoutVogueBazaar,
+  vogue_elle: layoutVogueElle,
+  vogue_noir: layoutVogueNoir,
+  vogue_marfil: layoutVogueMarfil,
+  vogue_asimetrica: layoutVogueAsimetrica,
+  vogue_marco_fino: layoutVogueMarcoFino,
+  vogue_monocromo: layoutVogueMonocromo,
+  vogue_doble_titular: layoutVogueDobleTitular,
+  vogue_lujo_dorado: layoutVogueLujoDorado,
 };
 
-export function renderFlyerConDiseno(canvas, f, assets, T, helpers) {
+export function renderFlyerConDiseno(canvas, f, assets, T, helpers, opts = {}) {
   const esHistoria = f.formato === 'historia';
   const W = 1080;
   const H = esHistoria ? 1920 : 1350;
@@ -1498,8 +3133,46 @@ export function renderFlyerConDiseno(canvas, f, assets, T, helpers) {
   }
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
+
+  const hitBoxes = {};
+  const activeLayers = new Set();
+  const rawDrawLogo = helpers.drawLogo;
+  const rawDrawCover = helpers.drawCoverImage;
+
+  const wrappedHelpers = {
+    ...helpers,
+    _hitBoxes: hitBoxes,
+    _activeLayers: activeLayers,
+    _flyer: f,
+    drawCoverImageRaw: rawDrawCover,
+    drawLogo(c, logo, cx, cy, maxW, maxH, bright = 1, monogramOnly = false) {
+      if (!logo || !logo.naturalWidth) return;
+      const sw = logo.naturalWidth;
+      const sh = monogramOnly ? Math.round(logo.naturalHeight * 0.72) : logo.naturalHeight;
+      const s = Math.min(maxW / sw, maxH / sh);
+      const dw = sw * s;
+      const dh = sh * s;
+      const box = { x: cx - dw / 2, y: cy - dh / 2, w: dw, h: dh };
+      withLayer(c, f, 'logo', box, () => {
+        rawDrawLogo(c, logo, cx, cy, maxW, maxH, bright, monogramOnly);
+      }, wrappedHelpers);
+    },
+    drawCoverImage(c, img, x, y, w, h, fx = 0.5, fy = 0.25, zoom = 1) {
+      const capa = getCapa(f, 'foto');
+      rawDrawCover(c, img, x, y, w, h, fx, fy, zoom * capa.scale, capa.dx, capa.dy);
+      mergeBox(hitBoxes, 'foto', { x, y, w, h });
+    },
+  };
+
+  ctx._flHelpers = wrappedHelpers;
   const fn = RENDERERS[f.layout] || layoutClasico;
-  fn(ctx, W, H, f, assets, T, helpers);
+  fn(ctx, W, H, f, assets, T, wrappedHelpers);
+  delete ctx._flHelpers;
+
+  if (opts.interactive && opts.capaActiva) {
+    drawSelectionOverlay(ctx, hitBoxes, opts.capaActiva, f, W, H);
+  }
+  return hitBoxes;
 }
 
 // ================================================================== 6 DISEÑOS DE TARJETA (9×5 cm 300 DPI)
@@ -1867,3 +3540,4 @@ export function renderTarjetaDorsoDiseno(canvas, t, assets, T, helpers, { soloCo
   ctx.restore();
   if (conMarcas) drawMarcasCorte(ctx, ox, oy, CARD_W, CARD_H);
 }
+
