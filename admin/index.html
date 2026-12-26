@@ -12,6 +12,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Panel Tania">
+  <script>/* Tema antes del primer pintado (evita destello blanco de noche) */(function(){try{var d=document.documentElement,m=localStorage.getItem('ts_tema_modo'),t;if(m==='claro'||m==='oscuro'){t=m}else{var s=null;try{s=sessionStorage.getItem('ts_tema_sensor')}catch(e){}if(s==='claro'||s==='oscuro'){t=s}else{var n=new Date(),x=n.getHours()*60+n.getMinutes();t=(x>=390&&x<1110)?'claro':'oscuro'}}d.setAttribute('data-tema',t);d.style.colorScheme=t==='oscuro'?'dark':'light'}catch(e){}})();</script>
+  <link rel="stylesheet" href="../css/tema-oscuro.css?v=1">
   <link rel="stylesheet" href="admin.css?v=20261219a">
   <link rel="stylesheet" href="flyers.css?v=20261220b">
   <!-- supabase-js 2.118.0 (MIT), copia local para no depender de un CDN -->
@@ -575,5 +577,5 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-</body>
+<script src="../js/tema.js?v=1" defer></script></body>
 </html>

@@ -14,6 +14,8 @@
   <meta name="apple-mobile-web-app-title" content="Aula Tania">
   <link rel="preload" href="../fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script>/* Tema antes del primer pintado (evita destello blanco de noche) */(function(){try{var d=document.documentElement,m=localStorage.getItem('ts_tema_modo'),t;if(m==='claro'||m==='oscuro'){t=m}else{var s=null;try{s=sessionStorage.getItem('ts_tema_sensor')}catch(e){}if(s==='claro'||s==='oscuro'){t=s}else{var n=new Date(),x=n.getHours()*60+n.getMinutes();t=(x>=390&&x<1110)?'claro':'oscuro'}}d.setAttribute('data-tema',t);d.style.colorScheme=t==='oscuro'?'dark':'light'}catch(e){}})();</script>
+  <link rel="stylesheet" href="../css/tema-oscuro.css?v=1">
   <link rel="stylesheet" href="aula.css?v=19">
   <script src="../admin/vendor/supabase.js" defer></script>
   <script src="../js/certificado.js?v=20261219a"></script>
@@ -62,5 +64,5 @@
   <dialog class="ventana" id="ventana-cuotas" aria-label="Aviso de cuotas"></dialog>
   <dialog class="ventana" id="ventana-admin" aria-label="Examen presencial"></dialog>
   <dialog class="visor" id="visor"><button type="button" class="visor-cerrar" aria-label="Cerrar">✕</button><div id="visor-cuerpo"></div></dialog>
-</body>
+<script src="../js/tema.js?v=1" defer></script></body>
 </html>
