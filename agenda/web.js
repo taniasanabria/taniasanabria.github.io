@@ -159,7 +159,7 @@ const _save0=save;save=function(){syncMarcar();_save0()};
 /* ----- 1.6.0 · Comprobantes de transferencia (subidos por la clienta/alumna en la web) -----
    Estado: 'enviado' | 'verificado' (sincronizado). Abrir: Java pide una URL firmada de 10 min (solo con internet). */
 function compDe(f){return f&&(f.comprobante_ruta||f.comprobante_estado)?{ruta:f.comprobante_ruta||null,estado:f.comprobante_estado||null,en:f.comprobante_en||null}:null}
-function chipComp(x){const c=x&&x.comp;if(!c)return '';return c.estado==='verificado'?' <span class="chip ok">✅ Pago verificado</span>':c.estado==='no_recibido'?' <span class="chip warn">💸 Depósito no recibido</span>':c.ruta?' <span class="chip warn">🧾 Comprobante</span>':''}
+function chipComp(x){const c=x&&x.comp;if(!c)return x&&x.webId&&x.estado==='pendiente'&&!x.curso&&!(x.web&&x.web.origen==='app')?' <span class="chip warn">⏳ Esperando comprobante</span>':'';return c.estado==='verificado'?' <span class="chip ok">✅ Pago verificado</span>':c.estado==='no_recibido'?' <span class="chip warn">💸 Depósito no recibido</span>':c.ruta?' <span class="chip warn">🧾 Comprobante</span>':''}
 function bloqueComp(x,tabla){const c=x&&x.comp;if(!x||!x.webId)return '';
  const est=c&&c.estado==='verificado'?'✅ Pago verificado':c&&c.estado==='no_recibido'?'💸 Depósito no recibido':c&&c.ruta?'🧾 Comprobante enviado por la web':'Sin comprobante todavía';
  return `<div class="comp-app"><div><b>${est}</b>${c&&c.en?`<small>${new Date(c.en).toLocaleString('es-PY')}</small>`:''}</div><div class="comp-app-acc">

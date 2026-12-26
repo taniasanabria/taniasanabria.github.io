@@ -937,3 +937,8 @@ html { scroll-padding-top: calc(var(--alto-cabecera) + 70px); }
   .visor .visor-slide img { cursor: zoom-in; }
   .visor.lupa-activa .visor-slide img, .visor.lupa-activa .visor-escenario { cursor: zoom-out; }
 }
+
+/* Aviso de pre-reserva en el paso de pago (QR) */
+.prereserva-aviso { text-align: left; background: #eef8f0; border: 1px solid #9fd3ab; border-radius: 12px; padding: .8rem 1rem; margin: 0 0 1rem; color: #1d3b26; }
+.prereserva-aviso p { margin: .25rem 0; }
+.prereserva-codigo { letter-spacing: .06em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
