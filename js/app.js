@@ -654,19 +654,19 @@ const MENSAJES_ERROR = {
   SERVICIO_NO_DISPONIBLE: 'Ese servicio no está disponible en este momento. Preguntá en el chat.',
 };
 
-function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador, limite }) {
+function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador, limite, codigo }) {
   const f = $('#form-reserva');
   const cajaPago = $('#reserva-pago');
   cajaPago.hidden = true; cajaPago.innerHTML = ''; $('#reserva-ok-registrada').classList.remove('con-pago');
-  if (registrada && id) pintarPagoReserva(cajaPago, id, texto, borrador);
+  if (registrada && id) pintarPagoReserva(cajaPago, id, texto, borrador, { codigo, resumen });
   $('#reserva-ok-titulo').textContent = registrada ? (borrador ? '¡Último paso!' : '¡Solicitud enviada!') : limite ? 'Ya tenés solicitudes pendientes' : '¡Solicitud lista!';
   // Tope anti-spam (10 solicitudes por teléfono en 24 h): se explica claro en vez de parecer que todo salió bien.
   const pMsg = $('#reserva-ok-whatsapp p');
   const pLink = $('#reserva-ok-whatsapp p:nth-of-type(2)'); if (pLink) pLink.innerHTML = limite ? '<a id="reserva-enlace" href="#" target="_blank" rel="noopener">Abrir WhatsApp con Tania</a>' : '¿No se abrió? <a id="reserva-enlace" href="#" target="_blank" rel="noopener">Tocá aquí para abrir WhatsApp</a>.';
   if (pMsg) { if (!pMsg.dataset.orig) pMsg.dataset.orig = pMsg.innerHTML; pMsg.innerHTML = limite ? 'Con este teléfono ya hay <strong>muchas solicitudes</strong> en las últimas 24 horas, por eso no pudimos abrir el paso de pago. Escribile a Tania por WhatsApp y ella te ayuda con tu reserva.' : pMsg.dataset.orig; }
-  // Con pago previo (borrador), Tania recién recibe la solicitud cuando la persona sube el comprobante o lo envía por WhatsApp.
+  // La reserva ya quedó guardada como pendiente en la agenda antes de mostrar el pago (aunque la clienta no vuelva a la web).
   $('#reserva-ok-msg').innerHTML = borrador
-    ? '<strong>Falta un paso para enviar tu solicitud a Tania:</strong> transferí la seña y subí el comprobante (o enviáselo por WhatsApp). Tu horario queda reservado unas horas mientras tanto.'
+    ? '<strong>Tu turno ya quedó pre-reservado en la agenda' + (codigo ? ' (código <span class="prereserva-codigo">' + esc(codigo) + '</span>)' : '') + '.</strong> Transferí y subí el comprobante acá abajo, o envialo por WhatsApp indicando tu nombre o código. Tania lo confirma cuando reciba el comprobante.'
     : '<strong>Tania te va a confirmar por WhatsApp.</strong> Tu horario queda reservado como pendiente hasta que ella lo apruebe.';
   $('#reserva-ok-extra').hidden = !!borrador;
   $('#reserva-ok-registrada').hidden = !registrada;
@@ -688,7 +688,7 @@ function mostrarReservaOk({ registrada, url, resumen, abrir, id, texto, borrador
 }
 
 // Después de crear el turno: datos de transferencia + comprobante + WhatsApp (solo si comprobantes.sql está instalado).
-async function pintarPagoReserva(caja, id, texto, borrador) {
+async function pintarPagoReserva(caja, id, texto, borrador, info = {}) {
   let mod;
   // Si por algún motivo no se puede mostrar el paso de pago, la solicitud se completa igual: nunca se pierde una reserva.
   const completar = () => { if (borrador) rpc('completar_solicitud', { p_tipo: 'r', p_id: id }).catch(() => {}); };
@@ -697,9 +697,75 @@ async function pintarPagoReserva(caja, id, texto, borrador) {
   if (!pago) { completar(); return; } // sin la función nueva: queda el flujo anterior
   const tel = (catalogo.negocio && catalogo.negocio.whatsapp) || mod.WA_TANIA;
   mod.pintarComprobante(caja, { tipo: 'r', id, pago, tel, conPago: !!(pago.datos_pago || pago.qr_pago || pago.monto_gs || pago.monto_texto),
-    mensaje: [texto, pago.monto_texto ? `💳 *${pago.es_sena ? 'Seña' : 'Monto'} a transferir:* ${pago.monto_texto}` : ''].filter(Boolean).join('\n') });
+    mensaje: [texto, pago.monto_texto ? '💳 *' + (pago.es_sena ? 'Seña' : 'Monto') + ' a transferir:* ' + pago.monto_texto : ''].filter(Boolean).join('\n') });
+  if (borrador) caja.insertAdjacentHTML('afterbegin', avisoPrereserva(info.codigo || codigoReserva(id), info.resumen));
   caja.hidden = false;
   $('#reserva-ok-registrada').classList.add('con-pago');
+}
+
+
+// ---- Pre-reserva antes del QR (t203u) ----
+// La reserva se guarda en Supabase como PENDIENTE apenas la clienta pasa al paso de pago, ANTES de mostrar el QR
+// y los datos bancarios. Así, si paga desde su banco y manda el comprobante directo por WhatsApp sin volver a la web,
+// su pedido ya figura en la agenda. El id queda en memoria y en sessionStorage: si la página se recarga al volver
+// del banco se muestra el mismo paso de pago, y si sube el comprobante o toca WhatsApp se usa la MISMA reserva
+// (nunca se crea otra). Si cambia día/hora/servicio y vuelve a avanzar, se reemplaza la pre-reserva anterior
+// (solo si sigue pendiente y sin comprobante) para no duplicar ni dejar horarios bloqueados de más.
+const CLAVE_PRERESERVA = 'tania.prereserva';
+const PRERESERVA_VIGENTE_MS = 36 * 3600 * 1000;
+let prereservaMem = null;
+
+function codigoReserva(id) {
+  return String(id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
+}
+function leerPrereserva() {
+  if (prereservaMem) return prereservaMem;
+  try { prereservaMem = JSON.parse(sessionStorage.getItem(CLAVE_PRERESERVA) || 'null'); } catch { prereservaMem = null; }
+  if (prereservaMem && (!prereservaMem.id || (prereservaMem.creado && Date.now() - prereservaMem.creado > PRERESERVA_VIGENTE_MS))) prereservaMem = null;
+  return prereservaMem;
+}
+function guardarPrereserva(obj) {
+  prereservaMem = obj;
+  try { sessionStorage.setItem(CLAVE_PRERESERVA, JSON.stringify(obj)); } catch { /* sin almacenamiento */ }
+}
+function borrarPrereserva() {
+  prereservaMem = null;
+  try { sessionStorage.removeItem(CLAVE_PRERESERVA); } catch { /* sin almacenamiento */ }
+}
+function avisoPrereserva(codigo, resumen) {
+  return '<div class="prereserva-aviso" role="status">'
+    + '<p><strong>✅ Tu turno ya quedó pre-reservado en la agenda.</strong></p>'
+    + '<p>Código de reserva: <strong class="prereserva-codigo">' + esc(codigo) + '</strong>' + (resumen ? '<br>' + esc(resumen) : '') + '</p>'
+    + '<p>Después de pagar desde tu banco, <strong>subí el comprobante aquí abajo</strong> o <strong>envialo por WhatsApp</strong> indicando tu nombre o tu código. No hace falta que vuelvas si ya lo enviaste por WhatsApp: tu reserva ya figura registrada y Tania la confirma cuando reciba el comprobante.</p>'
+    + '</div>';
+}
+// Si la clienta cambió datos y vuelve a avanzar: se cancela la pre-reserva anterior solo si sigue pendiente y sin comprobante.
+async function reemplazarPrereservaAnterior(previa) {
+  try {
+    const info = await rpc('turno_cliente', { p_id: previa.id });
+    if (!info || info.ok === false) return false;
+    if (info.estado !== 'pendiente' && info.estado !== 'borrador') return false; // ya aprobada/cancelada por Tania: no se toca
+    let pago = null;
+    try { pago = await rpc('datos_pago_reserva', { p_id: previa.id }); } catch { pago = null; }
+    if (pago && ['enviado', 'verificado'].includes(pago.comprobante_estado)) return false; // ya mandó comprobante: queda como está
+    const c = await rpc('turno_cliente_responder', { p_id: previa.id, p_accion: 'cancelar' });
+    return !!(c && c.ok !== false);
+  } catch (err) {
+    console.info('No se pudo reemplazar la pre-reserva anterior.', err);
+    return false;
+  }
+}
+// Al volver del banco (recarga de la página): se vuelve a mostrar el paso de pago de la MISMA reserva.
+async function restaurarPrereserva() {
+  if (/[?&](comprobante|turno)=/.test(location.search)) return;
+  const p = leerPrereserva();
+  if (!p || !p.id || $('#dlg-reserva').open) return;
+  let pago = null;
+  try { pago = await rpc('datos_pago_reserva', { p_id: p.id }); } catch { return; }
+  if (!pago || pago.ok === false) { borrarPrereserva(); return; }
+  if ($('#dlg-reserva').open) return;
+  abrirDialogo($('#dlg-reserva'));
+  mostrarReservaOk({ registrada: true, url: p.url || '#', resumen: p.resumen, id: p.id, texto: p.texto || '', borrador: p.pasoPago !== false, codigo: p.codigo || codigoReserva(p.id) });
 }
 
 async function enviarReserva(e) {
@@ -790,7 +856,7 @@ async function enviarReserva(e) {
     p_email: null,   // las reservas de turno no piden email (solo la inscripción a la academia)
     p_notas: notas || null,
     p_pago: f.pago.value === 'total' && datos.sena ? 'total' : 'sena',
-    p_borrador: !!datos.sena,   // con seña: Tania recibe el aviso recién cuando se envía el comprobante
+    p_borrador: false,   // se guarda como PENDIENTE ya, antes de mostrar el QR: aparece en la agenda aunque la clienta no vuelva (t203u)
     p_personas: personas,
     p_fecha_preferida: f.fecha.value,
     p_hora_preferida: aCoordinar ? 'a coordinar' : horaLocal,
@@ -803,15 +869,34 @@ async function enviarReserva(e) {
   const boton = $('#r-enviar');
   boton.disabled = true;
   $('#r-enviar-texto').textContent = 'Enviando…';
+  const huella = JSON.stringify(args);
+  const previa = leerPrereserva();
   try {
     let r;
-    try { r = await rpc('crear_reserva', args); }
-    catch (errRpc) {
-      if (args.p_detalle_personas) { const { p_detalle_personas, ...sinDet } = args; r = await rpc('crear_reserva', sinDet); }
-      else throw errRpc;
+    if (previa && previa.id && previa.huella === huella) {
+      // Mismos datos que la pre-reserva ya guardada (volvió atrás, recargó o tocó enviar otra vez): se reutiliza, sin duplicar.
+      let sigue = null;
+      try { sigue = await rpc('datos_pago_reserva', { p_id: previa.id }); } catch { sigue = null; }
+      let estado = null;
+      try { estado = await rpc('turno_cliente', { p_id: previa.id }); } catch { estado = null; }
+      const cancelada = !!(estado && estado.ok && ['cancelada', 'rechazada'].includes(estado.estado));
+      if (!cancelada && (!sigue || sigue.ok !== false)) r = { ok: true, id: previa.id, estado: 'pendiente', reutilizada: true };
     }
-    if (!r || r.ok === false) throw Object.assign(new Error('reserva'), { codigo: (r && r.error) || 'ERROR' });
-    mostrarReservaOk({ registrada: true, url, resumen, id: r.id, texto: lineas.join('\n'), borrador: r.estado === 'borrador' });
+    if (!r) {
+      if (previa && previa.id && previa.huella !== huella) await reemplazarPrereservaAnterior(previa);
+      try { r = await rpc('crear_reserva', args); }
+      catch (errRpc) {
+        if (args.p_detalle_personas) { const { p_detalle_personas, ...sinDet } = args; r = await rpc('crear_reserva', sinDet); }
+        else throw errRpc;
+      }
+      if (!r || r.ok === false) throw Object.assign(new Error('reserva'), { codigo: (r && r.error) || 'ERROR' });
+    }
+    const codigo = codigoReserva(r.id);
+    const texto = lineas.slice(0, -1).concat(['🔖 *Código de reserva:* ' + codigo], lineas.slice(-1)).join('\n');
+    const urlFinal = 'https://api.whatsapp.com/send?phone=' + catalogo.negocio.whatsapp + '&text=' + encodeURIComponent(texto);
+    guardarPrereserva({ id: r.id, codigo, huella, resumen, texto, url: urlFinal, pasoPago: !!datos.sena || r.estado === 'borrador', creado: (previa && previa.id === r.id && previa.creado) || Date.now() });
+    // Con seña hay paso de pago (QR): se muestra el aviso de pre-reserva. La reserva ya está pendiente en la agenda.
+    mostrarReservaOk({ registrada: true, url: urlFinal, resumen, id: r.id, texto, borrador: !!datos.sena || r.estado === 'borrador', codigo });
   } catch (err) {
     const msg = MENSAJES_ERROR[err.codigo];
     if (msg) {
@@ -1275,6 +1360,7 @@ async function iniciar() {
   document.documentElement.classList.add('js-listo');
   actualizarDesdeSupabase();
   if (/[?&]comprobante=/.test(location.search)) import('./comprobante.js?v=20261210a').then((m) => m.abrirDesdeEnlace(catalogo.negocio && catalogo.negocio.whatsapp)).catch(() => {});
+  else restaurarPrereserva().catch(() => {});
 }
 
 iniciar().catch((err) => {
