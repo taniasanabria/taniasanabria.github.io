@@ -30,7 +30,59 @@ CIX.nombre=titulo=>{let t=String(titulo||'').replace(TEL,' ').replace(/\b15\s*a[
  if(w.length>1&&norm(w[0])==='alta'&&norm(w[1])==='gama')w=w.slice(2);
  while(w.length&&BORDE.has(norm(w[0])))w.shift();while(w.length&&BORDE.has(norm(w[w.length-1])))w.pop();
  const r=w.join(' ').trim();return r.length>=2?r.slice(0,80):''};
+
+/* ---------- 2.0.2 · Seña escrita en el título/descripción del calendario ("seña 100.000", "señado 100.000gs"…) ----------
+   Si Tania escribe la seña en el evento, ya la recibió y la confirmó: el turno queda con la seña registrada,
+   confirmado y sin pedir "completar datos". */
+const SENA_RE=/\b(?:(?:pago|cobr[eé]|cobro)\s+(?:de\s+la\s+|de\s+)?)?(?:se[nñ]ad[oa]s?|se[nñ]as?|adelanto)\b\s*(?:de\s+)?\s*[:=\-]?\s*(?:(?:gs|₲|g)\.?\s*)?[:=\-]?\s*(\d{1,3}(?:[.\s,]\d{3})+|\d+(?:[.,]\d+)?)\s*(mil|k)?(?![\d])\.?(?:\s*(?:gs\b\.?|₲|guaran[ií]es\b))?/i;
+/** Monto en guaraníes de un texto con la seña, o null. {monto, texto: frase encontrada} */
+CIX.sena=txt=>{const m=String(txt||'').match(SENA_RE);if(!m)return null;
+ let num=m[1],mult=m[2]?1000:1,v;
+ if(/^\d{1,3}(?:[.\s,]\d{3})+$/.test(num))v=parseInt(num.replace(/[.\s,]/g,''),10);
+ else if(/^\d+[.,]\d+$/.test(num))v=Math.round(parseFloat(num.replace(',','.'))*(mult>1?1:1000));
+ else v=parseInt(num,10);
+ if(!isFinite(v))return null;v=v*mult;
+ if(!m[2]&&/^\d+$/.test(num)&&v<1000)v=v*1000;          // "seña 100" = 100.000 (en guaraníes la seña nunca es de 100)
+ if(!(v>0)||v>50000000)return null;
+ return{monto:v,texto:m[0].trim()}};
+/** Seña del evento: primero el título, después la descripción. */
+CIX.senaEv=ev=>CIX.sena(ev&&ev.title)||CIX.sena(ev&&ev.desc);
+/** Título sin la frase de la seña (para sacar el nombre de la clienta). */
+CIX.sinSena=titulo=>{const t=String(titulo||'');const m=t.match(SENA_RE);return m?t.replace(m[0],' '):t};
+const _nombre=CIX.nombre;CIX.nombre=titulo=>_nombre(CIX.sinSena(titulo));
+/** Registra la seña del calendario en el turno (pagos, seña, confirmada, sin "completar"). */
+CIX.aplicarSena=(t,monto)=>{t.pagos=t.pagos||[];
+ if(!t.pagos.some(p=>/se(ñ|n)a/i.test(p.tipo||'')))t.pagos.push({monto,tipo:'Seña',metodo:'Calendario',fecha:(typeof today==='function'?today():t.fecha)});
+ if(!num0(t.sena))t.sena=monto;if(t.estado!=='cancelada'&&t.estado!=='realizada')t.estado='confirmada';
+ delete t.completar;t.ciListo=true;t.ciAutoSena=monto;return t};
+/** ¿La ventana de este turno ya fue completada (en este o en otro celular)? */
+CIX.completado=t=>!!t&&(t.ciListo===true||((t.origen==='calendario'||!!t.calKey)&&!t.completar)||((t.origen==='calendario'||!!t.calKey)&&(t.pagos||[]).some(p=>/se(ñ|n)a/i.test(p.tipo||''))));
+const syncId=k=>{k=String(k||'');if(!k.startsWith('g:'))return '';const i=k.lastIndexOf(':');return i>1?k.slice(i+1):''};
+const deCal=x=>x&&(x.origen==='calendario'||!!x.calKey||/Importado de tu Google Calendar/.test(x.notas||''));
+/** Mismo evento del calendario en dos copias (mismo id, misma clave, mismo id de Google aunque cambie la cuenta, o mismo día/hora y título). */
+CIX.mismoEvento=(a,b)=>{if(!a||!b||a===b)return false;
+ if(a.calKey&&b.calKey){if(a.calKey===b.calKey)return true;const x=syncId(a.calKey),y=syncId(b.calKey);if(x&&y)return x===y}
+ if(a.id&&b.id&&a.id===b.id)return true;
+ if(a.calKey&&b.id&&b.id===CIX.idDe(a.calKey))return true;if(b.calKey&&a.id&&a.id===CIX.idDe(b.calKey))return true;
+ if(deCal(a)&&deCal(b)&&a.fecha&&a.fecha===b.fecha&&(a.hora||'')===(b.hora||'')){const ta=norm(CIX.titulo(a)),tb=norm(CIX.titulo(b));
+  if(ta&&tb&&ta===tb)return true}
+ return false};
+/** Turnos que siguen "a completar" pero ya fueron completados en otra copia (otro celular) → se completan igual. */
+CIX.reconciliar=turnos=>{let n=0;for(const t of turnos){if(!t.completar||t.estado==='cancelada'||!deCal(t))continue;
+  const o=turnos.find(x=>x!==t&&x.estado!=='cancelada'&&CIX.completado(x)&&CIX.mismoEvento(t,x));if(!o)continue;
+  if((o.pagos||[]).length&&!(t.pagos||[]).length)t.pagos=JSON.parse(JSON.stringify(o.pagos));
+  for(const k of ['sena','precio','servicio','servicioNombre','tel'])if(o[k]&&!t[k])t[k]=o[k];
+  if(o.nombre&&(!t.nombre||t.nombre==='Clienta del calendario'))t.nombre=o.nombre;
+  delete t.completar;t.ciListo=true;t.ciOtro=true;if(t.estado!=='realizada')t.estado=o.estado==='realizada'?'realizada':'confirmada';n++}
+ return n};
+/** Turnos "a completar" cuyo evento del calendario ya dice la seña → seña registrada y confirmado. */
+CIX.autoSenas=turnos=>{let n=0;for(const t of turnos){if(!t.completar||t.estado==='cancelada'||!deCal(t))continue;
+  if((t.pagos||[]).length)continue;const sn=CIX.sena(CIX.titulo(t))||CIX.sena(t.notas);if(!sn)continue;
+  CIX.aplicarSena(t,sn.monto);const nom=CIX.nombre(CIX.titulo(t));if(nom)t.nombre=nom;n++}
+ return n};
 /** Datos de turno a partir de un evento del calendario. */
+
+
 CIX.parse=ev=>{const d=new Date(ev.start),txt=(ev.title||'')+'\n'+(ev.desc||'')+'\n'+(ev.loc||''),sv=CIX.servicio(txt);
  const dur=Math.min(720,Math.max(10,Math.round(((ev.end||0)-ev.start)/60000)||60));
  return{fecha:isoD(d),hora:p2(d.getHours())+':'+p2(d.getMinutes()),dur,nombre:CIX.nombre(ev.title)||String(ev.title||'').trim().slice(0,80)||'Clienta del calendario',
@@ -58,6 +110,7 @@ const pareceNombre=t=>{const w=String(t||'').trim().split(/\s+/).filter(Boolean)
 CIX.clasificar=(titulo,desc,lugar,aprend)=>{const tn=CIX.normTit(titulo);aprend=aprend||{};
  if(tn&&aprend.no&&aprend.no[tn])return{clase:'no',pos:0,neg:9,motivo:'aprendido'};
  if(tn&&aprend.si&&aprend.si[tn])return{clase:'si',pos:9,neg:0,motivo:'aprendido'};
+ if(CIX.sena(titulo)||CIX.sena(desc))return{clase:'si',pos:9,neg:0,motivo:'sena-evento'};   // 2.0.2: si anoto la sena, es una reserva
  const tt=norm(titulo),td=norm((desc||'')+' '+(lugar||''));let pos=0,neg=0;
  for(const[re,w]of POS){if(re.test(tt))pos+=w;else if(re.test(td))pos+=Math.min(w,2)}
  for(const[re,w]of NEG){if(re.test(tt))neg+=w;else if(re.test(td))neg+=Math.min(w,2)}
@@ -68,9 +121,9 @@ CIX.clasificar=(titulo,desc,lugar,aprend)=>{const tn=CIX.normTit(titulo);aprend=
  if(pos>=3&&neg<3)return{clase:'si',pos,neg,motivo:'maquillaje'};
  return{clase:'duda',pos,neg,motivo:pos||neg?'mixto':'sin pistas'}};
 /** Turno nuevo (origen 'calendario', a completar). */
-CIX.turno=(ev,id)=>{const p=CIX.parse(ev);return{id,nombre:p.nombre,tel:p.tel,email:'',servicio:p.servicio,fecha:p.fecha,hora:p.hora,dur:p.dur,precio:0,sena:0,
+CIX.turno=(ev,id)=>{const p=CIX.parse(ev);const t0={id,nombre:p.nombre,tel:p.tel,email:'',servicio:p.servicio,fecha:p.fecha,hora:p.hora,dur:p.dur,precio:0,sena:0,
  estado:'confirmada',pagos:[],personas:1,pagoOp:'sena',notas:CIX.notas(ev),origen:'calendario',completar:true,
- calKey:ev.key,calRef:ev.calRef||'',calSig:ev.sig,calStart:ev.start,calTit:String(ev.title||'').slice(0,120)}};
+ calKey:ev.key,calRef:ev.calRef||'',calSig:ev.sig,calStart:ev.start,calTit:String(ev.title||'').slice(0,120)};const sn=CIX.senaEv(ev);if(sn)CIX.aplicarSena(t0,sn.monto);return t0};
 /** Reconciliación pura. evs: eventos leídos; turnos: DB.turnos; ign: {clave:1}; ctx: {desde, refs:[calRef leídos]}.
  *  → {nuevos:[ev], vincular:[[t,ev]], cambios:[[t,ev]], borrados:[t], volvieron:[[t,ev]]} */
 CIX.plan=(evs,turnos,ign,ctx)=>{const r={nuevos:[],vincular:[],cambios:[],borrados:[],volvieron:[],duplicados:[]};ign=ign||{};
@@ -112,11 +165,14 @@ CIX.idDe=k=>'cal-'+(hc(k)>>>0).toString(36)+'-'+(hc('x'+k)>>>0).toString(36);
 /** Aplica el plan sobre DB.turnos. Devuelve resumen. */
 CIX.aplicar=(plan,turnos,mkId)=>{const res={nuevos:[],cambios:0,borrados:0,vinculados:0,duplicados:plan.duplicados||[]};
  for(const ev of plan.nuevos){const id=CIX.idDe(ev.key),prev=turnos.find(x=>x.id===id);
+  if(prev&&CIX.completado(prev)){const p=CIX.parse(ev);prev.fecha=p.fecha;prev.hora=p.hora;prev.dur=p.dur;prev.calKey=ev.key;prev.calRef=ev.calRef||prev.calRef||'';prev.calSig=ev.sig;prev.calStart=ev.start;
+   prev.origen=prev.origen||'calendario';if(!prev.calTit)prev.calTit=String(ev.title||'').slice(0,120);delete prev.completar;res.vinculados++;continue}   // ya completado (este u otro celular): no volver a pedir datos
   if(prev){Object.assign(prev,CIX.turno(ev,id),{webId:prev.webId,web:prev.web,_sig:prev._sig,_ds:prev._ds,_rev:prev._rev,_base:prev._base,pagos:prev.pagos&&prev.pagos.length?prev.pagos:[]});res.nuevos.push(prev);continue}  // ya llegó desde la web (subido en segundo plano)
   const t=CIX.turno(ev,turnos.some(x=>x.id===id)?mkId():id);turnos.push(t);res.nuevos.push(t)}
  for(const[t,ev]of plan.vincular){t.calKey=ev.key;t.calRef=ev.calRef||'';t.calSig=ev.sig;t.calStart=ev.start;res.vinculados++}
  for(const[t,ev]of plan.cambios){const p=CIX.parse(ev);t.fecha=p.fecha;t.hora=p.hora;t.dur=p.dur;
-  if(t.completar){t.nombre=p.nombre;if(p.tel)t.tel=p.tel;t.servicio=p.servicio;t.notas=CIX.notas(ev)}
+  if(t.completar){t.nombre=p.nombre;if(p.tel)t.tel=p.tel;t.servicio=p.servicio;t.notas=CIX.notas(ev);t.calTit=String(ev.title||'').slice(0,120);
+   const sn=CIX.senaEv(ev);if(sn&&!(t.pagos||[]).length)CIX.aplicarSena(t,sn.monto)}
   t.calSig=ev.sig;t.calStart=ev.start;res.cambios++}
  for(const[t,ev]of plan.volvieron){t.estado=t.calEstPrev||'confirmada';delete t.calBorrado;delete t.calEstPrev;const p=CIX.parse(ev);t.fecha=p.fecha;t.hora=p.hora;t.dur=p.dur;t.calSig=ev.sig;t.calStart=ev.start;res.cambios++}
  for(const t of plan.borrados){t.calEstPrev=t.estado;t.estado='cancelada';t.calBorrado=true;t.notas=(t.notas?t.notas+'\n':'')+'📅 Se borró de tu calendario';res.borrados++}
@@ -129,7 +185,7 @@ if(typeof DB==='undefined')return;
 const cfg=()=>{const c=DB.cfg.ci=DB.cfg.ci||{on:false,cals:[],ign:{},ini:false};c.ign=c.ign||{};c.cals=c.cals||[];c.si=c.si||{};c.dudas=c.dudas||{};c.apr=c.apr||{};c.apr.si=c.apr.si||{};c.apr.no=c.apr.no||{};c.iaVisto=c.iaVisto||{};return c};
 const hayN=()=>!!(N&&N.calImpLeer);
 const permOk=()=>{try{return N.calReadOk()}catch(e){return false}};
-let cola=[],enVentana=false;
+let cola=[],enVentana=false,abiertaId=null;
 function cfgNativo(){if(!hayN())return;const c=cfg(),known=new Set(Object.keys(c.ign));DB.turnos.forEach(t=>t.calKey&&known.add(t.calKey));
  try{N.calImpCfg(JSON.stringify({on:!!(c.on&&c.ini),cals:c.cals.map(Number),hora:DB.cfg.hora||'09:00',dias:[num(DB.cfg.diasTurno),num(DB.cfg.diasTurno2)],known:[...known,...Object.keys(c.dudas)],apr:{si:Object.keys(c.apr.si),no:Object.keys(c.apr.no)}}))}catch(e){}}
 CIX.cfgNativo=cfgNativo;
@@ -150,15 +206,19 @@ function importar(motivo){const c=cfg();if(!hayN()||!c.on||!c.cals.length)return
  for(const k in c.dudas)if(!vivos.has(k))delete c.dudas[k];
  const dudasNuevas=[];for(const[ev,k]of fl.dudas){if(!c.dudas[ev.key])dudasNuevas.push(ev.key);c.dudas[ev.key]=Object.assign(c.dudas[ev.key]||{},meta(ev,'duda',k),{desc:String(ev.desc||'').slice(0,300)})}
  const plan=CIX.plan(fl.pasan,DB.turnos,c.ign,{desde:r.desde,refs,leidos:evs.length});
- const res=CIX.aplicar(plan,DB.turnos,uid);c.last=Date.now();res.noMaq=fl.no.length;res.dudas=Object.keys(c.dudas).length;
+ const res=CIX.aplicar(plan,DB.turnos,uid);c.last=Date.now();
+ res.autoSenas=CIX.autoSenas(DB.turnos);res.otros=CIX.reconciliar(DB.turnos);res.noMaq=fl.no.length;res.dudas=Object.keys(c.dudas).length;
  for(const d of res.duplicados){const oc=window.confirm;window.confirm=()=>true;try{_borrar('r',d)}catch(e){}finally{window.confirm=oc}}
  const primera=!c.ini;if(primera)c.ini=true;
- if(res.nuevos.length||res.cambios||res.borrados||res.vinculados||res.duplicados.length||primera){save();if(typeof V!=='undefined'&&['hoy','agenda','clientas','ajustes'].includes(V)&&$('#sheet').classList.contains('hidden'))render()}
+ if(res.nuevos.length||res.cambios||res.borrados||res.vinculados||res.duplicados.length||res.autoSenas||res.otros||primera){save();if(typeof V!=='undefined'&&['hoy','agenda','clientas','ajustes'].includes(V)&&$('#sheet').classList.contains('hidden'))render()}
  else localStorage.setItem(KEY,JSON.stringify(DB));
  cfgNativo();
  if(dudasNuevas.length)preguntarIA(dudasNuevas);
  if(primera||motivo==='primera'){resumen(res,r);return res}
- if(res.nuevos.length){cola.push(...res.nuevos.map(t=>t.id).filter(id=>!cola.includes(id)));ventana()}
+ const pend=res.nuevos.filter(t=>t.completar);
+ if(pend.length){cola.push(...pend.map(t=>t.id).filter(id=>!cola.includes(id)));ventana()}
+ else if(res.nuevos.some(t=>t.ciAutoSena)){const a=res.nuevos.filter(t=>t.ciAutoSena);toast('📅 Seña reconocida del calendario ✓ '+a.map(t=>t.nombre+' · '+gs(t.ciAutoSena)).join(', ')+' · confirmada')}
+ if(res.otros){cola=cola.filter(id=>{const t=DB.turnos.find(x=>x.id===id);return t&&t.completar});avisarOtro()}
  else if(dudasNuevas.length)setTimeout(()=>preguntar(dudasNuevas),300);
  if(res.cambios)toast('📅 '+res.cambios+' turno'+(res.cambios>1?'s':'')+' actualizado'+(res.cambios>1?'s':'')+' desde tu calendario');
  if(res.borrados)toast('📅 '+res.borrados+' turno'+(res.borrados>1?'s':'')+' borrado'+(res.borrados>1?'s':'')+' del calendario → Cancelado');
@@ -208,11 +268,31 @@ function resumen(res,r){const hoy=today(),fut=res.nuevos.filter(t=>t.fecha>=hoy)
   ${res.noMaq?`<p style="font-size:13px;margin:8px 0">🚫 ${res.noMaq} evento${res.noMaq>1?'s':''} que no ${res.noMaq>1?'son':'es'} maquillaje (remedios, médicos, pagos, reuniones…) no se importaron. Podés revisarlos en Ajustes → Eventos ignorados.</p>`:''}${res.dudas?`<button class="btn ghost" id="ciVerDudas">🤔 ${res.dudas} evento${res.dudas>1?'s':''} para confirmar si ${res.dudas>1?'son maquillajes':'es maquillaje'}</button>`:''}
   ${r&&r.esperando?`<p style="font-size:12px;color:var(--suave)">${r.esperando} evento(s) recién creado(s) todavía sincronizando con Google: se importan solos en unos segundos.</p>`:''}
   <button class="btn gold" id="ciListo">Listo</button>`,b=>{b.querySelector('#ciListo').onclick=()=>{close();if(Object.keys(cfg().dudas).length)setTimeout(()=>preguntar(),300);else setTimeout(()=>pedirFSI(),300)};const vd=b.querySelector('#ciVerDudas');if(vd)vd.onclick=()=>preguntar(null,true);b.querySelectorAll('[data-ci]').forEach(x=>x.onclick=()=>{cola=[x.dataset.ci];ventana(true)})})}
+/** Aviso: este turno ya se completó en el otro celular. */
+function avisoCompletado(t){const p=pagadoT(t),sv=svc(t.servicio);enVentana=true;
+ sheet('✓ Ya fue completado desde el otro dispositivo','<div class="alert ok" style="text-align:left">Este maquillaje <b>ya fue completado desde el otro dispositivo</b>.<br><b>'+esc(t.nombre||'')+'</b> · '+esc(sv.nombre)+'<br>'+fLarga(t.fecha)+(t.hora?' · '+t.hora:'')+'<br>'+(p?'Seña '+gs(p):'Guardado sin seña')+' · '+(t.estado==='realizada'?'realizada':'confirmada')+'</div><button class="btn gold" id="ciOtroOk">Entendido</button>',b=>{b.querySelector('#ciOtroOk').onclick=()=>{enVentana=false;close();if(cola.length)ventana(true)}})}
+function avisarOtro(){const hoja=!$('#sheet').classList.contains('hidden');const tit=($('#sheetT')||{}).textContent||'';
+ const abierto=/Nuevo maquillaje en tu calendario/.test(tit);
+ const t=DB.turnos.find(x=>x.ciOtro&&!x.ciOtroVisto);if(!t)return;
+ if(abierto){t.ciOtroVisto=true;avisoCompletado(t);return}
+ if(hoja)return;
+ t.ciOtroVisto=true;toast('✓ '+t.nombre+': ya fue completado desde el otro dispositivo'+(pagadoT(t)?' · seña '+gs(pagadoT(t)):''))}
+function trasSync(){const n=CIX.autoSenas(DB.turnos)+CIX.reconciliar(DB.turnos);
+ cola=cola.filter(id=>{const t=DB.turnos.find(x=>x.id===id);return t&&t.completar});
+ if(n){save();if($('#sheet').classList.contains('hidden'))render()}
+ const tit=($('#sheetT')||{}).textContent||'';
+ if(abiertaId&&/Nuevo maquillaje en tu calendario/.test(tit)&&!$('#sheet').classList.contains('hidden')){
+  const t=DB.turnos.find(x=>x.id===abiertaId);
+  if(t&&!t.completar){t.ciOtro=true;t.ciOtroVisto=true;cola=cola.filter(id=>id!==t.id);abiertaId=null;save();avisoCompletado(t);return}}
+ avisarOtro()}
+CIX.trasSync=trasSync;
 /** Ventana "Nuevo maquillaje en tu calendario" para el primero de la cola. */
-function ventana(forzar){if(enVentana&&!forzar)return;let t=null;while(cola.length&&!t){t=DB.turnos.find(x=>x.id===cola[0]);if(!t)cola.shift()}
+function ventana(forzar){if(enVentana&&!forzar)return;CIX.reconciliar(DB.turnos);
+ while(cola.length){const x=DB.turnos.find(y=>y.id===cola[0]);if(!x){cola.shift();continue}if(!x.completar){cola.shift();if(x.ciOtro){x.ciOtroVisto=true;avisoCompletado(x);return}continue}break}
+ let t=null;while(cola.length&&!t){t=DB.turnos.find(x=>x.id===cola[0]);if(!t)cola.shift()}
  if(!t){enVentana=false;return}
  if(!forzar&&!$('#sheet').classList.contains('hidden')){setTimeout(()=>ventana(),4000);return}   // no tapar lo que está haciendo
- enVentana=true;const s=svc(t.servicio),mas=cola.length-1;
+ enVentana=true;abiertaId=t.id;const s=svc(t.servicio),mas=cola.length-1;
  const opts=(t.servicio&&!SERVICIOS.some(x=>x.id===t.servicio)?`<option value="${esc(t.servicio)}" selected>${esc(t.servicioNombre||svc(t.servicio).nombre)} (ya no se ofrece)</option>`:'')+CATEGORIAS.filter(c=>!c.esCurso).map(c=>`<optgroup label="${esc(c.titulo)}">${SERVICIOS.filter(x=>x.cat===c.id).map(x=>`<option value="${x.id}" ${x.id===t.servicio?'selected':''}>${esc(x.nombre)}</option>`).join('')}</optgroup>`).join('');
  const senaSug=num(t.sena)||num(s.sena)||0;
  sheet('💄 Nuevo maquillaje en tu calendario',`<div class="alert ok" style="text-align:left">📅 <b>${fLarga(t.fecha)} · ${t.hora}</b> (${typeof fmtDurMin==='function'?fmtDurMin(num(t.dur)):num(t.dur)+' min'})<br><small>En tu calendario: “${esc(CIX.titulo(t))}”</small></div>
@@ -243,9 +323,12 @@ function ventana(forzar){if(enVentana&&!forzar)return;let t=null;while(cola.leng
   const leer=()=>{t.nombre=b.querySelector('#ciN').value.trim()||t.nombre;t.tel=b.querySelector('#ciT').value.trim();const nv=b.querySelector('#ciS').value;
    if(nv!==t.servicio){t.servicio=nv;t.dur=t.dur||S().dur}const pr=num(b.querySelector('#ciP').value),se=b.querySelector('#ciSe').value;t.precio=pr||num(t.precio)||num(S().precio)||0;t.sena=se!==''?num(se):(num(t.sena)||num(S().sena))};
   const sig=()=>{cola.shift();enVentana=false;if(cola.length)ventana(true);else{close();if(Object.keys(cfg().dudas).length)setTimeout(()=>preguntar(),300)}};
-  const guardar=conSena=>{leer();const m=num(b.querySelector('#ciSeR').value);
+  const guardar=conSena=>{let cur=DB.turnos.find(x=>x.id===t.id);
+   if(cur&&!cur.completar&&(cur.ciListo||cur.ciOtro||(cur.pagos||[]).length)){avisoCompletado(cur);cola=cola.filter(id=>id!==t.id);enVentana=false;return}
+   if(cur&&cur!==t)t=cur;
+   leer();const m=num(b.querySelector('#ciSeR').value);
    if(conSena&&m&&!(t.pagos||[]).some(p=>p.tipo==='Seña')){t.pagos=t.pagos||[];t.pagos.push({monto:m,tipo:'Seña',metodo:med,fecha:today()});if(!num(t.sena))t.sena=m}
-   delete t.completar;save();toast(conSena&&m?'Guardado ✓ Seña '+gs(m)+' ('+med+')':'Guardado ✓ (sin seña)');sig()};
+   delete t.completar;t.ciListo=true;if(t.estado!=='cancelada'&&t.estado!=='realizada')t.estado='confirmada';save();toast(conSena&&m?'Guardado ✓ Seña '+gs(m)+' ('+med+')':'Guardado ✓ (sin seña)');sig()};
   b.querySelector('#ciOk').onclick=()=>guardar(true);
   b.querySelector('#ciSinSena').onclick=()=>guardar(false);
   b.querySelector('#ciDes').onclick=()=>{sig()};
@@ -269,7 +352,7 @@ const _card=cardT;cardT=function(t,sd){let h=_card(t,sd);
  if(t.webId&&!deWeb(t))h=h.replace(' <span class="chip">🌐 Web</span>',t.origen==='calendario'||t.calKey?'':' <span class="chip">📱 App</span>');
  const p=pagadoT(t);if(p>0&&p<num(t.precio||0)||p>0&&!num(t.precio))h=h.replace(/<span class="chip (warn|ok)">(Seña ok|Seña parcial|Pagado)<\/span>/,(m,c,txt)=>txt==='Pagado'?m:`<span class="chip ${c}">Seña ${gs(p)}</span>`);
  h=h.replace('<span class="chip bad">Sin seña</span>',t.estado!=='cancelada'?`<span class="chip bad" data-cisena="${t.id}">Sin seña ✎</span>`:'<span class="chip bad">Sin seña</span>');
- if(t.origen==='calendario'||t.calKey){const ch=t.completar?' <span class="chip warn">📅 Desde calendario · completar datos</span>':' <span class="chip">📅 Calendario</span>';
+ if(t.origen==='calendario'||t.calKey){const ch=t.completar?' <span class="chip warn">📅 Desde calendario · completar datos</span>':t.ciOtro?' <span class="chip ok">✓ Completado desde el otro dispositivo</span>':t.ciAutoSena?' <span class="chip ok">📅 Calendario · seña reconocida</span>':' <span class="chip">📅 Calendario</span>';
   h=h.replace(/(<p style="margin-top:5px">[\s\S]*?)(<\/p>)/,'$1'+ch+'$2')}
  h=h.replace(/(<button class="wa" data-wat="[^"]*"[^>]*>✆<\/button>)(<\/div>)$/,'<div class="ci-acc">$1<button class="ci-del" data-cidel="'+t.id+'" aria-label="Eliminar turno">🗑</button></div>$2');
  const ctl=ctlCard(t);if(ctl)h=h.replace(/(<p style="margin-top:5px">[\s\S]*?<\/p>)(<\/div>)/,'$1'+ctl+'$2');
@@ -285,7 +368,7 @@ function hoja(t){const s=svc(t.servicio),sug=num(t.sena)||num(s.sena)||0;
   b.querySelector('#ciGuardaSena').onclick=()=>{const m=num(b.querySelector('#ciMonto').value);if(!m)return toast('Ingresá el monto de la seña');
    const x=DB.turnos.find(y=>y.id===t.id);if(!x){close();return}
    x.pagos=x.pagos||[];x.pagos.push({monto:m,tipo:'Seña',metodo:med,fecha:today()});if(!num(x.sena)||num(x.sena)>m&&!num(x.precio))x.sena=m;
-   if(x.estado==='pendiente')x.estado='confirmada';save();close();toast('Seña registrada ✓ '+gs(m))}})}
+   if(x.estado==='pendiente')x.estado='confirmada';if(x.origen==='calendario'||x.calKey){delete x.completar;x.ciListo=true}save();close();toast('Seña registrada ✓ '+gs(m))}})}
 function cambiarSvc(id,nv){const t=DB.turnos.find(y=>y.id===id);if(!t||t.servicio===nv)return;const viejo=svc(t.servicio),s=svc(nv);
  const precioAuto=!num(t.precio)||num(t.precio)===num(viejo.precio);t.servicio=nv;
  if(precioAuto)t.precio=s.porHora?s.precio*Math.max(1,Math.round(num(t.dur||60)/60)):s.precio;
@@ -408,4 +491,6 @@ const _ab=window.abrirWeb;window.abrirWeb=k=>{if(String(k).startsWith('cal:')){c
   if(t){cola=[t.id,...cola.filter(i=>i!==t.id)];enVentana=false;ventana(true)}else if(cfg().dudas[key])preguntar([key],true);else toast('Actualizando el calendario…');return}return _ab&&_ab(k)};
 if(N&&N.webReady)setTimeout(()=>{const c=cfg();if(c.on&&c.ini){importar('abrir');setTimeout(()=>{if($('#sheet').classList.contains('hidden'))pedirFSI()},2500)}else if(c.on&&!c.ini&&permOk())elegirYPrimera();else if(!c.on)setTimeout(invitar,1500);cfgNativo()},700);
 setInterval(()=>{if(document.visibilityState!=='hidden')importar('cambio')},15*60*1000);
+if(typeof window.docSync==='function'){const _doc=window.docSync;window.docSync=function(){const p=_doc.apply(this,arguments);Promise.resolve(p).then(()=>{try{trasSync()}catch(e){console.log('trasSync',e)}});return p}}
+setTimeout(()=>{try{trasSync()}catch(e){}},1500);
 })();
